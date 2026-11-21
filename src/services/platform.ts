@@ -1,4 +1,5 @@
 import { apiUrl } from './urls'
+import { clientFetch } from './clientFetch'
 import { usingMocks } from './api'
 import { AccountSwitchedError, accountHeaders, captureAccount } from '../domain/accountSession'
 import { signalSessionExpired } from '../domain/sessionNotice'
@@ -24,7 +25,7 @@ export async function platformRequest<T>(path: string, method = 'GET', body?: un
     if (body !== undefined && !multipart) headers.set('Content-Type', 'application/json')
     if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
     if (write) {
-      const csrf = await fetch(apiUrl('/api/auth/csrf'), { credentials: 'include', signal: controller.signal })
+      const csrf = await clientFetch(apiUrl('/api/auth/csrf'), { credentials: 'include', signal: controller.signal })
       if (!csrf.ok) throw new PlatformRequestError(csrf.status === 401 ? '登录已失效，请重新登录。' : '无法获取提交凭证，请稍后重试。', false, csrf.status)
       headers.set('X-XSRF-TOKEN', (await csrf.json()).token)
       // The shared cookie may have changed hands while the token was fetched; a stale page must not submit.
@@ -32,7 +33,7 @@ export async function platformRequest<T>(path: string, method = 'GET', body?: un
       for (const [name, value] of Object.entries(accountHeaders(path))) headers.set(name, value)
     }
     sent = write
-    const response = await fetch(apiUrl(path), { method, headers, credentials: anonymous ? 'omit' : 'include', ...(anonymous ? { cache: 'no-store' as const } : {}), signal: controller.signal, body: body === undefined ? undefined : multipart ? body : JSON.stringify(body) })
+    const response = await clientFetch(apiUrl(path), { method, headers, credentials: anonymous ? 'omit' : 'include', ...(anonymous ? { cache: 'no-store' as const } : {}), signal: controller.signal, body: body === undefined ? undefined : multipart ? body : JSON.stringify(body) })
     if (!response.ok) {
       const error = await response.json().catch(() => ({}))
       if (!anonymous && response.status === 401) signalSessionExpired(error.code)

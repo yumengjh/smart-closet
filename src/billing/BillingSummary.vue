@@ -4,12 +4,15 @@ import { useRouter } from 'vue-router'
 import { useBillingStore } from './store'
 import { accountTime } from '../domain/account'
 import { formatPoints } from './model'
+import { isNative } from '../services/native'
 
 const props = defineProps<{ compact?: boolean; detailsOnly?: boolean }>()
 const billing = useBillingStore()
 const router = useRouter()
 const displayed = ref(0)
 const quote = computed(() => billing.image?.enabled ? billing.image : undefined)
+// 原生应用暂不开放购买（设计 N7）：余额照常显示，不放充值入口。
+const inApp = isNative()
 let stopAnimation: (() => void) | undefined
 let animationVersion = 0
 watch(() => quote.value?.balance, async (value, previous) => {
@@ -32,7 +35,7 @@ onUnmounted(() => { animationVersion++; stopAnimation?.() })
   <section v-else-if="quote" class="membership-summary" :class="{ 'membership-summary-detail': detailsOnly }" aria-label="会员与点数">
     <div><span>点数余额</span><strong>{{ formatPoints(displayed) }}</strong></div>
     <p>{{ quote.entitlementEndsAtMs ? `权益有效至 ${accountTime(quote.entitlementEndsAtMs)}` : '当前按账号每日次数使用' }}</p>
-    <a-button v-if="!detailsOnly" type="primary" @click="router.push('/vip')">充值 / 开通</a-button>
+    <a-button v-if="!detailsOnly && !inApp" type="primary" @click="router.push('/vip')">充值 / 开通</a-button>
   </section>
 </template>
 

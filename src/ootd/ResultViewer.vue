@@ -4,6 +4,7 @@ import { App } from 'ant-design-vue'
 import { DeleteOutlined, DownloadOutlined, MessageOutlined, ColumnWidthOutlined } from '@ant-design/icons-vue'
 import { platformRequest, PlatformRequestError, type BodyAdjustments, type RenderJob, type RenderSubmission } from '../services/platform'
 import { mediaUrl } from '../services/urls'
+import { isNative, saveImageWithNotice } from '../services/native'
 import { createUuid } from '../domain/id'
 import { BODY_DIMENSIONS, describeAdjustments } from './body-adjust'
 import AiBadge from '../components/AiBadge.vue'
@@ -19,6 +20,12 @@ const touched = computed(() => Object.values(values.value).some(v => v !== 0))
 const summary = computed(() => describeAdjustments(values.value))
 watch(() => props.job?.id, () => { adjusting.value = false; reset(); notice.value = '' })
 function reset() { values.value = { build: 0, shoulders: 0, waist: 0, hips: 0, legs: 0 }; key.value = createUuid() }
+/** 原生应用里 <a download> 不可用：读出图片交给系统分享面板（可存到相册）。网页照旧走下载链接。 */
+function saveInApp(event: MouseEvent, job: RenderJob) {
+  if (!isNative() || !job.mediaUrl) return
+  event.preventDefault()
+  void saveImageWithNotice(mediaUrl(job.mediaUrl) + '?download=1', `ootd-${job.id.slice(0, 8)}.png`, text => message.error(text))
+}
 function marks(less: string, more: string) { return { '-2': less, 0: '不变', 2: more } }
 
 async function submit() {
@@ -63,7 +70,7 @@ async function saveFeedback() {
         <template v-if="!adjusting">
           <div class="viewer-actions">
             <a-button v-if="canAdjust" type="primary" block @click="adjusting = true"><ColumnWidthOutlined /> 调节身材</a-button>
-            <a-button v-if="job.mediaUrl" block :href="mediaUrl(job.mediaUrl) + '?download=1'" :download="`ootd-${job.id.slice(0, 8)}.png`"><DownloadOutlined /> 保存图片</a-button>
+            <a-button v-if="job.mediaUrl" block :href="mediaUrl(job.mediaUrl) + '?download=1'" :download="`ootd-${job.id.slice(0, 8)}.png`" @click="saveInApp($event, job)"><DownloadOutlined /> 保存图片</a-button>
             <div class="viewer-row">
               <a-button block @click="openFeedback"><MessageOutlined /> 反馈</a-button>
               <a-button block danger @click="emit('remove', job)"><DeleteOutlined /> 删除</a-button>

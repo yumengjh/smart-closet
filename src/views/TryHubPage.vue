@@ -25,6 +25,7 @@ import { revealNavigate } from '../shell/revealNavigate'
 import { partsFor, scopeOf, setupTip, type Device, type Scope } from '../tryon/guide'
 import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
 import { voiceSupported } from '../tryon/voice'
+import { isNative } from '../services/native'
 
 const billing = useBillingStore(), processing = useProcessingStore()
 onMounted(() => { void refreshWorks(1) })
@@ -50,9 +51,11 @@ watch(mode, value => { if (value === 'live') void loadChoices() }, { immediate: 
 function choose(kind: 'garment' | 'outfit', id: string) { pick.value = pick.value?.kind === kind && pick.value.id === id ? null : { kind, id } }
 const isPicked = (kind: 'garment' | 'outfit', id: string) => pick.value?.kind === kind && pick.value.id === id
 const needsPoints = computed(() => billing.realtime?.enabled && cap.value?.enabled && cap.value.quota.remaining <= 0 && (cap.value.points?.milliPointsPerSecond || 0) > 0 && (cap.value.points?.paidSeconds || 0) <= 0)
+// 原生应用暂不开放购买（设计 N7）：点数不够时照常显示剩余时长，按钮停在“打开镜头”并禁用，不引去充值。
+const canBuy = computed(() => needsPoints.value && !isNative())
 /** 从按钮圆形展开进试穿页，并带上 open=1：试穿页直接打开本地预览（免费、不计时）。 */
 function start(event: MouseEvent) {
-  if (needsPoints.value) { billing.purchase = 'tryon'; return }
+  if (canBuy.value) { billing.purchase = 'tryon'; return }
   const query = new URLSearchParams({ open: '1', ...(pick.value ? { [pick.value.kind]: pick.value.id } : {}) })
   const box = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect()
   const origin = box ? { x: box.left + box.width / 2, y: box.top + box.height / 2, from: Math.min(box.width, box.height) / 2 } : { x: innerWidth / 2, y: innerHeight / 2, from: 0 }
@@ -129,7 +132,7 @@ const tips = computed(() => [
       </ul>
 
       <div class="try-live-cta">
-        <a-button type="primary" size="large" block :disabled="!cap?.ready && !needsPoints" @click="start"><VideoCameraOutlined /> {{ needsPoints ? '充值点数' : `打开镜头${realtimePrice(billing.realtime) ? ` · ${realtimePrice(billing.realtime)}` : ''}` }}</a-button>
+        <a-button type="primary" size="large" block :disabled="!cap?.ready && !canBuy" @click="start"><VideoCameraOutlined /> {{ canBuy ? '充值点数' : `打开镜头${realtimePrice(billing.realtime) ? ` · ${realtimePrice(billing.realtime)}` : ''}` }}</a-button>
         <a-button v-if="cap?.hasHistory" type="text" @click="router.push('/try-on?history=1')"><HistoryOutlined /> 拍摄记录</a-button>
       </div>
     </div>

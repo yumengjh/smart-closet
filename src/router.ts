@@ -4,6 +4,7 @@ import { sessionRedirect } from './domain/session'
 import { closetApi } from './services/api'
 import { installRouteProgress } from './composables/useRouteProgress'
 import { page } from './services/analytics'
+import { blockedInApp } from './services/native'
 import { legacyCreation, legacyOotd, legacyWorks } from './try/routes'
 
 export const router = createRouter({
@@ -53,7 +54,9 @@ installRouteProgress(router)
 // 行为分析：重定向路由只在最终落到的页面触发一次；失败的导航不报（#279）。
 router.afterEach((to, _from, failure) => { if (!failure) page(to) })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  // 原生应用里 /admin* 暂不开放（N7），管理员请用网页版：停在原页，首次打开就落到“今天”。
+  if (blockedInApp(to.path)) return from.matched.length ? false : { path: '/today', replace: true }
   const closet = useClosetStore()
   const hashParams = new URLSearchParams(window.location.hash.slice(1))
   const portableToken = hashParams.get('portable-login')

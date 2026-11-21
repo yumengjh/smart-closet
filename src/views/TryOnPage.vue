@@ -27,6 +27,7 @@ import { PoseSampler, poseFailureLabel, type PoseStatus } from '../tryon/pose/sa
 import { shrinkImage, formatBytes, type Shrunk } from '../tryon/shrink'
 import { probeNetwork, describeProbe, describeStream, saveData, sdkQualityLabel, type NetworkProbe } from '../tryon/network'
 import { apiUrl, thumbUrl } from '../services/urls'
+import { haptic, isNative, saveImageWithNotice } from '../services/native'
 import type { SelectedChip } from '../tryon/selection'
 import type { Outfit } from '../domain/outfit'
 
@@ -600,9 +601,16 @@ async function importGarment() {
   const { setTryOnIntake } = await import('../tryon/intake')
   setTryOnIntake(file); importChoice.value = null; shrinking = undefined; setImportPreview(null); await router.push('/add?from=tryon')
 }
+/** 原生应用里下载链接会把整个页面带走：读出文件交给系统分享面板（可存到相册）。网页照旧走链接。 */
+function saveInApp(event: MouseEvent, item: Media) {
+  if (!isNative()) return
+  event.preventDefault()
+  const ext = item.mimeType.split('/')[1]?.split(';')[0] || (item.type === 'VIDEO' ? 'mp4' : 'png')
+  void saveImageWithNotice(mediaUrl(item.downloadUrl), `yuda-tryon-${item.id.slice(0, 8)}.${ext}`, text => message.error(text))
+}
 async function takePhoto() {
   if (!generating.value || !camera?.video || !lease.value) return
-  flashKey.value++; playSound('tick'); navigator.vibrate?.(12)
+  flashKey.value++; playSound('tick'); haptic('medium', 12)
   try { const blob = await photo(camera.video); flyToHistory(blob); const item = await tryOnApi.photo(lease.value.id, blob); media.value.unshift(item); message.success('照片已保存到当前账号。') } catch (e) { fail(e) }
 }
 async function record(withoutAudio = false) {
@@ -661,7 +669,7 @@ async function latest() {
 }
 watch(phase, (next, before) => {
   if ((next === 'live' && before !== 'recording') && !revealing.value) {
-    placeSweep(); revealing.value = true; playSound('success'); navigator.vibrate?.(18)
+    placeSweep(); revealing.value = true; playSound('success'); haptic('success', 18)
     window.setTimeout(() => { revealing.value = false }, calm() ? 0 : 1300)
   }
   if (next !== 'live' && next !== 'recording') { swapped.value = false; pipOpen.value = true; away.reset(); absence.value = { state: 'ok' } }
@@ -671,7 +679,7 @@ watch(phase, (next, before) => {
 })
 watch(frameReady, ready => { if (!ready) freezeLastFrame() }, { flush: 'sync' })
 // 开机：画面从中心展开时轻响一声。
-watch(cameraReady, on => { if (on && !calm()) { playSound('tick'); navigator.vibrate?.(10) } })
+watch(cameraReady, on => { if (on && !calm()) { playSound('tick'); haptic('light', 10) } })
 // 没识别到姿态时也念一次放置提示；姿态就绪后由每次识别结果驱动。
 watch(() => showGuide.value && line.value.text, () => speakGuide())
 // 人离开画面：看不到屏幕的人更需要听到，绕过节流念一次。
@@ -826,7 +834,7 @@ onBeforeUnmount(() => { disposed = true; action++; stopPose(); if (importPreview
       </div>
     </div>
     <a-drawer v-model:open="picker" title="选择试穿衣物" :placement="narrow ? 'bottom' : 'right'" height="min(76dvh, 760px)" :width="420" :mask="narrow" :get-container="popupHost" root-class-name="tryon-material-drawer"><p v-if="generating" class="tryon-paid-notice">选衣期间仍在计时 · {{ duration(remaining) }} <a-button size="small" danger @click="stop()">停止试穿</a-button></p><TryOnPicker v-bind="pickerProps" v-model:search="search" v-model:tab="tab" :popup-host="popupHost" @toggle="toggle" @outfit="selectOutfit" @more="loadGarments(true)" @latest="latest" @clear="clearSelection" @role="setRole" /><template #footer><div class="tryon-picker-footer"><span>{{ selected.length ? `已选 ${selected.length} 件衣物` : '尚未选择衣物' }}<a-button v-if="selected.length" type="link" size="small" :disabled="pickerProps.blocked" @click="clearSelection">清空</a-button></span><a-button type="primary" :disabled="preparing" @click="picker=false">{{ selected.length ? '选好了，返回相机' : '返回相机' }}</a-button></div></template></a-drawer>
-    <a-drawer v-model:open="historyOpen" title="拍摄历史" placement="right" :width="'min(100vw, 620px)'"><a-alert type="info" show-icon message="历史查看期间已停止实时连接。" /><a-segmented v-model:value="historyFilter" :options="['全部','照片','视频']" block /><a-spin :spinning="historyBusy"><a-empty v-if="!visibleMedia.length" description="主动拍摄的照片和录像会保存在这里" /><article v-for="item in visibleMedia" :key="item.id" class="tryon-history-item"><MediaPreview v-if="item.type==='VIDEO' && ['READY','PARTIAL'].includes(item.state)" :src="mediaUrl(item.url)" :duration-ms="item.durationMs" /><img v-else-if="item.type==='PHOTO'" :src="mediaUrl(item.url)" alt="AI试穿效果" /><div v-else class="tryon-pending-media">{{ item.state === 'UNRECOVERABLE' ? '片段不足以恢复录像，可删除释放空间' : '分段已上传，正在恢复可用片段' }}</div><div><strong>{{ item.type==='PHOTO' ? '试穿照片' : `${item.state==='PARTIAL'?'中断片段':'录像'} · ${duration(item.durationMs/1000)}` }}</strong><p>{{ new Date(item.createdAtMs).toLocaleString() }} <template v-if="item.type==='VIDEO'"> · {{ item.hasAudio?'有声':'无声' }} · {{ item.mimeType.split('/')[1]?.toUpperCase() }}</template></p><div class="tryon-history-actions"><a-button :href="mediaUrl(item.downloadUrl)" :disabled="!['READY','PARTIAL'].includes(item.state)"><DownloadOutlined /> 下载</a-button><a-button v-if="cap?.enabled" @click="repeat(item)">再次试穿</a-button><a-button type="text" danger aria-label="删除结果" @click="remove(item)"><DeleteOutlined /></a-button></div></div></article><a-button block :loading="historyBusy" @click="moreHistory">加载更多结果</a-button><a-collapse v-if="sessionHistory.length" ghost><a-collapse-panel key="sessions" header="查看会话与用量记录"><p v-for="s in sessionHistory" :key="s.id" class="tryon-session-history">{{ new Date(s.createdAtMs).toLocaleString() }} · {{ stateName(s.state) }} · {{ duration(s.userSeconds) }}</p></a-collapse-panel></a-collapse></a-spin></a-drawer>
+    <a-drawer v-model:open="historyOpen" title="拍摄历史" placement="right" :width="'min(100vw, 620px)'"><a-alert type="info" show-icon message="历史查看期间已停止实时连接。" /><a-segmented v-model:value="historyFilter" :options="['全部','照片','视频']" block /><a-spin :spinning="historyBusy"><a-empty v-if="!visibleMedia.length" description="主动拍摄的照片和录像会保存在这里" /><article v-for="item in visibleMedia" :key="item.id" class="tryon-history-item"><MediaPreview v-if="item.type==='VIDEO' && ['READY','PARTIAL'].includes(item.state)" :src="mediaUrl(item.url)" :duration-ms="item.durationMs" /><img v-else-if="item.type==='PHOTO'" :src="mediaUrl(item.url)" alt="AI试穿效果" /><div v-else class="tryon-pending-media">{{ item.state === 'UNRECOVERABLE' ? '片段不足以恢复录像，可删除释放空间' : '分段已上传，正在恢复可用片段' }}</div><div><strong>{{ item.type==='PHOTO' ? '试穿照片' : `${item.state==='PARTIAL'?'中断片段':'录像'} · ${duration(item.durationMs/1000)}` }}</strong><p>{{ new Date(item.createdAtMs).toLocaleString() }} <template v-if="item.type==='VIDEO'"> · {{ item.hasAudio?'有声':'无声' }} · {{ item.mimeType.split('/')[1]?.toUpperCase() }}</template></p><div class="tryon-history-actions"><a-button :href="mediaUrl(item.downloadUrl)" :disabled="!['READY','PARTIAL'].includes(item.state)" @click="saveInApp($event, item)"><DownloadOutlined /> 下载</a-button><a-button v-if="cap?.enabled" @click="repeat(item)">再次试穿</a-button><a-button type="text" danger aria-label="删除结果" @click="remove(item)"><DeleteOutlined /></a-button></div></div></article><a-button block :loading="historyBusy" @click="moreHistory">加载更多结果</a-button><a-collapse v-if="sessionHistory.length" ghost><a-collapse-panel key="sessions" header="查看会话与用量记录"><p v-for="s in sessionHistory" :key="s.id" class="tryon-session-history">{{ new Date(s.createdAtMs).toLocaleString() }} · {{ stateName(s.state) }} · {{ duration(s.userSeconds) }}</p></a-collapse-panel></a-collapse></a-spin></a-drawer>
     <a-modal :open="!!importChoice" title="这件衣服怎么用？" :footer="null" :width="520" :closable="!uploading" :mask-closable="!uploading" :keyboard="!uploading" @cancel="closeImport">
       <div class="tryon-import">
         <img v-if="importPreview && !importPreviewBroken" :src="importPreview" class="tryon-import-thumb" alt="刚选的照片" @error="importPreviewBroken = true" />

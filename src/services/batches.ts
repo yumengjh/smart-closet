@@ -1,5 +1,6 @@
 import { request } from './api'
 import { apiUrl } from './urls'
+import { clientHeaders, noteAppUpdate } from './clientFetch'
 import { accountHeaders, captureAccount } from '../domain/accountSession'
 import { signalSessionExpired } from '../domain/sessionNotice'
 export type IntakeStrategy = 'SMART' | 'FULL' | 'MANUAL'
@@ -21,13 +22,14 @@ async function upload(path: string, key: string, form: FormData, progress: (perc
     xhr.setRequestHeader('Idempotency-Key', key)
     xhr.setRequestHeader('X-XSRF-TOKEN', csrf.token)
     for (const [name, value] of Object.entries(accountHeaders(path))) xhr.setRequestHeader(name, value)
+    for (const [name, value] of Object.entries(clientHeaders())) xhr.setRequestHeader(name, value)
     xhr.upload.onprogress = (event) => { if (event.lengthComputable) progress(Math.round(event.loaded / event.total * 100)) }
     xhr.onerror = () => reject(new Error('上传连接中断，照片仍保留；重试会复用本次上传编号。'))
     xhr.onload = () => {
       let data: IntakeBatch & { message?: string; detail?: string }
       try { data = JSON.parse(xhr.responseText) } catch { reject(new Error(`服务器无法接收照片 (${xhr.status})，请检查上传大小限制。`)); return }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data)
-      else { if (xhr.status === 401) signalSessionExpired((data as { code?: string }).code); if (xhr.status === 409 && (data as { code?: string }).code === 'ACCOUNT_MISMATCH') window.dispatchEvent(new Event('closet-account-mismatch')); reject(new Error(data.message || data.detail || `上传失败 (${xhr.status})`)) }
+      else { noteAppUpdate(xhr.status, (data as { code?: string }).code); if (xhr.status === 401) signalSessionExpired((data as { code?: string }).code); if (xhr.status === 409 && (data as { code?: string }).code === 'ACCOUNT_MISMATCH') window.dispatchEvent(new Event('closet-account-mismatch')); reject(new Error(data.message || data.detail || `上传失败 (${xhr.status})`)) }
     }
     xhr.send(form)
   })

@@ -170,12 +170,18 @@ export async function drawOutfit(scene: { elements: OutfitElement[] }, width: nu
   return canvas
 }
 
-export async function downloadOutfitPng(scene: { elements: OutfitElement[] }, name: string) {
+/** The exported outfit picture and its file name; the native app hands it to the share sheet (services/native). */
+export async function outfitPng(scene: { elements: OutfitElement[] }, name: string): Promise<{ blob: Blob; fileName: string }> {
   const canvas = await drawOutfit(scene, 1080, 1350)
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('画板导出失败，请重试。')), 'image/png'))
+  return { blob, fileName: `${name.trim().replace(/[\\/:*?"<>|]/g, '_') || '我的穿搭'}.png` }
+}
+
+export async function downloadOutfitPng(scene: { elements: OutfitElement[] }, name: string) {
+  const { blob, fileName } = await outfitPng(scene, name)
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = `${name.trim().replace(/[\\/:*?"<>|]/g, '_') || '我的穿搭'}.png`
+  anchor.href = url; anchor.download = fileName
   anchor.click()
   URL.revokeObjectURL(url)
 }

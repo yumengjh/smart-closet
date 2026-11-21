@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { duration, type Capabilities } from './api'
 import { useBillingStore } from '../billing/store'
 import { realtimePrice } from '../billing/model'
+import { isNative } from '../services/native'
 
 const props = defineProps<{ remaining: number; points?: Capabilities['points'] }>()
 const billing = useBillingStore()
@@ -14,9 +15,11 @@ const pointsHint = computed(() => {
   if (props.remaining <= 0) return paidSeconds > 0 ? `将使用点数，约可试穿 ${Number((paidSeconds / 60).toFixed(2))} 分钟 · ${price.value}` : `免费时长已用完，点数不足 · ${price.value}`
   return `${price.value}${paidSeconds > 0 ? ` · 另可试穿约 ${Number((paidSeconds / 60).toFixed(2))} 分钟` : ''}`
 })
+// 原生应用暂不开放购买（设计 N7）：提示照常，不放充值按钮。
+const inApp = isNative()
 const insufficient = computed(() => !!pointsHint.value && props.remaining <= 0 && (props.points?.paidSeconds || 0) <= 0)
 </script>
 
 <template>
-  <span>今日剩余 {{ duration(remaining) }}<template v-if="pointsHint"><br /><a-typography-text :type="insufficient ? 'warning' : 'secondary'">{{ pointsHint }}</a-typography-text></template><a-button v-if="insufficient" type="link" size="small" @click="billing.purchase = 'tryon'">充值点数</a-button></span>
+  <span>今日剩余 {{ duration(remaining) }}<template v-if="pointsHint"><br /><a-typography-text :type="insufficient ? 'warning' : 'secondary'">{{ pointsHint }}</a-typography-text></template><a-button v-if="insufficient && !inApp" type="link" size="small" @click="billing.purchase = 'tryon'">充值点数</a-button></span>
 </template>

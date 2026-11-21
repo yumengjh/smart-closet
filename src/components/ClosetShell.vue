@@ -31,6 +31,7 @@ import BillingSummary from '../billing/BillingSummary.vue'
 import PurchaseDrawer from '../billing/PurchaseDrawer.vue'
 import { useBillingStore } from '../billing/store'
 import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
+import { APP_UPDATE_REQUIRED_EVENT } from '../services/clientFetch'
 
 const route = useRoute()
 const router = useRouter()
@@ -190,6 +191,11 @@ const stopWatchingAccount = onAccountChange(accountChanged)
 function accountMismatch() { markAccountStale() }
 function wakeUp() { if (document.visibilityState === 'visible') void closet.verifyAccount() }
 function reloadPage() { window.location.reload() }
+// 原生应用版本过低（服务端 426 APP_UPDATE_REQUIRED，设计 N6）：只提示一次，clientFetch 保证事件只派发一次。网页不会收到。
+const updateRequired = ref(false)
+function appUpdateRequired() { updateRequired.value = true }
+window.addEventListener(APP_UPDATE_REQUIRED_EVENT, appUpdateRequired)
+onUnmounted(() => window.removeEventListener(APP_UPDATE_REQUIRED_EVENT, appUpdateRequired))
 document.addEventListener('visibilitychange', wakeUp)
 window.addEventListener('focus', wakeUp)
 window.addEventListener('closet-account-mismatch', accountMismatch)
@@ -215,6 +221,10 @@ async function signOut() {
         <p>这个浏览器已在另一个窗口切换了登录账号。本页还停留在之前的账号，为避免照片或资料提交到新账号，已暂停所有操作。</p>
         <p>请重新加载页面，进入当前账号。</p>
         <template #footer><a-button type="primary" @click="reloadPage">重新加载</a-button></template>
+      </a-modal>
+      <a-modal :open="updateRequired" title="鱼搭有新版本" :closable="false" :mask-closable="false" centered :width="360" :z-index="3000" @cancel="updateRequired = false">
+        <p>请更新到最新版本后继续使用。</p>
+        <template #footer><a-button type="primary" @click="updateRequired = false">知道了</a-button></template>
       </a-modal>
       <div class="route-progress" :class="{ active: showProgress }" role="progressbar" aria-label="页面加载中" :aria-hidden="!showProgress"><span></span></div>
       <div v-if="isLogin" class="login-frame"><RouterView /></div>
