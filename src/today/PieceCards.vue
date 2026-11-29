@@ -12,7 +12,7 @@ const remaining = computed(() => props.pieces.length - visible.value.length)
     <span class="piece-grid" :class="[{ single: visible.length === 1, pair: visible.length === 2 }, `count-${visible.length}`]">
       <span v-for="(piece, i) in visible" :key="`${piece.id}-${i}`" class="piece-card">
         <span v-if="!compact" class="piece-label">{{ labels[piece.role] || '配件' }}</span>
-        <img v-if="piece.displayUrl" :src="thumbUrl(piece.displayUrl, size)" alt="" draggable="false" loading="lazy" decoding="async" />
+        <img v-image-loading v-if="piece.displayUrl" :src="thumbUrl(piece.displayUrl, size)" alt="" draggable="false" loading="lazy" decoding="async" />
         <span v-else class="piece-missing">暂无图片</span>
       </span>
     </span>

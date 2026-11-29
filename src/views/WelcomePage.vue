@@ -118,7 +118,7 @@ function back() { if (step.value > 0 && step.value < 3) step.value-- }
         <div class="ob-styles">
           <button v-for="s in STYLE_DIRECTIONS" :key="s" type="button" class="ob-style" :class="{ on: styles.includes(s) }" :aria-pressed="styles.includes(s)" @click="pickStyle(s)">
             <span class="ob-style-art">
-              <img v-if="artOf(s)" :src="artOf(s)" class="ob-style-cover" alt="" loading="lazy" decoding="async" @error="artFailed(s)" />
+              <img v-image-loading v-if="artOf(s)" :src="artOf(s)" class="ob-style-cover" alt="" loading="lazy" decoding="async" @error="artFailed(s)" />
               <em v-else class="ob-style-word" aria-hidden="true">{{ s }}</em>
             </span>
             <b>{{ s }}</b>
@@ -137,7 +137,7 @@ function back() { if (step.value > 0 && step.value < 3) step.value-- }
         <p v-else-if="!ranked.length" class="ob-quiet">常见单品暂时没有内容，可以直接拍一件。</p>
         <div v-else class="ob-presets">
           <button v-for="item in shown" :key="item.id" type="button" class="ob-preset" :class="{ on: picked.has(item.id), done: item.alreadyImported }" :aria-pressed="picked.has(item.id)" :disabled="item.alreadyImported" @click="togglePreset(item)">
-            <img :src="thumbUrl(item.displayUrl, 320)" :alt="presetName(item)" loading="lazy" />
+            <img v-image-loading :src="thumbUrl(item.displayUrl, 320)" :alt="presetName(item)" loading="lazy" />
             <span class="ob-check"><CheckOutlined /></span>
             <small>{{ item.alreadyImported ? '已在衣柜' : presetName(item) }}</small>
           </button>

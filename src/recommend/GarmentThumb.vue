@@ -19,5 +19,5 @@ async function load() {
 onMounted(load); watch(() => [props.garmentId, props.displayUrl], load)
 </script>
 <template>
-  <span class="recommend-thumb" :style="{ width: `${size}px`, height: `${size}px` }"><img v-if="url" :src="url" :alt="alt" loading="lazy" decoding="async" /></span>
+  <span class="recommend-thumb" :style="{ width: `${size}px`, height: `${size}px` }"><img v-image-loading v-if="url" :src="url" :alt="alt" loading="lazy" decoding="async" /></span>
 </template>

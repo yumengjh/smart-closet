@@ -44,7 +44,7 @@ onMounted(load); watch(() => props.garmentId, load)
     <ul class="similar-list">
       <li v-for="item in view?.items" :key="item.id">
         <RouterLink :to="`/garment/${item.id}`" class="similar-item">
-          <span class="similar-thumb"><img v-if="item.displayUrl" :src="thumbUrl(item.displayUrl, 320)" :alt="item.name" loading="lazy" decoding="async" /></span>
+          <span class="similar-thumb"><img v-image-loading v-if="item.displayUrl" :src="thumbUrl(item.displayUrl, 320)" :alt="item.name" loading="lazy" decoding="async" /></span>
           <span class="similar-copy">
             <span class="similar-title"><strong>{{ item.name }}</strong><a-tag v-if="item.level" :color="LEVEL_LABELS[item.level].color">{{ LEVEL_LABELS[item.level].label }}</a-tag><a-tag v-if="item.status === 'WANTED'" class="similar-wanted">{{ wantedLabel }}</a-tag></span>
             <span class="similar-reasons"><em v-for="reason in (item.reasons.length ? item.reasons : ['整体相近']).slice(0, 3)" :key="reason">{{ reason }}</em></span>

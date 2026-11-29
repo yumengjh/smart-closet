@@ -40,7 +40,7 @@ async function act(action: string) { busy.value = true; try { current.value = aw
     <template #extra><a-tag>{{ statusText }}</a-tag></template>
     <p class="command-target">{{ current.parameters.targetLabel || '已选对象' }}</p>
     <a-descriptions :column="1" size="small" :colon="false"><a-descriptions-item v-for="row in changes" :key="row.label" :label="row.label"><span class="command-value">{{ row.value }}</span></a-descriptions-item></a-descriptions>
-    <img v-if="current.parameters.photoUrl" :src="mediaUrl(current.parameters.photoUrl)" alt="本次参考全身照" class="command-photo" />
+    <img v-image-loading v-if="current.parameters.photoUrl" :src="mediaUrl(current.parameters.photoUrl)" alt="本次参考全身照" class="command-photo" />
     <a-alert v-for="issue in current.parameters.review?.warnings || []" :key="issue.code" type="warning" :message="issue.message" />
     <RouterLink v-if="(isGeneration || current.kind==='GARMENT_WORKFLOW') && current.status==='SUCCEEDED'" to="/tasks">查看任务进度</RouterLink>
     <a-space wrap v-if="current.status === 'PREPARED'" class="command-actions"><a-button type="primary" size="small" :loading="busy" @click="act('confirm')">{{ isGeneration?'确认生成单张':'确认操作' }}</a-button><a-button size="small" :disabled="busy" @click="act('cancel')">取消</a-button></a-space>

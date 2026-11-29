@@ -79,13 +79,13 @@ async function save() {
     <a-skeleton v-else-if="!matches" active :paragraph="{ rows: 4 }" />
     <template v-else>
       <article v-for="item in items" :key="item.index" class="rp-row">
-        <figure class="rp-crop"><img v-if="item.cropUrl" :src="mediaUrl(item.cropUrl)" alt="" loading="lazy" /><figcaption>{{ item.category }}</figcaption></figure>
+        <figure class="rp-crop"><img v-image-loading v-if="item.cropUrl" :src="mediaUrl(item.cropUrl)" alt="" loading="lazy" /><figcaption>{{ item.category }}</figcaption></figure>
         <div class="rp-body">
           <p class="rp-desc">{{ item.description }}</p>
           <template v-if="rowOf(item.index)?.owned.length">
             <div class="rp-picks" role="radiogroup" :aria-label="`选一件对应${item.category}`">
               <button v-for="match in rowOf(item.index)!.owned" :key="match.garmentId" type="button" class="rp-pick" :class="{ on: chosen.get(item.index) === match.garmentId }" role="radio" :aria-checked="chosen.get(item.index) === match.garmentId" :aria-label="`${garmentName(match.garmentId)}，${MATCH_GRADE_LABEL[match.grade]}`" @click="choose(item.index, match.garmentId)">
-                <img v-if="garmentThumb(match.garmentId)" :src="garmentThumb(match.garmentId)" alt="" loading="lazy" />
+                <img v-image-loading v-if="garmentThumb(match.garmentId)" :src="garmentThumb(match.garmentId)" alt="" loading="lazy" />
                 <em>{{ MATCH_GRADE_LABEL[match.grade] }}</em>
                 <i v-if="match.held || holdOf(match.garmentId)" class="rp-held">{{ holdLabel(holdOf(match.garmentId)) || '不在' }}</i>
               </button>

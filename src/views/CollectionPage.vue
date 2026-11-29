@@ -160,7 +160,7 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
           <span v-if="entry.outfit" class="co-outfit"><OutfitThumbnail :scene="entry.outfit.scene" :title="entry.outfit.name" /></span>
           <template v-else-if="entry.inspiration">
             <img class="co-backdrop" :src="mediaUrl(entry.inspiration.thumbUrl)" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-            <img class="co-image" :src="mediaUrl(entry.inspiration.thumbUrl)" alt="" loading="lazy" decoding="async" />
+            <img v-image-loading class="co-image" :src="mediaUrl(entry.inspiration.thumbUrl)" alt="" loading="lazy" decoding="async" />
           </template>
           <span class="co-kind">{{ entry.kind === 'OUTFIT' ? '搭配' : '图' }}</span>
           <small v-if="entry.outfit" class="co-name">{{ entry.outfit.name }}</small>
@@ -190,7 +190,7 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
       <a-segmented v-model:value="addTab" block :options="[{ value: 'INSPIRATION', label: `穿搭图 ${freeInspirations.length}` }, { value: 'OUTFIT', label: `搭配 ${freeOutfits.length}` }]" aria-label="添加哪一类" />
       <div v-if="addTab === 'INSPIRATION'" class="ad-grid">
         <button v-for="item in freeInspirations" :key="item.id" type="button" class="ad-tile" :class="{ on: picks.has(`INSPIRATION:${item.id}`) }" :aria-pressed="picks.has(`INSPIRATION:${item.id}`)" @click="togglePick('INSPIRATION', item.id)">
-          <img :src="mediaUrl(item.thumbUrl)" alt="" loading="lazy" /><i><CheckOutlined v-if="picks.has(`INSPIRATION:${item.id}`)" /></i>
+          <img v-image-loading :src="mediaUrl(item.thumbUrl)" alt="" loading="lazy" /><i><CheckOutlined v-if="picks.has(`INSPIRATION:${item.id}`)" /></i>
         </button>
         <p v-if="!freeInspirations.length" class="ad-none">穿搭图都放进来了，或者还没存过</p>
       </div>

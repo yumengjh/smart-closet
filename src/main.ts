@@ -10,6 +10,7 @@ import { installPwa, appInstalled } from './services/pwa'
 import { init as initAnalytics, setUser as setAnalyticsUser, track } from './services/analytics'
 import { useClosetStore } from './stores/closet'
 import { accountAwareErrorHandler, silenceAccountSwitch } from './domain/accountSession'
+import { imageLoading } from './services/imageLoading'
 import './style.css'
 import './shell/dock.css'
 import './styles/fresh.css'
@@ -24,6 +25,7 @@ try {
 } catch { /* Storage access is optional. */ }
 
 const app = createApp(App).use(createPinia()).use(router).use(VueKonva)
+app.directive('image-loading', imageLoading)
 // A page made stale by another tab's sign-in refuses every request; those refusals are expected and stay out of the console (#177).
 silenceAccountSwitch(window)
 app.config.errorHandler = accountAwareErrorHandler()

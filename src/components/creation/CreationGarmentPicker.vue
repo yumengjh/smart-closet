@@ -50,7 +50,7 @@ function go(path: string) { emit('update:open', false); void router.push(path) }
     <a-spin :spinning="loading">
       <div v-if="items.length" class="creation-picker-grid">
         <a-button v-for="g in items" :key="g.id" type="text" class="creation-picker-item" :class="{ on: picked.has(g.id) }" :aria-pressed="picked.has(g.id)" :disabled="locked" @click="emit('toggle', g)">
-          <img :src="thumbUrl(artworkForGarment(g).url, 220)" :alt="formatGarmentLabel(g)" loading="lazy" />
+          <img v-image-loading :src="thumbUrl(artworkForGarment(g).url, 220)" :alt="formatGarmentLabel(g)" loading="lazy" />
           <span class="creation-picker-name">{{ formatGarmentLabel(g) }}</span>
           <span v-if="picked.has(g.id)" class="creation-picker-check"><CheckOutlined /></span>
         </a-button>

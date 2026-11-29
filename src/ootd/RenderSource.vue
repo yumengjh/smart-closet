@@ -20,7 +20,7 @@ const time = computed(() => new Date(props.job.createdAt).toLocaleString('zh-CN'
       <dt>衣物</dt>
       <dd class="render-source-items">
         <span v-for="i in items" :key="i.garmentId" class="render-source-item" :title="i.label">
-          <img v-if="i.image" :src="thumbUrl(i.image, 120)" alt="" loading="lazy" /><span>{{ i.label }}</span>
+          <img v-image-loading v-if="i.image" :src="thumbUrl(i.image, 120)" alt="" loading="lazy" /><span>{{ i.label }}</span>
         </span>
       </dd>
     </template>

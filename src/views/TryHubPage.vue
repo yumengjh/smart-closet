@@ -165,7 +165,7 @@ const tips = computed(() => [
         <a-segmented v-if="lookOptions.length > 2" :value="lookCategory" :options="lookOptions" class="try-live-cats" aria-label="精选分类" @change="changeCategory" />
         <div class="try-live-row looks" role="listbox" aria-label="精选整套" :aria-busy="looksLoading">
           <button v-for="l in looks" :key="l.id" type="button" role="option" class="try-live-item look" :class="{ on: isPicked('look', l.id) }" :aria-selected="isPicked('look', l.id)" @click="choose('look', l.id)">
-            <span class="try-live-thumb"><img :src="mediaUrl(l.thumbUrl)" :alt="l.name" loading="lazy" /></span>
+            <span class="try-live-thumb"><img v-image-loading :src="mediaUrl(l.thumbUrl)" :alt="l.name" loading="lazy" /></span>
             <b>{{ l.name }}</b><em v-if="l.preview">未上架</em>
           </button>
         </div>
@@ -191,7 +191,7 @@ const tips = computed(() => [
         <header><h2>{{ looks.length || lookCategory ? '我的衣柜' : '从哪件开始' }}</h2><small>不选也行，进去再换</small></header>
         <div v-if="garments.length" class="try-live-row" role="listbox" aria-label="衣服">
           <button v-for="g in garments" :key="g.id" type="button" role="option" class="try-live-item" :class="{ on: isPicked('garment', g.id) }" :aria-selected="isPicked('garment', g.id)" @click="choose('garment', g.id)">
-            <span class="try-live-thumb"><img :src="mediaUrl(g.imageUrl)" :alt="g.name" loading="lazy" /></span>
+            <span class="try-live-thumb"><img v-image-loading :src="mediaUrl(g.imageUrl)" :alt="g.name" loading="lazy" /></span>
             <b>{{ g.name }}</b><em v-if="g.wanted">种草</em>
           </button>
         </div>

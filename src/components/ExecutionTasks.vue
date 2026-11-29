@@ -90,7 +90,7 @@ onMounted(poll); onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
     <a-alert v-if="error" type="warning" :message="`排队状态暂时无法更新：${error}`" show-icon class="queue-alert" />
     <ul class="queue-list">
       <li v-for="task in shown" :key="task.id" class="queue-row">
-        <component :is="garmentLink(task) ? RouterLink : 'span'" :to="garmentLink(task) || undefined" class="queue-thumb" :aria-label="garmentLink(task) ? '打开这件衣物' : undefined"><img v-if="thumb(task)" :src="thumbUrl(thumb(task), 320)" alt="" loading="lazy" decoding="async" /><PictureOutlined v-else /></component>
+        <component :is="garmentLink(task) ? RouterLink : 'span'" :to="garmentLink(task) || undefined" class="queue-thumb" :aria-label="garmentLink(task) ? '打开这件衣物' : undefined"><img v-if="thumb(task)" v-image-loading :src="thumbUrl(thumb(task), 320)" alt="" loading="lazy" decoding="async" /><PictureOutlined v-else /></component>
         <div class="queue-copy">
           <div class="queue-title"><RouterLink v-if="garmentLink(task)" :to="garmentLink(task)!" class="queue-name">{{ owner(task)?.title || '这件衣物' }}</RouterLink><strong v-else>{{ owner(task)?.title || kindLabel(task) }}</strong><span class="queue-step">{{ poolLabels[task.pool] || '处理' }}</span><span class="queue-state" :class="stateView[task.status]?.tone">{{ stateView[task.status]?.label || task.status }}</span></div>
           <p>{{ explain(task) }}</p>

@@ -71,7 +71,7 @@ function tapMark(item: InspirationItem) { if (!props.editing) emit('select', ite
 <template>
   <figure class="fg" :class="{ focusing: active !== null && show && !editing, editing }">
     <div ref="frame" class="fg-frame" @pointerdown="event => editing && start(event, 'draw')" @pointermove="move" @pointerup="end" @pointercancel="end">
-      <img :src="mediaUrl(imageUrl)" alt="穿搭截图" draggable="false" />
+      <img v-image-loading :src="mediaUrl(imageUrl)" alt="穿搭截图" draggable="false" />
       <template v-if="show || editing">
         <button v-for="mark in marks" :key="mark.item.index" type="button" class="fg-mark" :class="{ on: active === mark.item.index }" :style="mark.style!"
           :aria-label="`${badge(order.get(mark.item.index) || 0)} ${mark.item.category || '一件'}${editing ? '，拖动可以挪位置' : ''}`" :aria-pressed="active === mark.item.index"
@@ -94,6 +94,9 @@ function tapMark(item: InspirationItem) { if (!props.editing) emit('select', ite
 .fg-frame { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; touch-action: auto; user-select: none; -webkit-user-select: none; }
 .fg.editing .fg-frame { touch-action: none; cursor: crosshair; }
 .fg-frame img { display: block; max-width: 100%; max-height: 72vh; object-fit: contain; pointer-events: none; }
+.fg-frame img.image-loading, .fg-frame img.image-failed { width: min(70vw, 400px); height: min(60vh, 480px); }
+.fg-frame:has(img.image-loading) .fg-mark, .fg-frame:has(img.image-failed) .fg-mark { visibility: hidden; }
+.fg-frame:has(img.image-loading), .fg-frame:has(img.image-failed) { pointer-events: none; }
 .fg-mark { position: absolute; padding: 0; border: 1.5px solid #ffffffcc; border-radius: 10px; background: transparent; box-shadow: 0 0 0 1px #00000033; cursor: pointer; transition: border-color .2s ease, background .2s ease, opacity .2s ease; }
 .fg.editing .fg-mark { border-style: dashed; cursor: move; transition: none; }
 .fg-mark em { position: absolute; left: 4px; top: 4px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px; background: #111111cc; color: #fff; font-size: 13px; font-style: normal; line-height: 1; pointer-events: none; }

@@ -160,7 +160,7 @@ onUnmounted(()=>{clearInterval(timer);if(photoPreview.value)URL.revokeObjectURL(
         <h4>原始参考照片</h4>
                 <div class="baseline-list">
           <article v-for="p in photos" :key="p.id" class="baseline-card">
-            <div class="baseline-media"><img :src="mediaUrl(p.url)" alt="本人上传的参考照片" /></div>
+            <div class="baseline-media"><img v-image-loading :src="mediaUrl(p.url)" alt="本人上传的参考照片" /></div>
             <div class="baseline-body"><a-button size="small" danger block @click="deletePhoto(p.id)">仅删除原照</a-button></div>
           </article>
         </div>
@@ -187,7 +187,7 @@ onUnmounted(()=>{clearInterval(timer);if(photoPreview.value)URL.revokeObjectURL(
       <a-empty v-if="!baselines.length" description="还没有形象，生成后在这里确认" />
       <div v-else class="baseline-list">
         <article v-for="b in baselines" :key="b.id" class="baseline-card" :class="{ 'is-default': b.currentDefault }">
-          <div class="baseline-media"><img v-if="b.mediaUrl" :src="mediaUrl(b.mediaUrl)" :alt="modelLabel(b)" /><AiBadge v-if="b.mediaUrl" /></div>
+          <div class="baseline-media"><img v-image-loading v-if="b.mediaUrl" :src="mediaUrl(b.mediaUrl)" :alt="modelLabel(b)" /><AiBadge v-if="b.mediaUrl" /></div>
           <div class="baseline-body">
             <strong class="baseline-name">{{ modelLabel(b) }}</strong>
             <div class="baseline-meta">

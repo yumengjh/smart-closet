@@ -13,7 +13,7 @@ defineProps<{ studio: OotdStudio }>()
     <template v-if="studio.preparation">
       <a-alert v-if="studio.error" type="error" :message="studio.error" show-icon role="status" aria-live="polite" style="margin-bottom:12px" />
       <div class="confirm-summary">
-        <span v-if="studio.person?.mediaUrl" class="confirm-photo"><img :src="mediaUrl(studio.person.mediaUrl)" :alt="studio.person ? modelLabel(studio.person) : '形象'" /><AiBadge small /></span>
+        <span v-if="studio.person?.mediaUrl" class="confirm-photo"><img v-image-loading :src="mediaUrl(studio.person.mediaUrl)" :alt="studio.person ? modelLabel(studio.person) : '形象'" /><AiBadge small /></span>
         <dl>
           <dt>谁来穿</dt><dd>{{ studio.person ? modelLabel(studio.person) : '' }}</dd>
           <dt>姿势</dt><dd>{{ studio.preparation.pose?.name || '自动' }}</dd>

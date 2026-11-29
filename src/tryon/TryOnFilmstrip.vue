@@ -37,7 +37,7 @@ function scrolled() {
         <div class="rail-selected-head"><span>已选 {{ chips.length }} 件</span><a-button type="link" size="small" :disabled="blocked || !!busyId" @click="emit('clear')">清空</a-button></div>
         <div class="rail-chips">
           <a-tooltip v-for="c in chips" :key="c.id" :title="`移除：${c.name}`" placement="right">
-            <a-button class="rail-chip" :disabled="blocked || !!busyId" :aria-label="`移除：${c.name}`" @click="emit('toggle', c.selection)"><img v-if="c.image" :src="c.image" alt="" /><SkinOutlined v-else /><CloseOutlined class="rail-chip-x" /></a-button>
+            <a-button class="rail-chip" :disabled="blocked || !!busyId" :aria-label="`移除：${c.name}`" @click="emit('toggle', c.selection)"><img v-image-loading v-if="c.image" :src="c.image" alt="" /><SkinOutlined v-else /><CloseOutlined class="rail-chip-x" /></a-button>
           </a-tooltip>
         </div>
       </div>
@@ -46,7 +46,7 @@ function scrolled() {
         <template v-if="tab === '单品'">
           <a-button class="rail-item rail-upload" :disabled="blocked" aria-label="上传自定义衣物" title="上传自定义衣物" @click="emit('upload')"><PlusOutlined /><small>上传</small></a-button>
           <a-button v-for="g in ready" :key="g.id" class="rail-item" :class="{ selected: has(g.id) }" :disabled="blocked || !!busyId" :aria-pressed="has(g.id)" :aria-label="`${g.wanted ? `${wantedLabel}的` : ''}${g.name || '衣物'}`" :title="`${g.wanted ? `${wantedLabel} · ` : ''}${g.name || '衣物'}`" @click="emit('toggle', { type: 'GARMENT', id: g.id, revision: g.revision, assetId: g.assetId })">
-            <img :src="thumbUrl(g.imageUrl, 160)" alt="" loading="lazy" decoding="async" />
+            <img v-image-loading :src="thumbUrl(g.imageUrl, 160)" alt="" loading="lazy" decoding="async" />
             <CheckOutlined v-if="has(g.id)" class="rail-check" />
           </a-button>
           <p v-if="!ready.length" class="rail-empty">还没有可试穿的成品，可以先上传一件试试。</p>

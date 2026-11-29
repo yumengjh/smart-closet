@@ -65,7 +65,7 @@ defineExpose({ focusFirst })
             <div :data-fit="item.key" class="pl-item">
               <a-dropdown :trigger="['click']" :disabled="disabled">
                 <a-button type="text" class="pl-garment" :aria-label="`${item.label}，点一下可这次不穿`">
-                  <img v-if="item.thumb" :src="item.thumb" alt="" loading="lazy" /><span v-else class="pl-thumb-empty" />
+                  <img v-image-loading v-if="item.thumb" :src="item.thumb" alt="" loading="lazy" /><span v-else class="pl-thumb-empty" />
                   <b>{{ item.label }}</b>
                 </a-button>
                 <template #overlay>
@@ -94,7 +94,7 @@ defineExpose({ focusFirst })
         <p class="pl-divider"><span>{{ askTitle }}</span></p>
         <div v-for="ask in view.asks" :key="ask.key" :data-fit="ask.key" class="pl-ask">
           <p class="pl-ask-q">
-            <span class="pl-ask-thumbs"><template v-for="g in ask.garments" :key="g.id"><img v-if="g.thumb" :src="g.thumb" alt="" loading="lazy" /><span v-else class="pl-thumb-empty" /></template></span>
+            <span class="pl-ask-thumbs"><template v-for="g in ask.garments" :key="g.id"><img v-image-loading v-if="g.thumb" :src="g.thumb" alt="" loading="lazy" /><span v-else class="pl-thumb-empty" /></template></span>
             <b v-if="ask.code === 'CHOOSE_PART'">{{ ask.garments[0]?.label }}</b>
             <span>{{ ask.message }}</span>
           </p>
@@ -106,7 +106,7 @@ defineExpose({ focusFirst })
         <span class="pl-part">这次不穿</span>
         <div class="pl-items pl-chips">
           <a-button v-for="g in view.skipped" :key="g.id" size="small" class="pl-chip" :disabled="disabled" :aria-label="`${g.label}，点一下穿回来`" @click="apply(wearAgain(state(), g.id, order))">
-            <img v-if="g.thumb" :src="g.thumb" alt="" loading="lazy" /><span>{{ g.label }}</span><PlusOutlined />
+            <img v-image-loading v-if="g.thumb" :src="g.thumb" alt="" loading="lazy" /><span>{{ g.label }}</span><PlusOutlined />
           </a-button>
         </div>
       </div>

@@ -144,7 +144,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
           <a-button type="text" shape="circle" class="mix-arrow left" :aria-label="`上一件${row.label}`" :disabled="locked[row.key] || current[row.key] === 0" @click="step(row.key, -1)"><LeftOutlined /></a-button>
           <div :ref="el => { tracks[row.key] = el as HTMLElement | null }" class="mix-track" :class="{ frozen: locked[row.key] }" @scroll.passive="scrolled(row.key)">
             <article v-for="(item, index) in rows[row.key]" :key="item.id" class="mix-card" :class="{ current: index === current[row.key] }" :style="{ '--tint': tint(item) }" @click="choose(row.key, index)">
-              <img :src="thumbUrl(item.displayUrl, 480)" :alt="title(item)" loading="lazy" decoding="async" draggable="false" />
+              <img v-image-loading :src="thumbUrl(item.displayUrl, 480)" :alt="title(item)" loading="lazy" decoding="async" draggable="false" />
             </article>
           </div>
           <a-button type="text" shape="circle" class="mix-arrow right" :aria-label="`下一件${row.label}`" :disabled="locked[row.key] || current[row.key] === rows[row.key].length - 1" @click="step(row.key, 1)"><RightOutlined /></a-button>

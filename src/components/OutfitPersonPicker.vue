@@ -20,7 +20,7 @@ const parts = computed(() => (loose.value === 'loose' ? props.catalog?.sets.flat
       <p class="outfit-panel-description">逐件{{ mobile ? '点选' : '点选或拖入' }}，每件单品都能自由调整和重复添加。人物贴纸为 AI 生成素材。</p>
       <div class="outfit-person-grid">
         <button v-for="part in parts" :key="part.id" type="button" class="outfit-person-part" :draggable="!mobile" @click="emit('select', part)" @dragstart="emit('dragstart', $event, part)" @dragend="emit('dragend')">
-          <img :src="mediaUrl(part.url)" :alt="part.label" draggable="false" /><span>{{ part.label }}</span>
+          <img v-image-loading :src="mediaUrl(part.url)" :alt="part.label" draggable="false" /><span>{{ part.label }}</span>
         </button>
       </div>
       <a-empty v-if="!parts.length" description="没有找到这个部位" />

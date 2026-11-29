@@ -194,7 +194,7 @@ const columns = [
       <template v-if="current">
         <div class="ootd-detail">
           <div class="ootd-photo">
-            <img v-if="current.hasImage" :src="apiUrl(`/api/admin/ootd-samples/${current.id}/image`)" alt="样本原图（审核后删除）" />
+            <img v-image-loading v-if="current.hasImage" :src="apiUrl(`/api/admin/ootd-samples/${current.id}/image`)" alt="样本原图（审核后删除）" />
             <a-empty v-else description="原图已删除" />
             <p class="muted">{{ LICENSE[current.license] }}<template v-if="current.sourceUrl"> · <a :href="current.sourceUrl" target="_blank" rel="noopener noreferrer">来源</a></template><template v-if="current.note"> · {{ current.note }}</template></p>
             <p v-if="current.model" class="muted">提取模型：{{ current.model }}</p>

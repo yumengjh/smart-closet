@@ -153,7 +153,7 @@ const options = (key: string) => (fields.value[key]?.options || []).map((value: 
     <p v-if="!visible.length" class="review-none">这一类下没有衣物。</p>
     <div class="review-list">
       <article v-for="row in visible" :key="row.garmentId" class="review-row" :class="{ settled: done[row.garmentId] }">
-        <a class="review-image" :href="`/garment/${row.garmentId}?from=review`" :aria-label="`打开${title(row.garment)}`" @click.prevent="openGarment(row)"><img v-if="row.garment?.displayUrl" :src="thumbUrl(row.garment.displayUrl, 320)" :alt="title(row.garment)" loading="lazy" /></a>
+        <a class="review-image" :href="`/garment/${row.garmentId}?from=review`" :aria-label="`打开${title(row.garment)}`" @click.prevent="openGarment(row)"><img v-image-loading v-if="row.garment?.displayUrl" :src="thumbUrl(row.garment.displayUrl, 320)" :alt="title(row.garment)" loading="lazy" /></a>
         <div v-if="done[row.garmentId]" class="review-copy">
           <strong>{{ title(row.garment) }}</strong>
           <span class="review-done"><CheckCircleOutlined /> {{ done[row.garmentId].text }}</span>
@@ -184,7 +184,7 @@ const options = (key: string) => (fields.value[key]?.options || []).map((value: 
 
   <a-drawer :open="Boolean(editing)" :title="editRow ? `快速编辑 · ${title(editRow.garment)}` : '快速编辑'" placement="right" :width="420" destroy-on-close @close="editing = null">
     <template v-if="editRow">
-      <img v-if="editRow.garment?.displayUrl" class="edit-image" :src="thumbUrl(editRow.garment.displayUrl, 480)" :alt="title(editRow.garment)" />
+      <img v-image-loading v-if="editRow.garment?.displayUrl" class="edit-image" :src="thumbUrl(editRow.garment.displayUrl, 480)" :alt="title(editRow.garment)" />
       <p class="edit-reason">{{ editRow.message }}</p>
       <a-form layout="vertical" class="edit-form">
         <a-form-item v-for="key in EDIT_KEYS" :key="key" :label="fields[key]?.label || key">

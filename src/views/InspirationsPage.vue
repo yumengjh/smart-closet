@@ -181,7 +181,7 @@ onUnmounted(() => { window.removeEventListener('paste', pasted); window.clearTim
         </div>
       </div>
       <button type="button" class="insp-hero-stack" aria-label="打开最近存的一张" @click="router.push(`/inspirations/${hero[0].id}`)">
-        <img v-for="(item, n) in [...hero].reverse()" :key="item.id" :src="mediaUrl(item.thumbUrl)" alt="" :style="{ '--n': hero.length - 1 - n }" />
+        <img v-image-loading v-for="(item, n) in [...hero].reverse()" :key="item.id" :src="mediaUrl(item.thumbUrl)" alt="" :style="{ '--n': hero.length - 1 - n }" />
       </button>
     </section>
 
@@ -215,7 +215,7 @@ onUnmounted(() => { window.removeEventListener('paste', pasted); window.clearTim
     <div v-else-if="shown.length" class="insp-grid">
       <RouterLink v-for="item in shown" :key="item.id" :to="`/inspirations/${item.id}`" class="insp-card" :class="{ chosen: chosen.has(item.id), working: item.status === 'ANALYZING' }" :aria-label="selecting ? `选择这张${chosen.has(item.id) ? '（已选）' : ''}` : (item.note || '打开这张')" @click="open(item, $event)">
         <img class="insp-card-backdrop" :src="mediaUrl(item.thumbUrl)" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-        <img class="insp-card-image" :src="mediaUrl(item.thumbUrl)" alt="" loading="lazy" decoding="async" />
+        <img v-image-loading class="insp-card-image" :src="mediaUrl(item.thumbUrl)" alt="" loading="lazy" decoding="async" />
         <span class="insp-card-line" :class="{ seen: item.status === 'ANALYZED' }">{{ cardLine(item) }}</span>
         <i v-if="selecting" class="insp-check" aria-hidden="true"><CheckOutlined v-if="chosen.has(item.id)" /></i>
         <small v-if="item.note" class="insp-card-note">{{ item.note }}</small>

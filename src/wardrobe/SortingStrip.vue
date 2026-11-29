@@ -44,7 +44,7 @@ defineExpose({ reload: load })
     <div class="sorting-row">
       <article v-for="{ item, state } in states" :key="item.id" class="sorting-item" :class="state">
         <RouterLink :to="`/garment/${item.id}`" class="sorting-media" :aria-label="`${item.name || item.category[0] || '新衣服'}：${LABEL[state]}`">
-          <img v-if="image(item)" :src="image(item)" alt="" loading="lazy" />
+          <img v-image-loading v-if="image(item)" :src="image(item)" alt="" loading="lazy" />
           <span v-if="state === 'processing'" class="sorting-bar"><i /></span>
         </RouterLink>
         <small>{{ LABEL[state] }}</small>

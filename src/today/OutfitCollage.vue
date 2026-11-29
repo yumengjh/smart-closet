@@ -9,7 +9,7 @@ const slots = computed(() => collageSlots(props.pieces, path => thumbUrl(path, p
 </script>
 <template>
   <span class="outfit-collage" role="img" :aria-label="title ? `${title}的搭配` : '搭配'">
-    <span class="outfit-collage-box"><img v-for="slot in slots" :key="slot.id" :src="slot.url" alt="" draggable="false" loading="lazy" decoding="async" :style="{ left: `${slot.left}%`, top: `${slot.top}%`, width: `${slot.width}%`, height: `${slot.height}%` }" /></span>
+    <span class="outfit-collage-box"><img v-image-loading v-for="slot in slots" :key="slot.id" :src="slot.url" alt="" draggable="false" loading="lazy" decoding="async" :style="{ left: `${slot.left}%`, top: `${slot.top}%`, width: `${slot.width}%`, height: `${slot.height}%` }" /></span>
   </span>
 </template>
 <style scoped>

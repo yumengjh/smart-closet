@@ -265,8 +265,8 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
         <div class="tm-effects" role="group" aria-label="选效果">
           <a-button v-for="item in effects" :key="item.id" type="text" class="tm-card" :class="{ on: templateId === item.id }" :disabled="locked || !item.available" :aria-pressed="templateId === item.id" @click="pickEffect(item.id)">
             <span class="tm-card-art">
-              <template v-if="isOutfitEffect(item)"><template v-if="person?.mediaUrl"><img :src="mediaUrl(person.mediaUrl)" alt="" loading="lazy" /><AiBadge small /></template><UserOutlined v-else /></template>
-              <template v-else><img v-if="item.previewUrl" :src="mediaUrl(item.previewUrl)" alt="" loading="lazy" /><PictureOutlined v-else /></template>
+              <template v-if="isOutfitEffect(item)"><template v-if="person?.mediaUrl"><img v-image-loading :src="mediaUrl(person.mediaUrl)" alt="" loading="lazy" /><AiBadge small /></template><UserOutlined v-else /></template>
+              <template v-else><img v-image-loading v-if="item.previewUrl" :src="mediaUrl(item.previewUrl)" alt="" loading="lazy" /><PictureOutlined v-else /></template>
               <span v-if="templateId === item.id" class="tm-check"><CheckOutlined /></span>
             </span>
             <strong>{{ item.name }}</strong><small>{{ item.available ? item.description : item.unavailableReason || '暂不可用' }}</small>
@@ -292,7 +292,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
         <div class="tm-count">已选 {{ selected.length }} / 最多 {{ maxGarments }}</div>
         <div v-if="selected.length" class="tm-selected">
           <div v-for="g in selected" :key="g.id" class="tm-chosen">
-            <img :src="thumbUrl(artworkForGarment(g).url, 220)" :alt="formatGarmentLabel(g)" />
+            <img v-image-loading :src="thumbUrl(artworkForGarment(g).url, 220)" :alt="formatGarmentLabel(g)" />
             <a-button size="small" shape="circle" class="tm-remove" :disabled="locked" :aria-label="`移除${formatGarmentLabel(g)}`" @click="toggle(g)"><CloseOutlined /></a-button>
           </div>
         </div>
@@ -317,7 +317,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
           </button>
           <span class="tm-plus" aria-hidden="true"><PlusOutlined /></span>
           <button type="button" class="tm-tile" :class="{ empty: !person }" :disabled="locked" @click="sheet = 'person'">
-            <span class="tm-tile-media"><template v-if="person?.mediaUrl"><img :src="mediaUrl(person.mediaUrl)" :alt="modelLabel(person)" /><AiBadge small /></template><span v-else class="tm-tile-empty"><UserOutlined /><b>{{ studio.baselines.length ? '选一个形象' : '设置我的形象' }}</b></span></span>
+            <span class="tm-tile-media"><template v-if="person?.mediaUrl"><img v-image-loading :src="mediaUrl(person.mediaUrl)" :alt="modelLabel(person)" /><AiBadge small /></template><span v-else class="tm-tile-empty"><UserOutlined /><b>{{ studio.baselines.length ? '选一个形象' : '设置我的形象' }}</b></span></span>
             <span class="tm-tile-label"><small>谁来穿</small><b>{{ person ? modelLabel(person) : '还没设置' }}</b><em>换</em></span>
           </button>
         </div>

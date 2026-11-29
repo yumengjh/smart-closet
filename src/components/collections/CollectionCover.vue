@@ -17,7 +17,7 @@ const outfit = computed(() => !thumbs.value.length && props.collection.coverOutf
 <template>
   <span class="cc" :class="[size, { single: thumbs.length === 1 }]" aria-hidden="true">
     <template v-if="thumbs.length">
-      <img v-for="(url, n) in [...thumbs].reverse()" :key="url" :src="mediaUrl(url)" alt="" loading="lazy" :style="{ '--n': thumbs.length - 1 - n }" />
+      <img v-image-loading v-for="(url, n) in [...thumbs].reverse()" :key="url" :src="mediaUrl(url)" alt="" loading="lazy" :style="{ '--n': thumbs.length - 1 - n }" />
     </template>
     <span v-else-if="outfit" class="cc-outfit"><OutfitThumbnail :scene="outfit.scene" :title="outfit.name" :resolution="160" /></span>
     <span v-else class="cc-empty"><FolderOutlined /></span>

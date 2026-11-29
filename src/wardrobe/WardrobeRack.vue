@@ -94,7 +94,7 @@ onUnmounted(() => observer?.disconnect())
               <svg v-if="!bay.shelf" class="rack-hanger" viewBox="0 0 96 52" aria-hidden="true"><path class="hook" d="M48 19V13A5 5 0 1 0 43 8" /><path class="body" d="M48 20L86 42Q89 45 86 45H10Q7 45 10 42Z" /><circle class="knob" cx="48" cy="20" r="2" /></svg>
               <div class="rack-cloth">
                 <span class="rack-fig">
-                  <img :src="thumbUrl(item.displayUrl, 320)" :alt="title(item)" loading="lazy" decoding="async" draggable="false" />
+                  <img v-image-loading :src="thumbUrl(item.displayUrl, 320)" :alt="title(item)" loading="lazy" decoding="async" draggable="false" />
                 </span>
               </div>
             </div>

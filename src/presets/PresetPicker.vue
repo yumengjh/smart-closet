@@ -88,7 +88,7 @@ defineExpose({ submit, chosenCount: computed(() => chosen.value.size) })
       <div v-else class="pp-grid" :aria-busy="loading">
         <a-button v-for="item in shown" :key="item.id" class="pp-card" :class="{ on: chosen.has(item.id), done: item.alreadyImported }" :aria-pressed="item.alreadyImported ? undefined : chosen.has(item.id)" :disabled="item.alreadyImported"
           :title="item.ownSource ? '这件就是用你衣柜里的衣物做成的' : undefined" @click="toggle(item)">
-          <img :src="thumbUrl(item.displayUrl, 320)" :alt="presetName(item)" loading="lazy" decoding="async" />
+          <img v-image-loading :src="thumbUrl(item.displayUrl, 320)" :alt="presetName(item)" loading="lazy" decoding="async" />
           <span v-if="!item.alreadyImported" class="pp-check" aria-hidden="true"><CheckOutlined /></span>
           <small>{{ item.alreadyImported ? (item.ownSource ? '你的衣物' : '已在衣柜') : presetName(item) }}</small>
         </a-button>

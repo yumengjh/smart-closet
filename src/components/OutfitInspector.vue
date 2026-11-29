@@ -35,7 +35,7 @@ function numberChange(value: unknown, action: (value: number) => void) {
 
 <template>
   <div class="outfit-inspector-content">
-    <div class="outfit-inspector-summary"><div class="outfit-inspector-preview"><img :src="thumbUrl(item.assetUrl, 320)" :alt="item.garmentLabel" decoding="async" /></div><div><strong>{{ item.garmentLabel }}</strong><a-tag>{{ item.kind === 'PERSON_PART' ? '人物贴纸' : '衣物单品' }}</a-tag><a-button v-if="item.kind !== 'PERSON_PART'" type="link" class="outfit-info-link" @click="emit('info')"><InfoCircleOutlined /> 查看衣物信息</a-button></div></div>
+    <div class="outfit-inspector-summary"><div class="outfit-inspector-preview"><img v-image-loading :src="thumbUrl(item.assetUrl, 320)" :alt="item.garmentLabel" decoding="async" /></div><div><strong>{{ item.garmentLabel }}</strong><a-tag>{{ item.kind === 'PERSON_PART' ? '人物贴纸' : '衣物单品' }}</a-tag><a-button v-if="item.kind !== 'PERSON_PART'" type="link" class="outfit-info-link" @click="emit('info')"><InfoCircleOutlined /> 查看衣物信息</a-button></div></div>
     <a-alert v-if="item.garmentStatus === 'TRASHED' || item.garmentChanged" type="warning" show-icon :message="item.garmentStatus === 'TRASHED' ? '衣物已在回收站，画板仍保留原图片。' : '衣物已有更新，画板仍保留原图片。'" class="outfit-inspector-notice" />
     <a-tag v-if="item.assetKind === 'INPUT' || item.assetKind === 'GENERATE'" color="warning">当前素材带背景</a-tag>
     <a-form layout="vertical" class="outfit-property-form">

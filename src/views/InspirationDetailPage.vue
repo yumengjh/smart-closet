@@ -295,7 +295,7 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
             <h3>衣服 <small>{{ clothes.length }}</small></h3>
             <div ref="cards" class="ix-cards">
               <article v-for="piece in clothes" :key="piece.index" class="ix-card" :class="{ on: active === piece.index }" :data-index="piece.index" @click="select(piece.index, 'card')">
-                <div class="ix-card-img"><img v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" /><em>{{ badge(order.get(piece.index) || 0) }}</em></div>
+                <div class="ix-card-img"><img v-image-loading v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" /><em>{{ badge(order.get(piece.index) || 0) }}</em></div>
                 <div class="ix-card-body">
                   <b>{{ piece.category || '一件衣服' }}</b>
                   <span v-if="piece.primaryColor" class="ix-color"><i :style="{ background: swatch(piece.primaryColor) }"></i>{{ [piece.primaryColor, ...piece.secondaryColors].join('、') }}</span>
@@ -314,7 +314,7 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
             <h3>配饰 <small>{{ accessories.length }}</small></h3>
             <div class="ix-accs">
               <button v-for="piece in accessories" :key="piece.index" type="button" class="ix-acc" :class="{ on: active === piece.index }" :aria-pressed="active === piece.index" @click="select(piece.index, 'card')">
-                <img v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" />
+                <img v-image-loading v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" />
                 <span><b>{{ piece.category }}</b><small>{{ [piece.primaryColor, piece.description].filter(Boolean).join(' · ') }}</small></span>
                 <em>{{ badge(order.get(piece.index) || 0) }}</em>
               </button>

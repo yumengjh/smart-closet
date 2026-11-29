@@ -59,7 +59,7 @@ const groupOf = (item: AdminPreset) => presetGroup(item)
       <a-empty v-else-if="!items.length" description="这里还没有预设衣物" />
       <div v-else class="presets-list">
         <article v-for="item in items" :key="item.id" class="presets-item">
-          <img :src="thumbUrl(item.displayUrl, 240)" :alt="presetName(item)" loading="lazy" decoding="async" />
+          <img v-image-loading :src="thumbUrl(item.displayUrl, 240)" :alt="presetName(item)" loading="lazy" decoding="async" />
           <div class="presets-fields">
             <strong>{{ presetName(item) }}</strong><small class="muted">{{ groupOf(item) }} · {{ (item.fields.category || []).join('、') }}</small>
             <a-select :value="item.gender || '未标注'" :options="GENDERS" size="small" @change="(v: unknown) => edit(item, { gender: String(v) })" />

@@ -69,7 +69,7 @@ onUnmounted(() => clearTimeout(poll))
     <ul v-else class="tidy-pairs">
       <li v-for="p in pairs" :key="p.a.id + p.b.id">
         <div class="tidy-pair">
-          <RouterLink v-for="g in [p.a, p.b]" :key="g.id" :to="`/garment/${g.id}`" class="tidy-item"><img v-if="g.displayUrl" :src="thumbUrl(g.displayUrl, 320)" :alt="g.name" loading="lazy" decoding="async" /><span>{{ g.name }}</span><a-tag v-if="g.status === 'WANTED'" class="tidy-wanted">{{ wantedLabel }}</a-tag></RouterLink>
+          <RouterLink v-for="g in [p.a, p.b]" :key="g.id" :to="`/garment/${g.id}`" class="tidy-item"><img v-image-loading v-if="g.displayUrl" :src="thumbUrl(g.displayUrl, 320)" :alt="g.name" loading="lazy" decoding="async" /><span>{{ g.name }}</span><a-tag v-if="g.status === 'WANTED'" class="tidy-wanted">{{ wantedLabel }}</a-tag></RouterLink>
         </div>
         <p class="muted">{{ p.reasons.join('，') }}</p>
         <a-button size="small" :loading="busy === p.a.id + p.b.id" @click="dismiss(p)">不是重复</a-button>

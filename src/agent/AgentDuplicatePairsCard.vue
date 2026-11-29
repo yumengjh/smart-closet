@@ -29,7 +29,7 @@ function notDuplicate(pair: DuplicatePairItem) { sendToAssistant(`「${pair.a.na
     <article v-for="pair in pairs" :key="`${pair.a.id}:${pair.b.id}`" class="agent-duplicate-pair">
       <div class="agent-duplicate-garments">
         <a-button v-for="g in [pair.a, pair.b]" :key="g.id" type="text" class="agent-duplicate-garment" :aria-label="`查看衣物「${g.name}」`" @click="open(g)">
-          <span class="recommend-thumb agent-duplicate-thumb"><img v-if="src(g)" :src="src(g)" :alt="g.name" loading="lazy" decoding="async" @error="broken[g.id] = true" /><SkinOutlined v-else aria-hidden="true" /></span>
+          <span class="recommend-thumb agent-duplicate-thumb"><img v-image-loading v-if="src(g)" :src="src(g)" :alt="g.name" loading="lazy" decoding="async" @error="broken[g.id] = true" /><SkinOutlined v-else aria-hidden="true" /></span>
           <span :title="g.name">{{ g.name || '未命名衣物' }}</span>
         </a-button>
       </div>
