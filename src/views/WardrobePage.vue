@@ -14,6 +14,9 @@ import GarmentCard from '../components/GarmentCard.vue'
 import WardrobeRack from '../wardrobe/WardrobeRack.vue'
 import FloatingPager from '../components/FloatingPager.vue'
 import GarmentCardSkeleton from '../components/GarmentCardSkeleton.vue'
+import CameraCapture from '../components/CameraCapture.vue'
+import { prefersNativeCamera } from '../services/camera'
+import { shrinkImage } from '../tryon/shrink'
 import PresetPicker from '../presets/PresetPicker.vue'
 import { track } from '../services/analytics'
 import PresetOnboarding from '../presets/PresetOnboarding.vue'
@@ -67,11 +70,21 @@ if (remembered) { Object.assign(query, { q: remembered.q, page: remembered.page 
 function rememberView() { saveView({ q: query.q, category: sel.category.join('|'), color: sel.color.join('|'), season: sel.season.join('|'), imageStyle: imageStyle.value, page: query.page, scrollY: Math.round(window.scrollY), ids: items.value.map(item => item.id) }) }
 onBeforeRouteLeave(() => { rememberView() })
 const searchResult = ref<SearchResult | null>(null)
-// 超级搜索 (design 模型内存与图像向量 §9): a picture can join the words in the same box (camera button, paste or drop).
-const queryImage = ref<File | null>(null)
+// The preview is local until the user confirms that this is the picture to search with.
+const queryImage = ref<Promise<File> | null>(null)
 const queryPreview = ref('')
 const picker = ref<HTMLInputElement | null>(null)
+const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+const cameraPicker = ref<HTMLInputElement | null>(null)
+const cameraOpen = ref(false)
+const imageDialog = ref(false)
+const draftImage = ref<{ file: File; preview: string } | null>(null)
+const pasteTarget = ref<{ focus: () => void } | null>(null)
+const manualPaste = ref(false)
+const pasting = ref(false)
+let clipboardRequest = 0
 const searching = computed(() => Boolean(query.q.trim() || imageStyle.value || queryImage.value || multiFilter.value))
+const searchBusy = computed(() => loading.value && searching.value)
 const modelNotice = computed(() => imageModelNotice(searchResult.value?.imageModel, Boolean(queryImage.value)))
 const pageSize = computed(() => searching.value ? 20 : query.size)
 const showFloat = computed(() => !selecting.value && total.value > pageSize.value && items.value.length > 0)
@@ -198,7 +211,13 @@ let latestLoad = 0
 async function fetchPage(page: number): Promise<{ items: Garment[]; total: number; search: SearchResult | null }> {
   const words = combineQuery(query.q, ...chosen())
   const tag = tagFilter.value || undefined
-  if (queryImage.value) { const result = await closetApi.superSearch(queryImage.value, words, page, ownership.value, tag); return { items: result.items, total: result.total, search: result } }
+  if (queryImage.value) {
+    const scope = ownership.value
+    const file = await queryImage.value
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error('此浏览器无法转换这张图片，请先导出为 JPEG 或 PNG。')
+    const result = await closetApi.superSearch(file, words, page, scope, tag)
+    return { items: result.items, total: result.total, search: result }
+  }
   if (searching.value) { const result = await closetApi.search(words, page, imageStyle.value || undefined, ownership.value, tag); return { items: result.items, total: result.total, search: result } }
   const result = await closetApi.list({ ...query, page, ...(tag ? { tag } : {}) })
   return { items: result.items, total: result.total, search: null }
@@ -226,6 +245,7 @@ function loadBackground(mine: number) {
   })
 }
 async function load() {
+  window.clearTimeout(searchTimer)
   const mine = ++latestLoad
   cancelBackground()
   loading.value = true
@@ -237,7 +257,11 @@ async function load() {
     wantedCountKnown.value = ownership.value !== 'ALL' || searching.value
     searchResult.value = result.search; items.value = result.items; total.value = result.total
     void loadHolds(result.items.filter(item => item.status === 'ACTIVE').map(item => item.id))
-  } catch (cause) { if (mine === latestLoad) error.value = cause instanceof Error ? cause.message : '衣柜暂时无法加载。' }
+  } catch (cause) {
+    if (mine !== latestLoad || unmounted) return
+    error.value = cause instanceof Error ? cause.message : '衣柜暂时无法加载。'
+    if (searching.value) { searchResult.value = null; items.value = []; total.value = 0 }
+  }
   finally { if (mine === latestLoad && !unmounted) { loading.value = false; loadBackground(mine) } }
 }
 // Paging: the old garments stay (dimmed) until the new page arrives, then the view returns to the top of the list.
@@ -273,20 +297,75 @@ const ownershipOptions = computed(() => [{ value: 'ALL', label: '全部' }, { va
 const ownedTotal = computed(() => !wantedCountKnown.value ? '—' : wantedTotal.value > 0 ? total.value - wantedTotal.value : total.value)
 function debounceLoad() {
   window.clearTimeout(searchTimer)
+  latestLoad++
+  loading.value = true
+  error.value = ''
+  searchResult.value = null
   query.page = 1
   searchTimer = window.setTimeout(load, 220)
 }
-function attach(file: File | undefined | null) {
+function clearDraft() {
+  clipboardRequest++
+  pasting.value = false
+  manualPaste.value = false
+  if (draftImage.value) URL.revokeObjectURL(draftImage.value.preview)
+  draftImage.value = null
+}
+function closeImageDialog() { imageDialog.value = false; clearDraft() }
+function previewImage(file: File | undefined | null) {
   if (!file) return
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { message.error('请选择 JPEG、PNG 或 WebP 图片。'); return }
-  if (file.size > 15 * 1024 * 1024) { message.error('图片不能超过 15 MB。'); return }
+  if (!imageTypes.includes(file.type)) { message.error('请选择 JPEG、PNG、WebP 或 HEIC 图片。'); return }
+  if (!file.size || file.size > 15 * 1024 * 1024) { message.error('图片不能为空，且不能超过 15 MB。'); return }
+  clearDraft()
+  draftImage.value = { file, preview: URL.createObjectURL(file) }
+  imageDialog.value = true
+}
+function confirmImage() {
+  if (!draftImage.value) return
   if (queryPreview.value) URL.revokeObjectURL(queryPreview.value)
-  queryImage.value = file; queryPreview.value = URL.createObjectURL(file); query.page = 1; void load()
+  queryImage.value = shrinkImage(draftImage.value.file).then(({ file }) => file)
+  queryPreview.value = draftImage.value.preview
+  draftImage.value = null
+  closeImageDialog()
+  searchResult.value = null
+  query.page = 1
+  void load()
 }
 function detach() { if (queryPreview.value) URL.revokeObjectURL(queryPreview.value); queryImage.value = null; queryPreview.value = ''; debounceLoad() }
-function picked(event: Event) { const input = event.target as HTMLInputElement; attach(input.files?.[0]); input.value = '' }
-function pasted(event: ClipboardEvent) { const file = [...(event.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (file) { event.preventDefault(); attach(file) } }
-function dropped(event: DragEvent) { const file = [...(event.dataTransfer?.files || [])].find(f => f.type.startsWith('image/')); if (file) attach(file) }
+function picked(event: Event) { const input = event.target as HTMLInputElement; previewImage(input.files?.[0]); input.value = '' }
+function takeSearchPhoto() {
+  if (prefersNativeCamera()) cameraPicker.value?.click()
+  else cameraOpen.value = true
+}
+function pasted(event: ClipboardEvent) {
+  const data = event.clipboardData
+  if (!data) return
+  const file = Array.from(data.files).find(item => item.type.startsWith('image/'))
+    ?? Array.from(data.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
+  if (file) { event.preventDefault(); previewImage(file) }
+}
+function pasteInDialog(event: ClipboardEvent) { if (imageDialog.value && !cameraOpen.value && !event.defaultPrevented) pasted(event) }
+async function readClipboard() {
+  const request = ++clipboardRequest
+  pasting.value = true
+  try {
+    const entries = await navigator.clipboard.read()
+    for (const entry of entries) {
+      const type = entry.types.find(value => imageTypes.includes(value))
+      if (!type) continue
+      const blob = await entry.getType(type)
+      if (request === clipboardRequest) previewImage(new File([blob], `剪贴板图片.${type.split('/')[1]}`, { type }))
+      return
+    }
+    if (request === clipboardRequest) message.info('剪贴板里没有可用的图片。')
+  } catch {
+    if (request !== clipboardRequest) return
+    manualPaste.value = true
+    await nextTick()
+    if (request === clipboardRequest) pasteTarget.value?.focus()
+  } finally { if (request === clipboardRequest) pasting.value = false }
+}
+function dropped(event: DragEvent) { const file = Array.from(event.dataTransfer?.files || []).find(item => item.type.startsWith('image/')); if (file) previewImage(file) }
 const helpOpen = ref(false)
 function tryExample(example: string) { query.q = example; helpOpen.value = false; debounceLoad() }
 function clearFilters() { query.q = ''; sel.category = []; sel.color = []; sel.season = []; syncSingle(); imageStyle.value = ''; tagFilter.value = ''; if (queryImage.value) detach(); else debounceLoad() }
@@ -305,6 +384,7 @@ function closeTag(tag: SearchTag) {
 onMounted(async () => {
   window.scrollTo({ top: 0, behavior: 'instant' })
   window.addEventListener('pagehide', rememberView); window.addEventListener('keydown', pageKeys)
+  window.addEventListener('paste', pasteInDialog)
   loadTagOptions()
   narrowQuery = window.matchMedia('(max-width: 767px)'); onNarrow(); narrowQuery.addEventListener('change', onNarrow)
   await load()
@@ -314,7 +394,7 @@ onMounted(async () => {
   if (unmounted) return
   if (remembered?.scrollY) { await nextTick(); window.scrollTo({ top: Math.min(remembered.scrollY, document.documentElement.scrollHeight), behavior: 'instant' }) }
 })
-onUnmounted(() => { unmounted = true; latestLoad++; cancelBackground(); window.removeEventListener('pagehide', rememberView); window.removeEventListener('keydown', pageKeys); narrowQuery?.removeEventListener('change', onNarrow); window.clearTimeout(searchTimer); if (queryPreview.value) URL.revokeObjectURL(queryPreview.value) })
+onUnmounted(() => { unmounted = true; latestLoad++; cancelBackground(); window.removeEventListener('pagehide', rememberView); window.removeEventListener('keydown', pageKeys); window.removeEventListener('paste', pasteInDialog); narrowQuery?.removeEventListener('change', onNarrow); window.clearTimeout(searchTimer); clearDraft(); if (queryPreview.value) URL.revokeObjectURL(queryPreview.value) })
 // Choosing an order is remembered on this browser; searching ranks by relevance, so the order only applies when browsing.
 function pickSort(info: { key: string | number }) { chooseSort(String(info.key)) }
 function chooseSort(value: string) { query.sort = value; saveSort(value); query.page = 1; void load() }
@@ -343,22 +423,23 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
 <template>
   <!-- 标题和件数放到顶栏 logo 旁边（清新改版 §4.1）；页面里留一个只给读屏用的 h1。 -->
   <Teleport defer to="#topbar-page">
-    <span class="closet-title" :title="searching ? '搜索结果按相关度排序' : `按“${sortLabel(query.sort || DEFAULT_SORT)}”排序`"><b>我的衣柜</b><em>{{ searching || wantedTotal < 0 ? total : ownedTotal }}</em><small>{{ searching ? '件符合' : wantedTotal < 0 ? `件${wantedLabel}` : '件' }}</small><small v-if="!searching && wantedTotal > 0" class="closet-title-wanted">· {{ wantedLabel }} {{ wantedTotal }}</small></span>
+    <span class="closet-title" :title="searching ? '搜索结果按相关度排序' : `按“${sortLabel(query.sort || DEFAULT_SORT)}”排序`"><b>我的衣柜</b><template v-if="!searchBusy && !(searching && error)"><em>{{ searching || wantedTotal < 0 ? total : ownedTotal }}</em><small>{{ searching ? '件符合' : wantedTotal < 0 ? `件${wantedLabel}` : '件' }}</small><small v-if="!searching && wantedTotal > 0" class="closet-title-wanted">· {{ wantedLabel }} {{ wantedTotal }}</small></template></span>
   </Teleport>
   <h1 class="closet-h1">我的衣柜</h1>
   <ClosetTabs />
   <section class="closet-toolbar" aria-label="搜索和筛选衣物" @dragover.prevent @drop.prevent="dropped">
-    <input ref="picker" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
-    <a-input v-model:value="query.q" class="closet-search" allow-clear :placeholder="queryImage ? '可再加文字，例如：红色、上衣' : '搜颜色、品类、描述…'" @input="debounceLoad" @paste="pasted"><template #prefix><SearchOutlined /><span v-if="queryPreview" class="query-image"><img :src="queryPreview" alt="用来搜索的图片" /><a-button type="text" size="small" class="query-image-remove" aria-label="去掉图片" @click="detach"><CloseOutlined /></a-button></span></template>
+    <input ref="picker" type="file" :accept="imageTypes.join(',')" hidden @change="picked" />
+    <input ref="cameraPicker" type="file" accept="image/*" capture="environment" hidden @change="picked" />
+    <a-input v-model:value="query.q" class="closet-search" allow-clear aria-label="搜索衣物" :placeholder="queryImage ? '可再加文字，例如：红色、上衣' : '搜颜色、品类、描述…'" @input="debounceLoad" @paste="pasted"><template #prefix><SearchOutlined /><span v-if="queryPreview" class="query-image"><a-button type="text" class="query-image-preview" aria-label="预览搜索图片" @click="imageDialog = true"><img :src="queryPreview" alt="" /></a-button><a-button type="text" size="small" class="query-image-remove" aria-label="去掉图片" @click="detach"><CloseOutlined /></a-button></span></template>
       <template #suffix>
-        <a-tooltip title="用图片搜（也可以直接粘贴或拖入图片）"><a-button type="text" size="small" class="search-camera" aria-label="用图片搜" @click="picker?.click()"><CameraOutlined /></a-button></a-tooltip>
+        <a-tooltip title="用图片搜（也可以直接粘贴或拖入图片）"><a-button type="text" size="small" class="search-camera" aria-label="用图片搜" @click="imageDialog = true"><CameraOutlined /></a-button></a-tooltip>
         <a-popover v-model:open="helpOpen" trigger="click" placement="bottomLeft" overlay-class-name="search-help">
           <template #content>
             <div class="search-help-body">
               <p><strong>可以这样搜</strong>：颜色和品类会精确筛选（问红色不会给粉色），风格词会按衣柜的风格标签筛选（“可爱”≈甜美，聊天里学会的新词也能用），其余描述按本机语义理解，没有就直说没有。</p>
               <p><strong>多个条件</strong>：同一类的词是“或”，不同类之间是“且”。“裤子 裙子”是裤子或裙子，“黑色 白色 外套”是黑色或白色的外套；筛选里的品类、颜色、季节也可以多选。</p>
               <p>默认只看衣柜里最多的图片风格，可在筛选的“图片风格”切换。全部在本机计算，不消耗额度。</p>
-              <p><strong>用图片搜</strong>：点相机、粘贴或拖入一张图（商品图、截图、别人的穿搭），找衣柜里像的；再加文字可以限定，例如“红色”“上衣”。装了本地图文模型时，文字描述也会直接和衣物图片比对（如“带小熊图案”）。</p>
+              <p><strong>用图片搜</strong>：点相机拍一张、选图或粘贴图片，也可以直接拖入图片。确认预览后搜索，再加文字可以限定，例如“红色”“上衣”。装了本地图文模型时，文字也能直接和衣物图片比对。</p>
               <div class="search-help-examples"><a-tag v-for="example in SEARCH_EXAMPLES" :key="example" class="search-help-example" @click="tryExample(example)">{{ example }}</a-tag></div>
             </div>
           </template>
@@ -399,17 +480,31 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
     <a-dropdown :trigger="['click']" placement="bottomRight">
       <a-button class="closet-round" type="text" aria-label="更多衣柜操作"><MoreOutlined /><i v-if="reviewCount" class="closet-round-dot" aria-hidden="true"></i></a-button>
       <template #overlay><a-menu>
-        <a-menu-item @click="picker?.click()"><CameraOutlined /> 用图片搜</a-menu-item>
+        <a-menu-item @click="imageDialog = true"><CameraOutlined /> 用图片搜</a-menu-item>
         <a-menu-item :disabled="!items.length" @click="selecting = true; batchResult = null"><CheckSquareOutlined /> 批量处理</a-menu-item>
         <a-menu-item @click="presetsOpen = true"><AppstoreAddOutlined /> 从常见单品添加</a-menu-item>
         <a-menu-item v-if="reviewCount" @click="router.push('/review')"><ExclamationCircleOutlined /> 等你确认 {{ reviewCount }} 件</a-menu-item>
       </a-menu></template>
     </a-dropdown>
   </section>
+  <a-modal :open="imageDialog && !cameraOpen" title="用图片搜" :width="460" ok-text="用这张图搜索" cancel-text="关闭" :ok-button-props="{ disabled: !draftImage }" @ok="confirmImage" @cancel="closeImageDialog">
+    <div class="query-picture-dialog" @dragover.prevent @drop.prevent="dropped">
+      <img v-if="draftImage || queryPreview" class="query-picture-preview" :src="draftImage?.preview || queryPreview" alt="搜索图片预览" />
+      <div class="query-picture-actions">
+        <a-button @click="takeSearchPhoto"><CameraOutlined /> 拍照</a-button>
+        <a-button @click="picker?.click()">选择图片</a-button>
+        <a-button :loading="pasting" @click="readClipboard">粘贴图片</a-button>
+      </div>
+      <a-input v-if="manualPaste" ref="pasteTarget" aria-label="粘贴图片区域" placeholder="长按粘贴，或按 Ctrl / ⌘ + V" />
+      <p v-else-if="!draftImage && !queryPreview" class="query-picture-hint">也可以直接粘贴截图，或把图片拖到这里。</p>
+    </div>
+  </a-modal>
+  <CameraCapture v-if="cameraOpen" guidance="尽量让想找的衣物完整出现在画面里。" @close="cameraOpen = false" @capture="previewImage" />
   <div v-if="chosenTags.length" class="closet-chosen" aria-label="已选筛选">
     <a-tag v-for="tag in chosenTags" :key="tag.key" closable class="closet-chosen-tag" @close.prevent="removeChosen(tag)">{{ tag.label }}</a-tag>
     <a-button type="link" size="small" @click="clearFilters">清除</a-button>
   </div>
+  <div v-if="searchBusy" class="search-progress" role="status"><a-spin size="small" />{{ queryImage ? '正在按图片查找相似衣物…' : '正在搜索衣物…' }}</div>
   <div v-if="tags.length" class="search-tags" aria-label="已理解的搜索条件">
     <a-tag v-for="tag in tags" :key="tag.key" closable @close.prevent="closeTag(tag)">{{ tag.label }}</a-tag>
   </div>
@@ -448,10 +543,12 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
     </Transition>
   </Teleport>
   <a-alert v-if="batchResult" :type="batchResult.type" :message="batchResult.message" :description="batchResult.description || undefined" show-icon closable class="page-alert batch-result" @close="batchResult = null"><template #action><a-button size="small" @click="router.push('/tasks')">查看任务</a-button></template></a-alert>
-  <a-alert v-if="error" type="error" :message="error" show-icon closable class="page-alert" />
+  <a-alert v-if="error" type="error" :message="error" show-icon :closable="!searching" class="page-alert">
+    <template v-if="searching" #action><a-button size="small" @click="load">重试</a-button></template>
+  </a-alert>
   <SortingStrip v-if="!selecting && !searching && ownership !== 'WANTED'" @changed="load" />
   <div ref="listTop" class="list-top"></div>
-  <GarmentCardSkeleton v-if="loading && !items.length" label="正在加载衣柜…" />
+  <GarmentCardSkeleton v-if="loading && !items.length" :label="searchBusy ? '正在搜索衣物…' : '正在加载衣柜…'" />
   <WardrobeRack v-else-if="items.length && rackView" :items="items" :reviews="pictureChecks" :spread="spread / 100" :aria-busy="loading" :class="{ busy: loading }" />
   <section v-else-if="items.length" class="garment-grid" :class="{ 'has-float': showFloat }" aria-label="衣物列表" :aria-busy="loading">
     <div v-for="item in items" :key="item.id" class="search-hit">
@@ -460,7 +557,7 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
     </div>
     <button v-if="!selecting" class="add-card" @click="router.push('/add')"><span class="add-card-icon"><PlusOutlined /></span><strong>添加衣物</strong><small>上传 → 处理 → 核对收进衣柜</small></button>
   </section>
-  <section v-else class="empty-wardrobe">
+  <section v-else-if="!(searching && error)" class="empty-wardrobe">
     <span class="empty-spark"><PlusOutlined /></span><p class="eyebrow">从一件衣服开始</p><h2>{{ hasFilters ? '没有找到这件衣物' : ownership === 'WANTED' ? `还没有${wantedLabel}的衣服` : ownership === 'OWNED' ? '还没有已拥有的衣物' : '你的衣柜还没有衣物' }}</h2><p>{{ hasFilters ? (searchResult?.emptyHint || '试试换一个关键词，或清除筛选条件。') : ownership === 'WANTED' ? `网上看中、还没买的衣服，可以把商品图或截图上传，收进衣柜时选“${wantedLabel}”。买到后在详情里标为已拥有。` : '上传单件衣物照片，处理后核对并确认，它就会出现在这里。' }}</p>
     <a-button v-if="hasFilters" class="outline-button" @click="clearFilters">清除筛选</a-button><a-button v-else type="primary" size="large" @click="router.push('/add')"><PlusOutlined /> 拍一件衣服</a-button><a-button v-if="!hasFilters" type="link" @click="presetsOpen = true"><AppstoreAddOutlined /> 先从常见单品里挑几件</a-button>
   </section>
@@ -532,11 +629,17 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
 .search-tags{margin-top:-6px}
 
 .query-image{position:relative;display:inline-flex;margin-left:6px}
+.query-image-preview.ant-btn{display:flex;height:auto;padding:0;border:0}
 .query-image img{width:28px;height:28px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
 .query-image-remove.ant-btn.ant-btn-text{position:absolute;top:-7px;right:-7px;display:grid;place-items:center;width:16px;min-width:16px;height:16px;padding:0;border-radius:50%;background:var(--ink);color:var(--canvas);font-size:9px;line-height:1}
 .query-image-remove.ant-btn.ant-btn-text:hover{background:var(--ink);color:var(--canvas);opacity:.85}
 .search-camera.ant-btn{color:var(--muted-strong)}
 .search-image-note{margin:-8px 2px 16px;font-size:12px;color:var(--muted-copy)}
+.query-picture-dialog{display:grid;gap:14px}
+.query-picture-preview{width:100%;max-height:min(45vh,360px);object-fit:contain;border-radius:10px;background:var(--surface-alt)}
+.query-picture-actions{display:flex;flex-wrap:wrap;gap:8px}
+.query-picture-hint{margin:0;color:var(--muted)}
+.search-progress{display:flex;align-items:center;gap:9px;margin:0 0 14px;color:var(--muted-strong);font-size:13px}
 .batch-hint{margin:-6px 0 16px;font-size:13px;color:var(--muted)}
 .batch-result :deep(.ant-alert-description){white-space:pre-line}
 

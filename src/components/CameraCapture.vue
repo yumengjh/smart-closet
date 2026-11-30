@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CameraOutlined, SwapOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { cameraError } from '../services/camera'
 
-const props = defineProps<{ continuous?: boolean; disabled?: boolean; count?: number }>()
+const props = defineProps<{ continuous?: boolean; disabled?: boolean; count?: number; guidance?: string }>()
 const flash = ref(false)
 const capturing = ref(false)
 const emit = defineEmits<{ close: []; capture: [file: File, specify?: boolean] }>()
@@ -55,7 +55,7 @@ onBeforeUnmount(() => { closed = true; epoch++; release() })
 
 <template>
   <a-modal :open="true" :title="continuous ? '连续拍摄衣物' : '拍一张衣物照片'" :footer="null" :width="640" @cancel="close">
-    <p class="camera-guidance">让想录入的衣物尽量完整地出现在画面里，不用露脸也可以。</p>
+    <p class="camera-guidance">{{ guidance || '让想录入的衣物尽量完整地出现在画面里，不用露脸也可以。' }}</p>
     <div class="camera-preview"><video ref="video" autoplay muted playsinline aria-label="摄像头预览" @loadeddata="ready = true" /><a-spin v-if="loading" class="camera-loading" /><span v-if="flash" class="camera-flash" aria-hidden="true"></span><span v-if="continuous && count" :key="count" class="camera-count" role="status">已收 {{ count }} 件</span></div>
     <a-alert v-if="error" type="warning" :message="error" show-icon />
     <div class="camera-actions">
