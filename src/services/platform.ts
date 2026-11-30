@@ -3,6 +3,7 @@ import { usingMocks } from './api'
 import { AccountSwitchedError, accountHeaders, captureAccount } from '../domain/accountSession'
 import type { Tier } from './modelTiers'
 import { signalSessionExpired } from '../domain/sessionNotice'
+import { invalidateRecommendations } from '../recommend/session'
 export class PlatformRequestError extends Error {
   readonly uncertain: boolean
   readonly status?: number
@@ -42,6 +43,7 @@ export async function platformRequest<T>(path: string, method = 'GET', body?: un
       throw new PlatformRequestError(error.message || error.detail || `请求未完成 (${response.status})`, write && !poolRefused && (response.status >= 500 || response.status === 408), response.status, error.code)
     }
     stillSameAccount()
+    if (write && path === '/api/me/wearer-profile') invalidateRecommendations()
     if (response.status === 204) return undefined as T
     const result = options.responseType === 'blob' ? await response.blob() : await response.json()
     stillSameAccount()

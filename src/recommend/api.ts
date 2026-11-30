@@ -1,5 +1,6 @@
 import { accessoryChanges, type RecommendationSource } from './situation'
 import { request } from '../services/api'
+import { activeAccount, accountIsStale, onAccountChange } from '../domain/accountSession'
 import type { ActivityTags, Explanation, InspirationView, IntentInput, RecommendationStats, RecommendationView, RecommendedOutfit, StyleProfileView, SwapView, Verdict, WearSummary } from './types'
 
 type Signal = { kind: 'VIEW_DETAIL' | 'OPEN_WORKSPACE' | 'SWAP_OUT' | 'ACCESSORY_REMOVED' | 'ACCESSORY_KEPT'; logId?: string; garmentId?: string }
@@ -18,13 +19,28 @@ function flush() {
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush() })
 
 /** Last run shown on a page, so "为什么没推荐它" from a garment page can explain against it. */
-const LAST_RUN = 'yixu.recommend.last-run.v1'
-export function rememberRun(runId: string) { try { sessionStorage.setItem(LAST_RUN, runId) } catch { /* private mode */ } }
-export function lastRun(): string | null { try { return sessionStorage.getItem(LAST_RUN) } catch { return null } }
+const LAST_RUN = 'yixu.recommend.last-run.v2'
+export function rememberRun(runId: string) {
+  const owner = activeAccount()
+  if (!owner || accountIsStale()) return
+  try { sessionStorage.setItem(LAST_RUN, JSON.stringify({ owner, runId, at: Date.now() })) } catch { /* private mode */ }
+}
+export function lastRun(): string | null {
+  if (accountIsStale()) return null
+  try {
+    const recent = JSON.parse(sessionStorage.getItem(LAST_RUN) ?? 'null')
+    return recent && recent.owner === activeAccount() && Date.now() - recent.at < 30 * 60_000 ? recent.runId : null
+  } catch { return null }
+}
+onAccountChange(() => { pending = []; window.clearTimeout(timer); timer = undefined; signalsEnabled = true })
 
 export const recommendApi = {
-  recommend(intent: IntentInput) {
-    return request<RecommendationView>('/api/recommendations', { method: 'POST', body: JSON.stringify(intent) }).then(view => { rememberRun(view.runId); return view })
+  recommend(intent: IntentInput, { remember = true } = {}) {
+    const result = request<RecommendationView>('/api/recommendations', { method: 'POST', body: JSON.stringify(intent) })
+    return remember ? result.then(view => { rememberRun(view.runId); return view }) : result
+  },
+  evaluate(garmentIds: string[]) {
+    return request<Pick<RecommendedOutfit, 'score' | 'highlights' | 'warnings'>>('/api/recommendations/evaluate', { method: 'POST', body: JSON.stringify({ garmentIds }) })
   },
   activities() { return request<ActivityTags>('/api/recommendations/activities') },
   groups(runId: string) { return request<RecommendationView>(`/api/recommendations/${runId}/groups`) },

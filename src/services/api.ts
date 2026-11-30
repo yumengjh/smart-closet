@@ -10,6 +10,7 @@ import personCatalog from '../domain/person-stickers.json'
 import type { PersonCatalog } from '../domain/person-stickers'
 import type { MetadataField } from '../domain/metadata'
 import type { Outfit, OutfitScene } from '../domain/outfit'
+import { invalidateRecommendations } from '../recommend/session'
 /** WANTED = 种草：网上看中、还没买（smart-closet-server#197）。 */
 export type ClosetStatus = 'DRAFT' | 'ACTIVE' | 'WANTED' | 'TRASHED'
 /** The closet list also takes owned and 种草 together. */
@@ -325,7 +326,12 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(data.message || data.detail || `请求失败 (${response.status})`, response.status, data.code, response.headers.get('Retry-After'))
   }
   // A change to a garment makes the shared closet load (services/activeCloset) stale (smart-closet-server#198).
-  if (write && typeof window !== 'undefined' && /^\/api\/(closet|garments|workflows)\//.test(path)) window.dispatchEvent(new Event(CLOSET_CHANGED))
+  if (write && typeof window !== 'undefined' && /^\/api\/(closet|garments|workflows)\//.test(path)) {
+    invalidateRecommendations()
+    window.dispatchEvent(new Event(CLOSET_CHANGED))
+  } else if (write && /^\/api\/(?:style-profile(?:\/|$)|wear-logs(?:\/|$)|outfits(?:\/[^/?]+)?(?:\?|$)|presets\/import$|recommendations\/logs\/[^/]+\/feedback$)/.test(path)) {
+    invalidateRecommendations()
+  }
   return response.status === 204 ? undefined as T : await response.json() as T
 }
 /** Fired after a successful write to garments, their processing or the closet. */

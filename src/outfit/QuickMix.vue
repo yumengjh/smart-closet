@@ -92,17 +92,15 @@ function shuffle() {
 
 // 评一评：点了才算一次（本地推荐引擎，零模型调用）；组合一变，分数就收起。
 const scoring = ref(false)
-const score = ref<{ key: string; outfit: RecommendedOutfit | null; problem: string } | null>(null)
+const score = ref<{ key: string; outfit: Pick<RecommendedOutfit, 'score' | 'highlights' | 'warnings'> | null; problem: string } | null>(null)
 const comboKey = computed(() => [pick.value.top?.id, pick.value.bottom?.id].join('+'))
 watch(comboKey, () => { score.value = null })
-let runId: string | null = null
 async function rate() {
   if (!pick.value.top || !pick.value.bottom || scoring.value) return
   scoring.value = true
   const key = comboKey.value
   try {
-    runId ??= (await recommendApi.recommend({ occasion: 'DAILY', count: 3 })).runId
-    const outfit = await recommendApi.adopt(runId, [pick.value.top.id, pick.value.bottom.id])
+    const outfit = await recommendApi.evaluate([pick.value.top.id, pick.value.bottom.id])
     if (key === comboKey.value) score.value = { key, outfit, problem: '' }
   } catch (cause) {
     if (key === comboKey.value) score.value = { key, outfit: null, problem: cause instanceof Error ? cause.message : '暂时评不了这一套。' }

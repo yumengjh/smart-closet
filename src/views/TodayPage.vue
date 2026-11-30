@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // “今天”页（ToC 改版（二）第四节，方向 B · 今日封面）：一叠可以左右滑的搭配卡。
 // 左滑换一套：不发任何推荐反馈（T2）。右滑就穿它：等同“今天穿了这套”，写穿着记录（T3）。全程零模型调用（T4）。
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { App } from 'ant-design-vue'
 import { outfitMarkApi } from '../services/inspirations'
-import { ApiError } from '../domain/apiError'
 import { useRouter } from 'vue-router'
 import { AppstoreAddOutlined, CameraOutlined, CheckCircleFilled, CloseOutlined, RightOutlined, SkinOutlined, SwapOutlined, UndoOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import RecommendIntentBar from '../recommend/RecommendIntentBar.vue'
@@ -13,7 +12,8 @@ import { latestRequest } from '../recommend/latest'
 import CoverDeck from '../today/CoverDeck.vue'
 import RecommendationDetailModal from '../recommend/RecommendationDetailModal.vue'
 import PieceCards from '../today/PieceCards.vue'
-import { recommendApi } from '../recommend/api'
+import { recommendApi, rememberRun } from '../recommend/api'
+import { fetchRecommendation, forgetRecommendation, getRecommendation, recommendationKey, recommendationRevision, rememberDailyPreview, rememberRecommendation, takeWelcomeRecommendation } from '../recommend/session'
 import { outfitScene } from '../recommend/sceneCache'
 import type { IntentInput, Occasion, RecommendedOutfit, RecommendationView } from '../recommend/types'
 import { closetApi } from '../services/api'
@@ -29,11 +29,15 @@ const router = useRouter(); const closet = useClosetStore(); const { message } =
 const intent = ref<IntentInput>({ occasion: 'DAILY' })
 const conditionsOpen = ref(false)
 const conditionDraft = ref<IntentInput>({})
-const occasion = computed<Occasion>({ get: () => intent.value.occasion || 'DAILY', set: value => { intent.value = { ...intent.value, occasion: value, activity: undefined } } })
+const occasion = computed(() => intent.value.occasion || 'DAILY')
 const requests = latestRequest()
-const view = ref<RecommendationView | null>(null)
-const queue = ref<RecommendedOutfit[]>([]); const index = ref(0); let seen = new Set<string>()
-const loading = ref(true); const error = ref(''); const refilling = ref(false); const busy = ref(false)
+type DeckState = { view: RecommendationView; queue: RecommendedOutfit[]; index: number; key: string; refilling: boolean }
+const state = ref<DeckState | null>(null)
+const view = computed(() => state.value?.view ?? null)
+const queue = computed(() => state.value?.queue ?? [])
+const index = computed({ get: () => state.value?.index ?? 0, set: value => { if (state.value) state.value.index = value } })
+const loading = ref(true); const error = ref(''); const busy = ref(false)
+let switchTimer: ReturnType<typeof setTimeout> | undefined
 const worn = ref<WornToday | null>(null); const showDeck = ref(true)
 const undo = ref<{ index: number } | null>(null); let undoTimer = 0
 const detailOpen = ref(false); const detailIndex = ref(0)
@@ -53,29 +57,74 @@ const remaining = computed(() => queue.value.length - index.value)
 const finished = computed(() => !loading.value && !error.value && queue.value.length > 0 && remaining.value <= 0 && !view.value?.hasMore)
 const empty = computed(() => !loading.value && !error.value && queue.value.length === 0)
 
-async function load() {
+const mode = 'today'
+const selection = 'selected-conditions'
+const input = computed(() => ({ ...intent.value, temperatureC: intent.value.temperatureC ?? undefined, requiredGarmentIds: [], count: FIRST_BATCH }))
+
+async function load(fresh = false, delay = false) {
+  clearTimeout(switchTimer)
   const ticket = requests.next()
-  loading.value = true; error.value = ''; index.value = 0; queue.value = []; seen = new Set(); undo.value = null
+  const owner = user.value
+  const requested = input.value
+  const key = recommendationKey(requested)
+  const revision = recommendationRevision()
+  rememberRecommendation(owner, 'today-selection', selection, { ...intent.value })
+  if (!showDeck.value) return
+  if (fresh) forgetRecommendation(owner, mode, key)
+  const cached = getRecommendation<DeckState>(owner, mode, key)
+  error.value = ''; undo.value = null; detailOpen.value = false
+  if (cached) {
+    state.value = cached; loading.value = false
+    rememberRun(cached.view.runId)
+    if (cached.index >= cached.queue.length) void refill()
+    return
+  }
+  loading.value = true; state.value = null
+  if (delay) {
+    switchTimer = setTimeout(() => { if (requests.isLatest(ticket)) void load() }, 160)
+    return
+  }
   try {
-    const result = await recommendApi.recommend({ ...intent.value, temperatureC: intent.value.temperatureC ?? undefined, requiredGarmentIds: [], count: FIRST_BATCH })
-    if (!requests.isLatest(ticket)) return
-    view.value = result; queue.value = appendUnique([], seen, result.outfits)
+    const result = await fetchRecommendation(owner, mode, key, () => recommendApi.recommend(requested, { remember: false }))
+    if (!requests.isLatest(ticket) || owner !== user.value) return
+    if (revision !== recommendationRevision()) { void load(); return }
+    installDeck(result, owner, key, revision)
   } catch (cause) { if (requests.isLatest(ticket)) error.value = cause instanceof Error ? cause.message : '暂时没拿到今天的搭配。' }
   finally { if (requests.isLatest(ticket)) loading.value = false }
 }
-async function refill() {
-  if (refilling.value || !view.value?.hasMore || remaining.value > REFILL_AT) return
-  refilling.value = true
-  const runId = view.value.runId
-  try { const more = await recommendApi.more(runId, MORE_BATCH); if (view.value?.runId !== runId) return; view.value = { ...view.value, hasMore: more.hasMore }; queue.value = appendUnique(queue.value, seen, more.outfits) }
-  catch (cause) {
-    // 续卡失败不打断：用户划完会看到“再来一批”。衣柜变了（例如标了“在洗”）时旧批次不再续，划完重新推荐。
-    if (cause instanceof ApiError && cause.code === 'WARDROBE_CHANGED' && view.value?.runId === runId) view.value = { ...view.value, hasMore: false }
+
+function installDeck(result: RecommendationView, owner: string, key: string, revision: number) {
+  state.value = { view: result, queue: appendUnique([], new Set(), result.outfits), index: 0, key, refilling: false }
+  rememberRecommendation(owner, mode, key, state.value, revision)
+  rememberRun(result.runId)
+  if (result.outfits[0] && result.intent.occasion === 'DAILY' && Object.keys(intent.value).every(field => field === 'occasion')) {
+    rememberDailyPreview(owner, result.outfits[0])
   }
-  finally { refilling.value = false }
 }
-watch(index, () => { void refill() })
-watch(occasion, () => { if (!conditionsOpen.value) { playSound('tick'); void load() } }, { flush: 'sync' })
+
+async function refill() {
+  const current = state.value
+  if (!showDeck.value || !current || current.refilling || !current.view.hasMore || current.queue.length - current.index > REFILL_AT) return
+  const owner = user.value
+  const runId = current.view.runId
+  current.refilling = true
+  try {
+    const more = await fetchRecommendation(owner, 'more', runId, () => recommendApi.more(runId, MORE_BATCH))
+    const added = appendUnique(current.queue, new Set(current.queue.map(outfit => outfit.key)), more.outfits)
+    current.view = { ...current.view, hasMore: more.hasMore && added.length > current.queue.length }
+    current.queue = added
+  } catch {
+    current.view = { ...current.view, hasMore: false }
+    if (getRecommendation<DeckState>(owner, mode, current.key)?.view.runId === runId) forgetRecommendation(owner, mode, current.key)
+  } finally { current.refilling = false }
+}
+
+function chooseOccasion(value: Occasion) {
+  if (value === occasion.value) return
+  intent.value = { ...intent.value, occasion: value, activity: undefined }
+  playSound('tick')
+  void load(false, true)
+}
 function openConditions() { conditionDraft.value = { ...intent.value }; conditionsOpen.value = true }
 function applyConditions() { intent.value = { ...conditionDraft.value }; conditionsOpen.value = false; void load() }
 
@@ -85,6 +134,7 @@ function skip() {
   clearTimeout(undoTimer); undo.value = { index: index.value }
   undoTimer = window.setTimeout(() => { undo.value = null }, 4000)
   index.value++
+  void refill()
 }
 function takeBack() {
   if (!undo.value) return
@@ -137,8 +187,8 @@ async function tryOn(outfit: Savable) {
   if (id) void router.push({ path: '/try', query: { outfit: id } })
 }
 function open(outfit: RecommendedOutfit) { detailIndex.value = Math.max(0, queue.value.indexOf(outfit)); detailOpen.value = true }
-function replace(i: number, next: RecommendedOutfit) { queue.value = queue.value.map((o, k) => k === i ? next : o) }
-function again() { showDeck.value = true; if (remaining.value <= 0) void load() }
+function replace(i: number, next: RecommendedOutfit) { if (state.value) state.value.queue = queue.value.map((o, k) => k === i ? next : o) }
+function again() { showDeck.value = true; void load() }
 
 async function loadSaved() {
   try { saved.value = (await closetApi.outfits()).slice(0, 8) } catch { saved.value = [] }
@@ -147,8 +197,16 @@ const wornTint = computed(() => worn.value ? coverTint(worn.value.garments) : ''
 
 onMounted(() => {
   worn.value = readWorn(user.value); showDeck.value = !worn.value
-  void load(); void loadSaved()
+  const owner = user.value
+  intent.value = getRecommendation<IntentInput>(owner, 'today-selection', selection) ?? { occasion: 'DAILY' }
+  const welcome = takeWelcomeRecommendation(owner)
+  if (showDeck.value && welcome && Object.keys(intent.value).length === 1 && intent.value.occasion === 'DAILY') {
+    installDeck(welcome, owner, recommendationKey(input.value), recommendationRevision())
+    loading.value = false
+  } else if (showDeck.value) void load()
+  void loadSaved()
 })
+onUnmounted(() => { requests.next(); clearTimeout(switchTimer); clearTimeout(undoTimer) })
 </script>
 
 <template>
@@ -157,7 +215,7 @@ onMounted(() => {
     <section class="today-main">
       <header class="today-hello"><h2>{{ greeting }}<template v-if="name">，{{ name }}</template></h2><p>{{ dateLine }}<template v-if="weather"> · {{ weather }}</template></p></header>
       <div class="today-occasions" role="radiogroup" aria-label="今天的场合">
-        <a-button v-for="o in TODAY_OCCASIONS" :key="o.value" shape="round" class="today-chip" :class="{ on: occasion === o.value }" role="radio" :aria-checked="occasion === o.value" @click="occasion = o.value">{{ o.label }}</a-button>
+        <a-button v-for="o in TODAY_OCCASIONS" :key="o.value" shape="round" class="today-chip" :class="{ on: occasion === o.value }" role="radio" :aria-checked="occasion === o.value" @click="chooseOccasion(o.value)">{{ o.label }}</a-button>
         <a-button @click="openConditions">更多条件</a-button>
       </div>
       <SituationEcho :situation="view?.intent.situation" private-visible />
@@ -173,7 +231,7 @@ onMounted(() => {
       <template v-else>
         <div v-if="loading" class="today-skeleton" aria-busy="true"><a-skeleton active :paragraph="{ rows: 6 }" /></div>
         <div v-else-if="error" class="today-state">
-          <h3>今天的搭配暂时没拿到</h3><p>{{ error }}</p><a-button type="primary" size="large" @click="load"><ReloadOutlined /> 再试一次</a-button>
+          <h3>今天的搭配暂时没拿到</h3><p>{{ error }}</p><a-button type="primary" size="large" @click="load(true)"><ReloadOutlined /> 再试一次</a-button>
         </div>
         <div v-else-if="empty" class="today-state">
           <h3>{{ view?.emptyReason || '衣柜里的衣服还不够搭一套' }}</h3>
@@ -181,7 +239,7 @@ onMounted(() => {
           <div class="today-state-actions"><a-button type="primary" size="large" @click="router.push('/wardrobe?presets=1')"><AppstoreAddOutlined /> 从常见单品挑</a-button><a-button size="large" @click="router.push('/add')"><CameraOutlined /> 拍一件</a-button></div>
         </div>
         <div v-else-if="finished" class="today-state">
-          <h3>这一批看完啦</h3><p>换个场合，或者再来一批。</p><a-button type="primary" size="large" @click="load"><ReloadOutlined /> 再来一批</a-button>
+          <h3>这一批看完啦</h3><p>换个场合，或者再来一批。</p><a-button type="primary" size="large" @click="load(true)"><ReloadOutlined /> 再来一批</a-button>
         </div>
         <template v-else>
           <div v-if="hintOpen" class="today-hint" role="note"><SwapOutlined /><b class="today-hint-text">左滑换一套，右滑就穿它</b><a-button type="text" size="small" aria-label="知道了" @click="dismissHint"><CloseOutlined /></a-button></div>

@@ -6,8 +6,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { App as AntApp } from 'ant-design-vue'
 import { ArrowLeftOutlined, CameraOutlined, CheckOutlined } from '@ant-design/icons-vue'
-import { recommendApi } from '../recommend/api'
-import type { RecommendedOutfit } from '../recommend/types'
+import { recommendApi, rememberRun } from '../recommend/api'
+import { handoffWelcomeRecommendation, recommendationRevision, rememberDailyPreview } from '../recommend/session'
+import type { RecommendedOutfit, RecommendationView } from '../recommend/types'
 import { platformRequest, type Profile } from '../services/platform'
 import { presetApi, presetName, presetGroup, PRESET_GROUPS, type PresetItem } from '../services/presets'
 import { mediaUrl, thumbUrl } from '../services/urls'
@@ -26,6 +27,9 @@ const sex = ref<Sex | null>(null); const styles = ref<string[]>([])
 const presets = ref<PresetItem[]>([]); const presetsLoaded = ref(false)
 const picked = ref<Set<string>>(new Set()); const group = ref('全部'); const importing = ref(false); const imported = ref(0)
 const outfit = ref<RecommendedOutfit | null>(null); const revealing = ref(false)
+let firstRecommendation: { owner: string; view: RecommendationView; revision: number } | undefined
+let sexSaved: Promise<void> | undefined
+let stylesSaved: Promise<unknown> | undefined
 
 // 管理员设置的风格封面（设计 5.3）：和常见单品同时请求；接口还没上线（404）或失败都只是没有封面，不提示。
 const styleArt = ref<Record<string, string>>({}); const brokenArt = ref<Set<string>>(new Set())
@@ -43,7 +47,7 @@ async function saveSex(value: Sex) {
   try { const current = await platformRequest<Profile>('/api/me/wearer-profile'); await platformRequest('/api/me/wearer-profile', 'PUT', { ...current, sex: value }) }
   catch { message.warning('性别暂时没保存上，可以稍后在“我的 → 我的形象”里改。') }
 }
-function chooseSex(value: Sex) { track('welcome_step', { step: 'sex', action: value ? 'done' : 'skip' }); sex.value = value; playSound('tap'); void saveSex(value); step.value = 1 }
+function chooseSex(value: Sex) { track('welcome_step', { step: 'sex', action: value ? 'done' : 'skip' }); sex.value = value; playSound('tap'); sexSaved = saveSex(value); step.value = 1 }
 
 function pickStyle(s: string) {
   const next = toggleStyle(styles.value, s)
@@ -52,7 +56,7 @@ function pickStyle(s: string) {
 }
 async function saveStyles() {
   track('welcome_step', { step: 'feel', action: styles.value.length ? 'done' : 'skip' })
-  if (styles.value.length) recommendApi.updateProfile({ preferredStyles: styles.value }).catch(() => message.warning('风格暂时没保存上，可以稍后在“我的 → 我的风格”里改。'))
+  if (styles.value.length) stylesSaved = recommendApi.updateProfile({ preferredStyles: styles.value }).catch(() => message.warning('风格暂时没保存上，可以稍后在“我的 → 我的风格”里改。'))
   step.value = 2
 }
 
@@ -75,7 +79,19 @@ async function importPicked() {
 }
 async function reveal() {
   step.value = 3; revealing.value = true
-  try { outfit.value = (await recommendApi.recommend({ occasion: 'DAILY', requiredGarmentIds: [], count: 1 })).outfits[0] ?? null }
+  const owner = closet.user?.username
+  try {
+    await Promise.all([sexSaved, stylesSaved])
+    const revision = recommendationRevision()
+    const view = await recommendApi.recommend({ occasion: 'DAILY', requiredGarmentIds: [], count: 1 }, { remember: false })
+    if (owner !== closet.user?.username || router.currentRoute.value.path !== '/welcome') return
+    outfit.value = view.outfits[0] ?? null
+    if (owner && outfit.value && revision === recommendationRevision()) {
+      firstRecommendation = { owner, view, revision }
+      rememberRun(view.runId)
+      rememberDailyPreview(owner, outfit.value)
+    }
+  }
   catch { outfit.value = null }
   finally { revealing.value = false }
   if (outfit.value) void celebrate('milestone')
@@ -86,6 +102,9 @@ function finish(to = '/today') {
   track('welcome_step', { step: STEP_NAMES[step.value], action: step.value === 3 ? 'done' : 'skip' })
   track('welcome_finish')
   if (closet.user) markOnboarded(closet.user.username)
+  if (to === '/today' && firstRecommendation && firstRecommendation.owner === closet.user?.username) {
+    handoffWelcomeRecommendation(firstRecommendation.owner, firstRecommendation.view, firstRecommendation.revision)
+  }
   void router.replace(to)
 }
 function back() { if (step.value > 0 && step.value < 3) step.value-- }

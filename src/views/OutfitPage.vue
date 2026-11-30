@@ -65,9 +65,13 @@ function readTab(): LibraryTab {
 }
 const libraryTab = ref<LibraryTab>(readTab())
 const todayVisited = ref(libraryTab.value === 'today')
-watch(() => actualRoute.query.with, value => { if (typeof value === 'string') libraryTab.value = 'today' }, { immediate: true })
-// 衣物详情卡的“用它搭一套”带 ?mix=id：进快速搭并锁住这件。
-watch(() => actualRoute.query.mix, value => { if (typeof value === 'string') libraryTab.value = 'mix' }, { immediate: true })
+const requiredGarmentId = computed(() => typeof actualRoute.query.with === 'string' ? actualRoute.query.with : undefined)
+// Garment links open the recommendation panel or lock the item in Quick Mix.
+watch([requiredGarmentId, () => actualRoute.query.mix], ([required, mix]) => {
+  if (required) libraryTab.value = 'today'
+  else if (typeof mix === 'string') libraryTab.value = 'mix'
+}, { immediate: true })
+function clearRequiredGarment() { void router.replace({ query: { ...actualRoute.query, with: undefined } }) }
 watch(libraryTab, tab => { if (tab === 'today') todayVisited.value = true; try { localStorage.setItem(TAB_KEY, tab) } catch { /* storage blocked */ } }, { immediate: true })
 const appearance = useThemeStore()
 const accentColor = computed(() => tokens[appearance.isDark ? 'dark' : 'light'].accent)
@@ -1055,9 +1059,9 @@ defineExpose({ flush: persistDraft, exportPng })
       <div class="outfit-library-actions"><WorkspaceMenu /><a-button @click="router.push('/try')"><CameraOutlined /><span>上身效果图</span></a-button><a-button type="primary" class="outfit-library-new" @click="router.push('/outfits/new')"><PlusOutlined /><span>新建搭配</span></a-button></div>
     </div>
     <QuickMix v-if="libraryTab === 'mix'" :key="String(actualRoute.query.mix || '')" />
-    <RecommendationStrip v-if="todayVisited" v-show="libraryTab === 'today'" />
+    <RecommendationStrip v-if="todayVisited" v-show="libraryTab === 'today'" :active="libraryTab === 'today'" :required-garment-id="requiredGarmentId" @clear-required="clearRequiredGarment" />
     <div v-show="libraryTab === 'mine'">
-    <TodayTeaser v-if="saved.length" @open="libraryTab = 'today'" />
+    <TodayTeaser v-if="libraryTab === 'mine'" @open="libraryTab = 'today'" />
     <a-alert v-if="error" type="error" show-icon :message="error" class="outfit-alert"><template #action><a-button @click="loadLibrary">重新加载</a-button></template></a-alert>
     <a-skeleton v-if="pageLoading" active :paragraph="{ rows: 7 }" />
     <template v-else-if="saved.length">
