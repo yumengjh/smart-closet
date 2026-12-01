@@ -10,6 +10,8 @@ import { TryOnCamera } from '../tryon/camera'
 import { frameCanvas, photo, startRecording, type Recorder } from '../tryon/recording'
 import { setTryOnAccess, tryOnAccess } from '../tryon/access'
 import { onAccountChange, accountIsStale } from '../domain/accountSession'
+import { ApiError } from '../domain/apiError'
+import { isTransientRequestFailure } from '../domain/network'
 import MediaPreview from '../tryon/MediaPreview.vue'
 import TryOnPicker from '../tryon/TryOnPicker.vue'
 import { useBillingStore } from '../billing/store'
@@ -78,6 +80,7 @@ const garments = ref<Candidate[]>([]), outfits = ref<Outfit[]>([]), selected = r
 // 精选整套（server 设计 2026-11-22 6.2）：只能单独试；镜头里左右滑动换同一分类的上一套 / 下一套。
 const looks = ref<Look[]>([]), lookCategories = ref<LookCategory[]>([])
 const prepared = ref<Prepared | null>(null), lease = ref<Session | null>(null), picker = ref(false), tab = ref('衣柜'), historyOpen = ref(false)
+const endingSessionId = ref<string>()
 const media = ref<Media[]>([]), sessionHistory = ref<Session[]>([]), historyPage = ref(1), garmentPage = ref(1), historyBusy = ref(false), search = ref('')
 const temporary = ref<{ id: string; imageUrl: string; expiresAtMs: number; role?: string }[]>([]), uploading = ref(false), uploadPhase = ref(''), importChoice = ref<File | null>(null), importRole = ref<string>(), importWhere = ref<'auto' | 'pick'>('auto'), importError = ref('')
 const recording = ref(false), recordingBusy = ref(false), recordingSeconds = ref(0), uploadedBytes = ref(0), recordingError = ref('')
@@ -89,7 +92,7 @@ const live = computed(() => !finished(lease.value))
 const queued = computed(() => lease.value?.state === 'QUEUED')
 const offered = computed(() => lease.value?.state === 'OFFERED')
 const generating = computed(() => frameReady.value && ['WAITING_FRAME', 'GENERATING'].includes(lease.value?.state || ''))
-const reclaiming = computed(() => ['STOPPING', 'UNKNOWN'].includes(lease.value?.state || ''))
+const reclaiming = computed(() => live.value && (lease.value?.id === endingSessionId.value || ['STOPPING', 'UNKNOWN'].includes(lease.value?.state || '')))
 const visibleMedia = computed(() => media.value.filter(m => historyFilter.value === '全部' || m.type === (historyFilter.value === '照片' ? 'PHOTO' : 'VIDEO')))
 const remaining = computed(() => {
   const s = lease.value
@@ -170,7 +173,8 @@ function startPose() {
     absence.value = away.update(present(points), at)
     if (absence.value.state === 'stop') {
       away.reset(); absence.value = { state: 'ok' }
-      void stop().then(() => { if (!disposed) error.value = '画面里一直没有人，已自动结束试穿，以免继续计时。' })
+      error.value = '画面里一直没有人，已自动结束试穿，以免继续计时。'
+      void stop()
     }
   }
   sampler.start()
@@ -612,22 +616,27 @@ async function begin() {
     if (attempt !== action || disposed || document.hidden) { emergencyStop(s.id); return }
     if (s.state === 'QUEUED') queuedSession = s
     lease.value = s
+    lastPulseAt = Date.now()
     if (s.vendor === 'DECART' && !premiumConsent()) throw new Error('请先同意高质量试穿的数据处理说明。')
     if (s.state === 'RESERVED') await connect(s, p, attempt)
   } catch (e) { if (attempt === action && !disposed) { fail(e); if (lease.value && !finished(lease.value) && !queued.value && !offered.value) await stop(true) } }
   finally { if (attempt === action) { busy.value = false; if (!live.value) busyPhase.value = '' } }
 }
-let endingPremiumId: string | undefined
+let lastPulseAt = 0
+const heartbeatLost = '页面与服务器失联超过 20 秒，试穿已结束。请检查网络后重新开始。'
 async function pulse() {
   const current = lease.value, attempt = action
   if (!current || finished(current) || document.hidden || disposed || stopping) return
   if (pulseRunning) { pulseAgain = true; return }
   const active = () => !disposed && attempt === action && current.id === lease.value?.id
   pulseRunning = true
+  const sentAt = Date.now()
   try {
-    const state = reclaiming.value || current.id === endingPremiumId ? await tryOnApi.session(current.id) : await tryOnApi.pulse(current.id, frameReady.value, camera?.diagnostic)
+    const state = reclaiming.value ? await tryOnApi.session(current.id) : await tryOnApi.pulse(current.id, frameReady.value, camera?.diagnostic)
     if (!active() || state.id !== current.id) return
+    lastPulseAt = sentAt
     lease.value = state
+    if (finished(state)) endingSessionId.value = undefined
     if (state.vendor === 'DECART' && state.state === 'GENERATING') camera?.setDeadline(state.id, state.deadlineAtMs)
     if (finished(state) || ['STOPPING', 'UNKNOWN'].includes(state.state)) {
       const ended = endedMessage(state)
@@ -635,9 +644,16 @@ async function pulse() {
       frameReady.value = false; void finishRecording(true); await camera?.stop(); await refresh()
     }
   } catch (e) {
-    if (active()) {
-      fail(e)
-      if (live.value && !reclaiming.value && current.id !== endingPremiumId) void stop(true)
+    if (active() && !reclaiming.value) {
+      if (isTransientRequestFailure(e)) {
+        if (Date.now() - lastPulseAt < 20_000) return
+        error.value = heartbeatLost
+      }
+      else if (e instanceof ApiError && e.code === 'TRYON_SESSION_EXPIRED') {
+        const reason = current.state === 'WAITING_FRAME' ? 'FIRST_FRAME_TIMEOUT' : current.state === 'CONNECTING' ? 'STARTUP_TIMEOUT' : 'LEASE_EXPIRED'
+        error.value = endedMessage({ ...current, reason })
+      } else fail(e)
+      if (live.value) void stop(true)
     }
   }
   finally { pulseRunning = false; if (pulseAgain) { pulseAgain = false; void pulse() } }
@@ -648,7 +664,9 @@ function endedMessage(state: Session) {
   switch (state.reason) {
     case 'STARTUP_TIMEOUT': case 'FIRST_FRAME_TIMEOUT': return `${stage ? stageLabel[stage] : '实时连接'}超时，连接已结束。请先排查网络或稍后重试。`
     case 'LEASE_EXPIRED': return state.firstFrame ? '本次预留的试穿时长已用完，连接已结束。今日剩余时长可在顶部查看。' : '试穿授权已过期，连接已结束，请重新开始。'
-    case 'CLIENT_HEARTBEAT_TIMEOUT': return '页面与服务器失联超过 20 秒，连接已结束。请检查网络后重新开始。'
+    case 'CLIENT_HEARTBEAT_TIMEOUT': return heartbeatLost
+    case 'GLOBAL_DISABLED': case 'USER_DISABLED': case 'ACCESS_REVOKED': case 'ACCOUNT_DISABLED': return '实时试穿授权已停用，连接已结束。'
+    case 'START_FAILED': case 'AUTHORIZATION_FAILED': return '实时服务连接失败，试穿已结束。请稍后重新开始。'
     default: return ''
   }
 }
@@ -662,23 +680,27 @@ function stop(interrupted = false): Promise<void> {
 async function stopNow(interrupted: boolean) {
   action++; busy.value = false; busyPhase.value = ''; frameReady.value = false; startupStage.value = undefined
   const current = lease.value
+  if (current && !finished(current)) endingSessionId.value = current.id
+  const reportStopFailure = (cause: unknown) => { if (!error.value) fail(cause) }
   const recordingWork = finishRecording(interrupted)
   if (current?.vendor === 'DECART' && !finished(current)) {
-    endingPremiumId = current.id
     try { await camera?.stop(); const s = await tryOnApi.stop(current.id); if (!disposed && lease.value?.id === s.id) lease.value = s }
-    catch (e) { emergencyStop(current.id); fail(e) }
+    catch (e) { emergencyStop(current.id); reportStopFailure(e) }
     await recordingWork
   } else {
     if (current && !finished(current)) emergencyStop(current.id)
     const work = [recordingWork, camera?.stop()]
-    if (current && !finished(current)) work.push(tryOnApi.stop(current.id).then(s => { if (!disposed && lease.value?.id === s.id) lease.value = s }).catch(fail))
+    if (current && !finished(current)) work.push(tryOnApi.stop(current.id).then(s => { if (!disposed && lease.value?.id === s.id) lease.value = s }).catch(reportStopFailure))
     await Promise.allSettled(work)
   }
-  if (!disposed) { try { await refresh() } catch (e) { fail(e) } }
+  if (!disposed) { try { await refresh() } catch (e) { reportStopFailure(e) } }
 }
 function background(event?: Event) {
   if (!document.hidden && event?.type !== 'pagehide') return
-  if (lease.value && !finished(lease.value)) emergencyStop(lease.value.id)
+  if (lease.value && !finished(lease.value)) {
+    if (event) error.value = '页面切到了后台，已结束试穿，以免继续计时。'
+    emergencyStop(lease.value.id)
+  }
   void stop(true); stopPose(); void camera?.release(); cameraReady.value = false
 }
 async function rebuild(allowLatest = false) {

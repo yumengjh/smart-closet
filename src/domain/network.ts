@@ -1,3 +1,5 @@
+import { ApiError } from './apiError.ts'
+
 /**
  * A request that got no response at all (TypeError from fetch). Safari reports it as "Load failed" and logs the
  * cross-origin request as an access-control (CORS) error; Chrome says "Failed to fetch". It happens when an iPhone
@@ -15,6 +17,12 @@ export class NetworkError extends Error {
 /** True for fetch's own "no response" failures; an abort the caller asked for is not one of them. */
 export function isNetworkFailure(error: unknown): boolean {
   return error instanceof TypeError && !(error as { name?: string }).name?.includes('Abort')
+}
+
+/** A short-lived request failure may be retried by callers whose operation is safe to repeat. */
+export function isTransientRequestFailure(error: unknown): boolean {
+  return error instanceof NetworkError || error instanceof DOMException && error.name === 'TimeoutError'
+    || error instanceof ApiError && (error.status >= 500 || error.status === 408 || error.status === 429)
 }
 
 type Options = {

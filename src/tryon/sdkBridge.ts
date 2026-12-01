@@ -1,5 +1,6 @@
 import type { Prepared } from './api'
 import type { DecartCredential } from './decart'
+import { isTransientRequestFailure } from '../domain/network.ts'
 
 export type TryOnStartOptions = { vendor: 'XMAX' | 'DECART'; credential?: DecartCredential; capacityRetryBudgetMs?: number; renewCredential?: () => Promise<DecartCredential> }
 
@@ -25,10 +26,21 @@ export function bindControlPlane(manager: unknown, lease: () => string, request:
   const session = object(object(connection.dependencies).sessionService)
   const original = object(session.apiService)
   if (typeof session.createSession !== 'function' || typeof session.heartbeatSession !== 'function' || typeof session.closeSession !== 'function' || typeof original.post !== 'function') throw new Error('实时 SDK 版本不受支持。')
-  const call = (method: string, path: string, body?: unknown) => {
+  const call = async (method: string, path: string, body?: unknown) => {
     const id = lease()
-    if (!/^[a-f0-9-]{36}$/.test(id) || !(/^\/session$/.test(path) && method === 'POST' || /^\/session\/[A-Za-z0-9_-]+\/heartbeat$/.test(path) && method === 'PUT' || /^\/session\/[A-Za-z0-9_-]+$/.test(path) && method === 'DELETE')) return Promise.reject(new Error('试穿授权未就绪或控制操作无效。'))
-    return request(`/api/tryon/sessions/${id}/sdk${path}`, { method, body: method === 'POST' ? '{}' : method === 'PUT' && body !== undefined ? JSON.stringify(body) : undefined, keepalive: method === 'DELETE' })
+    if (!/^[a-f0-9-]{36}$/.test(id) || !(/^\/session$/.test(path) && method === 'POST' || /^\/session\/[A-Za-z0-9_-]+\/heartbeat$/.test(path) && method === 'PUT' || /^\/session\/[A-Za-z0-9_-]+$/.test(path) && method === 'DELETE')) throw new Error('试穿授权未就绪或控制操作无效。')
+    const endpoint = `/api/tryon/sessions/${id}/sdk${path}`
+    if (method !== 'PUT') return request(endpoint, { method, body: method === 'POST' ? '{}' : undefined, keepalive: method === 'DELETE' })
+    const payload = body === undefined ? undefined : JSON.stringify(body)
+    const heartbeat = () => request(endpoint, { method, body: payload, signal: AbortSignal.timeout(4_000) })
+    // SDK 1.1.5 tears down the connection on any heartbeat rejection. Retry only the keepalive for this same lease.
+    try { return await heartbeat() }
+    catch (error) {
+      if (!isTransientRequestFailure(error)) throw error
+      await pause(1_000)
+      if (lease() !== id) throw error
+      return heartbeat()
+    }
   }
   const bridge = {
     post: (path: string) => call('POST', path),

@@ -190,6 +190,32 @@ test('上一会话的心跳迟到失败不会结束新会话', async t => {
   })
 })
 
+test('短暂心跳失败保留试穿，持续失联后结束并保留原因', async t => {
+  Object.assign(capabilities, { selectedTier: 'STANDARD', ready: true, tiers: [{ ...standard, available: true }] })
+  const { ApiError } = await server.ssrLoadModule('/src/domain/apiError.ts')
+  let now = 100_000, available = false
+  t.mock.method(Date, 'now', () => now)
+  const heartbeats = t.mock.method(api, 'pulse', async () => {
+    if (!available) throw new ApiError('网关暂不可用', 503)
+    return { ...lease('1', 'GENERATING'), firstFrame: true }
+  })
+  t.mock.method(api, 'stop', async () => { throw new ApiError('停止请求未送达', 503) })
+  const status = t.mock.method(api, 'session', async () => ({ ...lease('1', 'CLOSED'), reason: 'CLIENT_HEARTBEAT_TIMEOUT' }))
+  const { html } = await page('TryOnPage', async vm => {
+    await vm.openCamera(); await vm.begin()
+    now += 5_000; await vm.pulse(); assert.equal(vm.error, '')
+    now += 5_000; available = true; await vm.pulse(); assert.equal(vm.lease.state, 'GENERATING')
+    now += 19_000; available = false; await vm.pulse(); assert.equal(vm.error, '')
+    now += 1_001; await vm.pulse(); await settle()
+    assert.match(vm.error, /失联超过 20 秒/)
+    await vm.pulse()
+    assert.equal(vm.lease.state, 'CLOSED')
+    assert.equal(heartbeats.mock.callCount(), 4)
+    assert.equal(status.mock.callCount(), 1)
+  })
+  assert.match(html, /失联超过 20 秒/)
+})
+
 test('结束高质量的请求失败后只查询状态，不再报告计费心跳', async t => {
   const heartbeat = t.mock.method(api, 'pulse', async () => lease('1', 'CLOSED', 'DECART'))
   const status = t.mock.method(api, 'session', async () => lease('1', 'CLOSED', 'DECART'))

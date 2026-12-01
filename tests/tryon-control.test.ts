@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindControlPlane, tolerateSenderRace } from '../src/tryon/sdkBridge.ts'
 import { XmaxClient, XmaxConfiguration, RealtimeConfiguration, RealtimeModel } from '@xmaxai/web-sdk'
+import { ApiError } from '../src/domain/apiError.ts'
+import { NetworkError } from '../src/domain/network.ts'
 const lease = '00000000-0000-0000-0000-000000000001'
 function manager() { return { connectionManager: { dependencies: { sessionService: { apiService: { post: () => { throw new Error('must not reach upstream') } }, createSession() {}, heartbeatSession() {}, closeSession() {} } } } } }
 test('SDK control calls carry only a backend lease and cannot pick an arbitrary path', async () => {
@@ -11,6 +13,29 @@ test('SDK control calls carry only a backend lease and cannot pick an arbitrary 
   await bridge.post('/session'); await bridge.put('/session/ums-1/heartbeat', { firstHeartbeatGraceSeconds: 3 }); await bridge.put('/session/ums-1/heartbeat'); await bridge.delete('/session/ums-1')
   assert.deepEqual(calls.map(c => [c.path,c.init.method,c.init.body]),[[`/api/tryon/sessions/${lease}/sdk/session`,'POST','{}'],[`/api/tryon/sessions/${lease}/sdk/session/ums-1/heartbeat`,'PUT','{"firstHeartbeatGraceSeconds":3}'],[`/api/tryon/sessions/${lease}/sdk/session/ums-1/heartbeat`,'PUT',undefined],[`/api/tryon/sessions/${lease}/sdk/session/ums-1`,'DELETE',undefined]])
   await assert.rejects(bridge.post('/balance')); await assert.rejects(bridge.put('/session/../../balance')); assert.equal(calls.length,4)
+})
+test('SDK keepalive recovers a failed request on the same lease without redialing', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const m = manager(), requests: RequestInit[] = []
+  bindControlPlane(m, () => lease, async (_path, init) => {
+    requests.push(init)
+    if (requests.length === 1) throw new NetworkError()
+    return { status: 'ACTIVE' }
+  })
+  const bridge = m.connectionManager.dependencies.sessionService.apiService as unknown as { put(path: string, body?: unknown): Promise<unknown> }
+  const result = bridge.put('/session/ums-1/heartbeat', { firstHeartbeatGraceSeconds: 3 })
+  await Promise.resolve()
+  t.mock.timers.tick(1_000)
+  assert.deepEqual(await result, { status: 'ACTIVE' })
+  assert.deepEqual(requests.map(({ method, body }) => [method, body]), [['PUT', '{"firstHeartbeatGraceSeconds":3}'], ['PUT', '{"firstHeartbeatGraceSeconds":3}']])
+})
+test('SDK keepalive immediately reports an expired lease', async () => {
+  const m = manager()
+  let requests = 0
+  bindControlPlane(m, () => lease, async () => { requests++; throw new ApiError('已到期', 409, 'TRYON_SESSION_EXPIRED') })
+  const bridge = m.connectionManager.dependencies.sessionService.apiService as unknown as { put(path: string): Promise<unknown> }
+  await assert.rejects(bridge.put('/session/ums-1/heartbeat'), /已到期/)
+  assert.equal(requests, 1)
 })
 test('ABI changes and missing lease fail closed', async () => {
   assert.throws(() => bindControlPlane({},()=>lease,async()=>{}))
