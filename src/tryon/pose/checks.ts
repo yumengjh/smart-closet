@@ -49,8 +49,10 @@ const RULES: readonly Rule[] = [
 /** 需要看到身体的位置：只有这些才提示“离得太近”，试眼镜、耳饰时凑近是对的。 */
 const BODY = new Set(['TOP', 'INNER', 'OUTER', 'BAG', 'BOTTOM', 'BELT', 'ONE_PIECE', 'OVERALL', 'SHOES', 'SOCKS', 'LOOK_FULL', 'LOOK_UPPER', 'LOOK_LOWER'])
 
-/** 画面里有人：鼻尖或任一肩膀可见。 */
-export function present(points: readonly Point[]) { return points.length >= 33 && any(points, NOSE, LEFT_SHOULDER, RIGHT_SHOULDER) }
+/** 离镜判断只要求有可信的身体关键点入镜，鞋子、手腕等局部试穿无需露出头肩。 */
+export function present(points: readonly Point[]) {
+  return points.length >= 33 && points.some(p => p.visibility >= 0.5 && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)
+}
 
 export function checkFrame(points: readonly Point[], roles: readonly (string | null | undefined)[]): FrameCheck {
   if (!present(points)) return { status: 'absent', hint: '请站到画面中' }
@@ -83,10 +85,14 @@ export type Absence = { state: 'ok' } | { state: 'warn'; secondsLeft: number } |
 /** 试穿中画面里一直没人：先提醒倒数，再结束，免得空计时。 */
 export class AbsenceWatch {
   private missingSince: number | null = null
+  private lastSample: number | null = null
   private readonly warnMs: number
   private readonly stopMs: number
   constructor(warnMs = 10_000, stopMs = 30_000) { this.warnMs = warnMs; this.stopMs = stopMs }
   update(isPresent: boolean, now: number): Absence {
+    // A paused or stalled camera cannot provide evidence of continuous absence.
+    if (this.lastSample !== null && now - this.lastSample > 3_000) this.missingSince = null
+    this.lastSample = now
     if (isPresent) { this.missingSince = null; return { state: 'ok' } }
     this.missingSince ??= now
     const gone = now - this.missingSince
@@ -96,5 +102,5 @@ export class AbsenceWatch {
   }
   /** 用户点“继续”：从现在重新计时。 */
   snooze(now: number) { if (this.missingSince !== null) this.missingSince = now }
-  reset() { this.missingSince = null }
+  reset() { this.missingSince = this.lastSample = null }
 }

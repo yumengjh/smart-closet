@@ -54,6 +54,12 @@ test('too close only matters for body garments, not for glasses', () => {
 test('positions without a rule only need a person in frame', () => {
   assert.equal(checkFrame(pose(STANDING, UPPER_ONLY), ['ACCESSORY', 'OTHER', null, undefined]).status, 'ready')
 })
+
+test('lower body and hands alone count as present, including at the edge of the frame', () => {
+  assert.equal(present(pose({ 27: [0.45, 0.99], 28: [0.55, 0.99] })), true)
+  assert.equal(present(pose({ 15: [0.6, 0.7] })), true)
+  assert.equal(present(pose({ 15: [0.6, 1.1] })), false)
+})
 test('a changed result must hold for 0.6 s before it replaces the shown one', () => {
   const steady = new SteadyCheck(600), ready = { status: 'ready', hint: '取景就绪' } as const, adjust = { status: 'adjust', hint: '请把手抬到胸前' } as const
   assert.equal(steady.update(ready, 0), ready)
@@ -63,13 +69,24 @@ test('a changed result must hold for 0.6 s before it replaces the shown one', ()
   assert.equal(steady.update(adjust, 700), ready)
   assert.equal(steady.update(adjust, 1300), adjust)
 })
-test('nobody in frame warns after 10 s, stops after 30 s, and presence or "still here" resets it', () => {
-  const watch = new AbsenceWatch(10_000, 30_000)
-  assert.deepEqual(watch.update(false, 0), { state: 'ok' })
-  assert.deepEqual(watch.update(false, 10_000), { state: 'warn', secondsLeft: 20 })
+test('continuous absence warns at 10 s, stops at 30 s, and presence or "still here" resets it', () => {
+  const watch = new AbsenceWatch()
+  const absentThrough = (start: number, end: number) => {
+    for (let at = start; at < end; at += 1_000) watch.update(false, at)
+    return watch.update(false, end)
+  }
+  assert.deepEqual(absentThrough(0, 10_000), { state: 'warn', secondsLeft: 20 })
   assert.deepEqual(watch.update(true, 12_000), { state: 'ok' })
-  watch.update(false, 20_000)
-  watch.snooze(35_000)
-  assert.deepEqual(watch.update(false, 44_000), { state: 'ok' })
-  assert.deepEqual(watch.update(false, 65_000), { state: 'stop' })
+  assert.deepEqual(absentThrough(13_000, 23_000), { state: 'warn', secondsLeft: 20 })
+  watch.snooze(23_000)
+  assert.deepEqual(absentThrough(24_000, 32_000), { state: 'ok' })
+  assert.deepEqual(absentThrough(33_000, 53_000), { state: 'stop' })
+})
+
+test('a gap in pose samples does not count toward continuous absence', () => {
+  const watch = new AbsenceWatch()
+  for (let at = 0; at <= 10_000; at += 1_000) watch.update(false, at)
+  assert.deepEqual(watch.update(false, 31_000), { state: 'ok' })
+  for (let at = 32_000; at < 41_000; at += 1_000) watch.update(false, at)
+  assert.deepEqual(watch.update(false, 41_000), { state: 'warn', secondsLeft: 20 })
 })
