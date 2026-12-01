@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { App as AntApp } from 'ant-design-vue'
 import { CheckCircleOutlined, EditOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons-vue'
+import ClosetTabs from '../shell/ClosetTabs.vue'
 import { closetApi, request, type Garment } from '../services/api'
 import type { MetadataField } from '../domain/metadata'
 import { thumbUrl } from '../services/urls'
@@ -134,6 +135,7 @@ const options = (key: string) => (fields.value[key]?.options || []).map((value: 
 </script>
 
 <template>
+  <ClosetTabs :review-count="pending.length" />
   <header class="page-heading">
     <div><h1>等你确认</h1><p class="page-subtitle">识图拿不准的衣物都在这里：一键采纳建议，或在侧栏里快速改几项资料，不用逐件打开详情。处理后记为你确认过的资料，不再提示。</p></div>
     <span class="heading-count">还剩 {{ pending.length }} 件<template v-if="handled"> · 已处理 {{ handled }}</template></span>

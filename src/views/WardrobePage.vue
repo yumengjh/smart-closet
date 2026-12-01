@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { App as AntApp } from 'ant-design-vue'
-import { ExclamationCircleOutlined, SearchOutlined, SlidersOutlined, PlusOutlined, QuestionCircleOutlined, CheckSquareOutlined, CameraOutlined, CloseOutlined, AppstoreAddOutlined, MoreOutlined, SwapOutlined } from '@ant-design/icons-vue'
+import { SearchOutlined, SlidersOutlined, PlusOutlined, QuestionCircleOutlined, CheckSquareOutlined, CameraOutlined, CloseOutlined, AppstoreAddOutlined, MoreOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import ClosetTabs from '../shell/ClosetTabs.vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { closetApi, type Garment, type ListQuery, type SearchResult } from '../services/api'
@@ -426,7 +426,7 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
     <span class="closet-title" :title="searching ? '搜索结果按相关度排序' : `按“${sortLabel(query.sort || DEFAULT_SORT)}”排序`"><b>我的衣柜</b><template v-if="!searchBusy && !(searching && error)"><em>{{ searching || wantedTotal < 0 ? total : ownedTotal }}</em><small>{{ searching ? '件符合' : wantedTotal < 0 ? `件${wantedLabel}` : '件' }}</small><small v-if="!searching && wantedTotal > 0" class="closet-title-wanted">· {{ wantedLabel }} {{ wantedTotal }}</small></template></span>
   </Teleport>
   <h1 class="closet-h1">我的衣柜</h1>
-  <ClosetTabs />
+  <ClosetTabs :review-count="reviewCount" />
   <section class="closet-toolbar" aria-label="搜索和筛选衣物" @dragover.prevent @drop.prevent="dropped">
     <input ref="picker" type="file" :accept="imageTypes.join(',')" hidden @change="picked" />
     <input ref="cameraPicker" type="file" accept="image/*" capture="environment" hidden @change="picked" />
@@ -469,7 +469,6 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
     <span class="closet-toolbar-gap"></span>
     <span class="closet-break" aria-hidden="true"></span>
     <a-segmented v-if="total || hasFilters || ownership !== 'ALL'" class="closet-ownership" :value="ownership" :options="ownershipOptions" :aria-label="`显示全部、已拥有或${wantedLabel}的衣物`" @change="chooseOwnership($event as Ownership)" />
-    <a-button v-if="reviewCount" class="closet-chip warn" @click="router.push('/review')"><ExclamationCircleOutlined />等你确认 {{ reviewCount }}</a-button>
     <a-segmented v-if="items.length && !selecting && !searching" class="closet-layout" :value="layout" :options="[{ value: 'rack', label: '衣架' }, { value: 'grid', label: '平铺' }]" aria-label="衣柜展示方式" @change="chooseLayout($event as 'rack' | 'grid')" />
     <div v-if="items.length && rackView" class="closet-spread" role="group" aria-label="衣架松紧">
       <svg class="closet-spread-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="9" height="14" rx="2" /><rect x="8" y="5" width="9" height="14" rx="2" /><rect x="11" y="5" width="9" height="14" rx="2" /></svg>
@@ -478,12 +477,11 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
     </div>
     <a-tooltip title="从常见单品添加：有类似的点一下，直接放进衣柜"><a-button class="closet-soft" @click="presetsOpen = true"><AppstoreAddOutlined /><em>常见单品</em></a-button></a-tooltip>
     <a-dropdown :trigger="['click']" placement="bottomRight">
-      <a-button class="closet-round" type="text" aria-label="更多衣柜操作"><MoreOutlined /><i v-if="reviewCount" class="closet-round-dot" aria-hidden="true"></i></a-button>
+      <a-button class="closet-round" type="text" aria-label="更多衣柜操作"><MoreOutlined /></a-button>
       <template #overlay><a-menu>
         <a-menu-item @click="imageDialog = true"><CameraOutlined /> 用图片搜</a-menu-item>
         <a-menu-item :disabled="!items.length" @click="selecting = true; batchResult = null"><CheckSquareOutlined /> 批量处理</a-menu-item>
         <a-menu-item @click="presetsOpen = true"><AppstoreAddOutlined /> 从常见单品添加</a-menu-item>
-        <a-menu-item v-if="reviewCount" @click="router.push('/review')"><ExclamationCircleOutlined /> 等你确认 {{ reviewCount }} 件</a-menu-item>
       </a-menu></template>
     </a-dropdown>
   </section>
@@ -600,7 +598,6 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
 .closet-chip.ant-btn{display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 16px;border:0;border-radius:999px;color:var(--muted-strong);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .closet-chip.ant-btn:not(:disabled):hover{color:var(--ink);background:var(--surface-alt);box-shadow:inset 0 0 0 1px transparent}
 .closet-chip.ant-btn.on{color:var(--accent-strong);background:var(--accent-soft);box-shadow:none}
-.closet-chip.ant-btn.warn{color:var(--warning);background:var(--warning-bg);box-shadow:none}
 .closet-chip.ant-btn:disabled{background:transparent;opacity:.55}
 .closet-chip-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;font-size:11px;line-height:18px;text-align:center;color:var(--action-fg);background:var(--action-bg)}
 .closet-sort-icon{transform:rotate(90deg)}
@@ -614,7 +611,6 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
 .closet-soft.ant-btn:hover{color:var(--accent-strong);background:color-mix(in srgb,var(--brand) 20%,var(--surface))}
 .closet-soft.ant-btn:active{transform:scale(.96)}
 .closet-round.ant-btn{position:relative;width:42px;height:42px;border-radius:50%;color:var(--muted-strong);font-size:18px}
-.closet-round-dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--warning)}
 .closet-chip-text,.closet-soft em{font-style:normal}
 .closet-break{display:none}
 /* 衣架松紧滑块：左边叠放图标，右边散开图标 */
@@ -668,7 +664,7 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
   .closet-toolbar-gap{display:block;order:6}
   .closet-spread{order:7;height:38px;padding:0 10px}
   .closet-spread-slider.ant-slider{width:96px}
-  .closet-soft.ant-btn,.closet-chip.warn{display:none}
+  .closet-soft.ant-btn{display:none}
 }
 </style>
 <style>

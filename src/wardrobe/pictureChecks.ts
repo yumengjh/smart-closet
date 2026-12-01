@@ -22,5 +22,5 @@ export function forgetPictureCheck(id: string) { const next = { ...pictureChecks
 export const reviewCount = ref(0)
 export async function loadReviewCount() {
   if (usingMocks) return
-  try { reviewCount.value = (await request<{ items: unknown[] }>('/api/garments/needs-review')).items.length } catch { /* entry stays hidden */ }
+  try { reviewCount.value = (await request<{ items: unknown[] }>('/api/garments/needs-review')).items.length } catch { /* count is optional */ }
 }
