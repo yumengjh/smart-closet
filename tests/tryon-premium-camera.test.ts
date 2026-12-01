@@ -18,6 +18,7 @@ const bundle = await build({
       export class XmaxClient { createRealtimeManager() { return globalThis.previewManager() } }
       export class XmaxConfiguration {} export class RealtimeConfiguration {}
       export const XmaxEnvironment = {}, RealtimeModel = {}, VideoContentMode = {}, CameraPosition = {}, RealtimeCameraPreset = {}, RealtimeConnectionState = {};
+      export class RealtimeContext {}
       export class XmaxRealtimeVideoView { constructor() { Object.assign(this, globalThis.previewView()) } attach() {} detach() {} }
     ` }))
   } }],
@@ -56,6 +57,7 @@ function fixture(t: { after(fn: () => Promise<void>): void }) {
   const local = { videoTrack: { mediaStreamTrack: new Track() } }
   const access = Promise.withResolvers<void>(), dialed = Promise.withResolvers<void>(), handshake = Promise.withResolvers<void>()
   const errors: Error[] = [], outgoing: Track[] = [], changes: { image: Blob }[] = []
+  const qualityRequests: number[] = []
   let mediaRequests = 0
   let frames = 0, disconnects = 0, delayedCamera = false, dialNotice = () => {}
   let dialOptions!: RealTimeClientConnectOptions, clientOptions!: DecartClientOptions
@@ -68,6 +70,9 @@ function fixture(t: { after(fn: () => Promise<void>): void }) {
   Object.assign(globalThis, {
     previewView: () => ({ element: { classList }, videoElement: new Video() }),
     previewManager: () => ({
+      get downlinkQualityLevel() { return qualityRequests.at(-1) ?? 2 },
+      async setDownlinkQualityLevel(level: number) { qualityRequests.push(level) },
+      async startGeneration() { return { videoTrack: new Track() } },
       connectionManager: { dependencies: { sessionService: { apiService: { post() {} }, createSession() {}, heartbeatSession() {}, closeSession() {} }, streamController: { rtcManager: { configureVideoEncoding() {}, restoreCameraSender() {} } } } },
       setStateListener() {}, setTimingListener() {}, setNetworkQualityListener() {}, setUplinkVideoStatisticsListener() {}, setDownlinkVideoStatisticsListener() {}, setRemoteAudioVolume() {},
       async createLocalCameraStream() { mediaRequests++; if (delayedCamera) { dialed.resolve(); await access.promise } return local },
@@ -85,6 +90,7 @@ function fixture(t: { after(fn: () => Promise<void>): void }) {
   const camera = new TryOnCamera({ classList }, () => { frames++ }, (error: Error) => errors.push(error))
   t.after(() => camera.dispose())
   return { camera, local, connected, errors, dialed, access, handshake, outgoing, changes, classes, get mediaRequests() { return mediaRequests },
+    qualityRequests,
     get frames() { return frames }, get disconnects() { return disconnects }, get options() { return dialOptions }, get client() { return clientOptions },
     delayCamera() { delayedCamera = true }, atDial(fn: () => void) { dialNotice = fn },
     start: (environment = 'china', renewCredential?: () => Promise<unknown>) => camera.start('lease', environment, prepared, { ...options, renewCredential }),
@@ -95,6 +101,23 @@ function fixture(t: { after(fn: () => Promise<void>): void }) {
     },
   }
 }
+
+test('standard try-on changes only the existing downlink and reports decoded frame dimensions', async t => {
+  const f = fixture(t)
+  await f.camera.open('china')
+  await f.camera.start('lease', 'china', { ...prepared, referencePath: '/fixture/reference' })
+  assert.equal(f.camera.resultQualityLevel, 2)
+  await f.camera.setResultQualityLevel(1)
+  assert.equal(f.camera.resultQualityLevel, 1)
+  assert.deepEqual(f.qualityRequests, [1])
+  assert.equal(f.mediaRequests, 1)
+  f.camera.downlinkStats = { width: 640, height: 480, kbps: 2100 }
+  f.camera.video.videoWidth = 1728; f.camera.video.videoHeight = 972
+  assert.deepEqual(f.camera.receivedStats, { width: 1728, height: 972, kbps: 2100 })
+  await f.camera.stop()
+  await assert.rejects(f.camera.setResultQualityLevel(4), /无法调整/)
+  assert.deepEqual(f.qualityRequests, [1])
+})
 
 test('cancelling a region change never starts a premium dial after stop', async t => {
   const f = fixture(t)

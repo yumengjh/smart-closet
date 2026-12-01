@@ -283,14 +283,37 @@ const liveNetworkText = computed(() => {
   if (d.downlink) parts.push(`下行 ${sdkQualityLabel[d.downlink] || d.downlink}`)
   return parts.length ? parts.join(' · ') : '等待实时连接回报…'
 })
-/** 画质：试穿中分上行（摄像头 → 云端）和试穿画面；只开了相机时给本地预览。 */
+/** 实际收到的分辨率优先读播放器，码率和丢包来自实时媒体统计。 */
 const qualityRows = computed(() => {
   void now.value
   if (!camera || !cameraReady.value) return [] as { label: string; text: string }[]
-  if (live.value) return [{ label: '上传画面', text: describeStream(camera.uplinkStats) || '等待回报…' }, { label: '试穿画面', text: describeStream(camera.downlinkStats) || '等待回报…' }]
-  const preview = describeStream(camera.previewStats)
-  return preview ? [{ label: '本地预览', text: preview }] : []
+  const rows = [{ label: '本地相机', text: describeStream(camera.previewStats) || '等待相机画面…' }]
+  if (live.value) {
+    if (lease.value?.vendor !== 'DECART') rows.push({ label: '实际上传', text: describeStream(camera.uplinkStats) || '等待统计…' })
+    rows.push({ label: '实际收到', text: describeStream(camera.receivedStats) || '等待试穿画面…' })
+  }
+  return rows
 })
+const qualityOptions = [{ label: '最高', level: 1 }, { label: '均衡', level: 2 }, { label: '省流', level: 4 }] as const
+const qualityTargetLabels = ['最高', '均衡', '较省流', '省流', '最低']
+const canAdjustQuality = computed(() => generating.value && lease.value?.vendor !== 'DECART')
+const qualityTarget = computed(() => {
+  void now.value
+  return canAdjustQuality.value ? camera?.resultQualityLevel : undefined
+})
+const qualityTargetLabel = computed(() => qualityTarget.value === undefined ? '等待回报…' : qualityTargetLabels[qualityTarget.value - 1])
+const qualityPending = ref<(typeof qualityOptions)[number]['level']>()
+const qualityError = ref('')
+watch(canAdjustQuality, () => { qualityPending.value = undefined; qualityError.value = '' })
+async function setResultQuality(level: (typeof qualityOptions)[number]['level']) {
+  if (!canAdjustQuality.value || !camera || qualityPending.value !== undefined) return
+  const id = lease.value?.id
+  const current = () => !disposed && canAdjustQuality.value && lease.value?.id === id
+  qualityError.value = ''; qualityPending.value = level
+  try { await camera.setResultQualityLevel(level) }
+  catch { if (current()) qualityError.value = '暂时没能切换画质，请再试一次。' }
+  finally { if (current()) qualityPending.value = undefined }
+}
 const liveLevel = computed(() => {
   void now.value
   const d = live.value && camera ? camera.diagnostic : undefined
@@ -986,7 +1009,28 @@ onBeforeUnmount(() => { disposed = true; action++; stopPose(); if (importPreview
               <a-tooltip v-if="cameraReady && !narrow && !clean" :title="fit === 'cover' ? '完整显示画面' : '铺满取景框'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-label="fit === 'cover' ? '完整显示画面' : '铺满取景框'" @click="toggleFit"><BorderOutlined v-if="fit === 'cover'" /><ColumnWidthOutlined v-else /></a-button></a-tooltip>
               <a-button v-if="!narrow && cameraReady && !clean" type="text" class="camera-tool" :aria-label="fullscreen ? '退出全屏' : '全屏试穿'" @click="toggleFullscreen"><CompressOutlined v-if="fullscreen" /><ExpandOutlined v-else /></a-button>
               <a-tooltip v-if="voiceSupported && !narrow && cameraReady" :title="voiceChosen ? '关闭语音提示' : '打开语音提示：站远了也能听到取景提示'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-pressed="voiceChosen" :aria-label="voiceChosen ? '关闭语音提示' : '打开语音提示'" @click="toggleVoice"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else /></a-button></a-tooltip>
-              <a-popover title="连接状态" trigger="click" placement="bottomRight" :get-popup-container="popupHost"><template #content><div class="tryon-health"><p><strong>网络</strong><span>{{ networkText }}</span></p><p v-if="liveNetworkText"><strong>试穿中</strong><span>{{ liveNetworkText }}</span></p><p v-for="q in qualityRows" :key="q.label"><strong>{{ q.label }}</strong><span>{{ q.text }}</span></p><p v-if="cap?.enabled"><strong>额度</strong><TryOnQuota :remaining="dailyRemaining" :points="tierPoints" :tier-price="tierPrice" :needs-points="needsPoints" /></p><p><strong>姿态检查</strong><span>{{ poseText }}</span></p><p class="tryon-info-copy">只在本机检测，结果不上传；姿态检查只是取景提示，没加载好也能正常试穿。</p><a-button size="small" :loading="probing" @click="checkNetwork(true)">重新检测网络</a-button></div></template><a-button type="text" class="camera-tool tryon-health-tool" :class="`is-${healthLevel}`" :aria-label="`连接状态：${networkText}`"><WifiOutlined /><i v-if="poseStatus?.state === 'loading'" class="tryon-health-dot" aria-hidden="true"></i></a-button></a-popover>
+              <a-popover title="连接状态" trigger="click" placement="bottomRight" :get-popup-container="popupHost">
+                <template #content>
+                  <div class="tryon-health">
+                    <p><strong>站点网络</strong><span>{{ networkText }}</span></p>
+                    <p v-if="liveNetworkText"><strong>视频连接</strong><span>{{ liveNetworkText }}</span></p>
+                    <p v-for="q in qualityRows" :key="q.label"><strong>{{ q.label }}</strong><span>{{ q.text }}</span></p>
+                    <template v-if="canAdjustQuality">
+                      <p><strong>回传目标</strong><span aria-live="polite">{{ qualityTargetLabel }}</span></p>
+                      <a-space size="small" role="group" aria-label="手动切换回传画质">
+                        <a-button v-for="option in qualityOptions" :key="option.level" size="small" :type="qualityTarget === option.level ? 'primary' : 'default'" :aria-pressed="qualityTarget === option.level" :disabled="qualityPending !== undefined" :loading="qualityPending === option.level" @click="setResultQuality(option.level)">{{ option.label }}</a-button>
+                      </a-space>
+                      <p v-if="qualityError" class="tryon-info-copy" role="alert">{{ qualityError }}</p>
+                      <p class="tryon-info-copy">最高按当前比例请求原尺寸。切换无需重连，试穿继续计时。网络变化仍会自动调档，分辨率以「实际收到」为准。</p>
+                    </template>
+                    <p v-if="cap?.enabled"><strong>额度</strong><TryOnQuota :remaining="dailyRemaining" :points="tierPoints" :tier-price="tierPrice" :needs-points="needsPoints" /></p>
+                    <p><strong>姿态检查</strong><span>{{ poseText }}</span></p>
+                    <p class="tryon-info-copy">画质数据只在本机显示。姿态检查没加载好也能正常试穿。</p>
+                    <a-button size="small" :loading="probing" @click="checkNetwork(true)">重新检测网络</a-button>
+                  </div>
+                </template>
+                <a-button type="text" class="camera-tool tryon-health-tool" :class="`is-${healthLevel}`" :aria-label="`连接状态：${networkText}`"><WifiOutlined /><i v-if="poseStatus?.state === 'loading'" class="tryon-health-dot" aria-hidden="true"></i></a-button>
+              </a-popover>
               <a-tooltip :title="clean ? '显示全部界面' : '隐藏多余界面'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-pressed="clean" :aria-label="clean ? '显示全部界面' : '隐藏多余界面'" @click="toggleClean"><LayoutOutlined v-if="clean" /><ClearOutlined v-else /></a-button></a-tooltip>
               <a-popover v-if="narrow && !clean" v-model:open="moreOpen" trigger="click" placement="bottomRight" title="更多" :get-popup-container="popupHost"><template #content><div class="tryon-more">
                 <div v-if="phase === 'preview' || phase === 'cover'" class="tryon-more-aspect"><span>画面比例</span><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /></div>
@@ -1348,7 +1392,7 @@ onBeforeUnmount(() => { disposed = true; action++; stopPose(); if (importPreview
 .is-clean.phase-preview .tryon-status, .is-clean.phase-cover .tryon-status, .is-clean.phase-off .tryon-status { display: none; }
 .is-clean .tryon-viewfinder { opacity: 0; }
 .is-clean .tryon-follow-strip { display: none; }
-.tryon-health { display: flex; flex-direction: column; gap: 6px; max-width: 300px; }
+.tryon-health { display: flex; flex-direction: column; gap: 6px; max-width: min(300px, calc(100vw - 44px)); }
 .tryon-health > p { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; margin: 0; font-size: 13px; line-height: 1.7; font-variant-numeric: tabular-nums; }
 .tryon-health > p.tryon-info-copy { display: block; margin-bottom: 4px; color: var(--muted-strong); }
 .tryon-health > .ant-btn { align-self: flex-start; }

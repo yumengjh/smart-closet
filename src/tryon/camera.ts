@@ -1,4 +1,4 @@
-import type { RealtimeMediaStream, XmaxRealtimeManaging, XmaxRealtimeVideoView } from '@xmaxai/web-sdk'
+import type { RealtimeMediaStream, RealtimeQualityLevel, XmaxRealtimeManaging, XmaxRealtimeVideoView } from '@xmaxai/web-sdk'
 import { bindControlPlane, tolerateSenderRace, type TryOnStartOptions, type TryOnVendor } from './sdkBridge'
 import { DecartSession } from './decart'
 import { request } from '../services/api'
@@ -47,6 +47,15 @@ export class TryOnCamera implements TryOnVendor {
     const track = (video.srcObject instanceof MediaStream ? video.srcObject.getVideoTracks()[0] : undefined)
     const settings = track?.getSettings?.() ?? {}
     return { width: finite(video.videoWidth) || finite(settings.width), height: finite(video.videoHeight) || finite(settings.height), fps: finite(settings.frameRate) }
+  }
+  get receivedStats(): StreamStats {
+    const video = this.video
+    return { ...this.downlinkStats, width: video?.videoWidth || this.downlinkStats.width, height: video?.videoHeight || this.downlinkStats.height }
+  }
+  get resultQualityLevel() { return this.lease && !this.premium ? this.manager?.downlinkQualityLevel : undefined }
+  async setResultQualityLevel(level: RealtimeQualityLevel) {
+    if (!this.manager || !this.lease || this.premium) throw new Error('当前试穿无法调整回传画质。')
+    await this.manager.setDownlinkQualityLevel(level)
   }
   get isFront() { return this.front }
   private watchSize(video: HTMLVideoElement, source: 'local' | 'remote') {

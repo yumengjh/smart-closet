@@ -28,7 +28,7 @@ const prepared = { id: 'outfit', revision: 1, items: [selection], previewUrl: '/
 const lease = (id: string, state: string, vendor = 'XMAX') => ({ id, state, vendor, environment: 'global', reservedPoints: 60, deadlineAtMs: Date.now() + 30000 })
 const quote = (unitPoints: number) => ({ enabled: true, showPrices: true, freeRemainingToday: 0, dailyLimit: 60, balance: 0, unitPoints })
 const ant = defineComponent({ inheritAttrs: false, setup(_, { attrs, slots }) { return () => h('span', attrs, [slots.default?.(), slots.content?.()]) } })
-const antNames = 'alert badge button collapse collapse-panel drawer empty modal popover radio-button radio-group segmented select spin tooltip typography-text upload'.split(' ')
+const antNames = 'alert badge button collapse collapse-panel drawer empty modal popover radio-button radio-group segmented select space spin tooltip typography-text upload'.split(' ')
 const renderer = createRenderer<object, object>({
   createElement: () => ({}), createText: () => ({}), createComment: () => ({}), insert() {}, remove() {},
   setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {},
@@ -43,7 +43,7 @@ before(async () => {
     },
     load(id) {
       if (id === '\0empty-view') return 'export default {render: () => null}'
-      if (id === '\0test-camera') return 'export class TryOnCamera { ready = false; diagnostic = {}; previewStats = {}; uplinkStats = {}; downlinkStats = {}; setAspect() {} open() { this.ready = true } stop() {} dispose() {} }'
+      if (id === '\0test-camera') return 'export class TryOnCamera { ready = false; diagnostic = {}; previewStats = {}; uplinkStats = {}; receivedStats = {}; setAspect() {} open() { this.ready = true } stop() {} dispose() {} }'
     },
   }, vue()] })
   api = (await server.ssrLoadModule('/src/tryon/api.ts')).tryOnApi
