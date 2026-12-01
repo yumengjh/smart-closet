@@ -28,7 +28,7 @@ const roles = [{ value: 'ALL', label: '全部分类' }, { value: 'RECENT', label
       <a-select :value="role" :options="roles" aria-label="筛选衣物分类" @update:value="emit('update:role', $event as RoleFilter)" />
       <div class="outfit-picker-tools">
         <a-tooltip v-if="!replacing" title="上装、下装和鞋各加最近添加的一件"><a-button class="outfit-recent-set" :loading="recentBusy" aria-label="加入最近添加的上装、下装和鞋" @click="emit('recent')"><ClockCircleOutlined v-if="!recentBusy" />最近一套</a-button></a-tooltip>
-        <label class="outfit-wanted-toggle"><a-switch size="small" :checked="!!showWanted" @update:checked="emit('update:showWanted', !!$event)" />显示{{ wantedLabel || '种草' }}</label>
+        <label class="outfit-wanted-toggle"><span>显示{{ wantedLabel || '种草' }}</span><a-switch size="small" :checked="!!showWanted" @update:checked="emit('update:showWanted', !!$event)" /></label>
       </div>
     </div>
     <a-alert v-if="replacing" type="info" show-icon message="选择一件衣物替换，保留原来的布局。" class="outfit-picker-notice"><template #action><a-button size="small" type="link" @click="emit('cancel')">取消</a-button></template></a-alert>
