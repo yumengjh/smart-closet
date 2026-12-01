@@ -61,6 +61,12 @@
 .outfit-picker-search { display: grid; flex: none; gap: 10px; padding: 16px; }
 .outfit-picker-search .ant-select { width: 100%; }
 .outfit-picker-search input::placeholder { color: var(--muted); }
+/* 侧栏只有 200px 左右可用：按钮占满一行，开关单独一行（文字在左、开关在右）；手机抽屉够宽时并排。 */
+.outfit-picker-tools { display: grid; min-width: 0; gap: 8px; }
+.outfit-picker-tools .outfit-recent-set.ant-btn { width: 100%; }
+.outfit-wanted-toggle { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 0; color: var(--muted); font-size: 13px; cursor: pointer; }
+.outfit-wanted-toggle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outfit-garment-wanted { justify-self: start; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-style: normal; line-height: 18px; }
 .outfit-picker-notice { flex: none; margin: 0 12px 12px; font-size: 13px; }
 .outfit-garment-list { display: grid; flex: 1; min-height: 0; align-content: start; gap: 4px; overflow: auto; padding: 0 8px 12px; overscroll-behavior: contain; }
 .outfit-garment-option.ant-btn { display: flex; width: 100%; height: auto; min-height: 86px; align-items: center; gap: 10px; padding: 10px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--ink); white-space: normal; text-align: left; }
@@ -180,6 +186,8 @@
   .outfit-mobile-controls > .ant-btn:first-child { color: var(--accent-strong); }
   .outfit-mobile-drawer input { font-size: 16px; }
   .outfit-mobile-drawer .outfit-picker-search { grid-template-columns: minmax(0, 1fr) 116px; padding: 16px 20px; }
+  .outfit-mobile-drawer .outfit-picker-tools { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+  .outfit-mobile-drawer .outfit-wanted-toggle { justify-content: flex-start; padding: 0; }
   .mobile-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 20px 16px; }
   .mobile-picker-grid .outfit-garment-option.ant-btn { position: relative; flex-direction: column; align-items: stretch; gap: 10px; padding: 10px; }
   .mobile-picker-grid .outfit-garment-image { width: 100%; height: 120px; }

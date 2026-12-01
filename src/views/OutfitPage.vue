@@ -23,6 +23,7 @@ import { useThemeStore } from '../stores/theme'
 import { tokens } from '../theme/tokens'
 import { isMissingOutfit } from '../domain/outfitErrors'
 import { closetApi, type Garment } from '../services/api'
+import { loadWantedLabel, wantedLabel } from '../wardrobe/wanted'
 import { activeCloset } from '../services/activeCloset'
 import { dropOutfitLayer, elementKey, normalizeScene, stickerLimit, copySticker, OUTFIT_HEIGHT, OUTFIT_VERSION, OUTFIT_WIDTH, outfitDropPosition, outfitRoleOptions, reorderOutfitElements, restoreOutfitDraft, roleFromGarment, type Outfit, type OutfitDraft, type OutfitElement, type OutfitLayerMove, type OutfitRole, type OutfitScene } from '../domain/outfit'
 import { artworkForGarment, createOutfitElement, downloadOutfitPng, loadOutfitImage } from '../domain/outfit-images'
@@ -113,7 +114,18 @@ const dragPart = ref<PersonPart | null>(null)
 const loadingGarments = ref(false)
 const garmentError = ref('')
 const search = ref('')
-const roleFilter = ref<OutfitRole | 'ALL'>('ALL')
+const roleFilter = ref<OutfitRole | 'ALL' | 'RECENT'>('ALL')
+// 最近添加：衣物资料不带添加时间，用到时按服务端 sort=created 取最近 50 件的顺序。
+const RECENT_SIZE = 50
+const recentIds = ref<string[] | null>(null)
+const recentLoading = ref(false)
+const addingRecent = ref(false)
+let recentLoad: Promise<string[]> | null = null
+// 种草（还没买）的衣物默认不出现在素材栏，打开开关后可以放上画板、存进搭配、做上身图；选择本机记住。
+const SHOW_WANTED_KEY = 'yuda.outfits.show-wanted.v1'
+const showWanted = ref((() => { try { return localStorage.getItem(SHOW_WANTED_KEY) === '1' } catch { return false } })())
+const wantedGarments = ref<Garment[]>([])
+let wantedLoad = 0
 const pickerOpen = ref(false)
 const inspectorOpen = ref(false)
 const layersOpen = ref(false)
@@ -178,11 +190,53 @@ let synchronizingBoard = false
 let traceSource = 'manual-edit'
 
 const activeGarments = computed(() => garments.value.filter((item) => item.status === 'ACTIVE'))
-const filteredGarments = computed(() => activeGarments.value.filter((item) => {
+const pickerGarments = computed(() => showWanted.value ? [...activeGarments.value, ...wantedGarments.value] : activeGarments.value)
+const hasWantedPieces = computed(() => elements.value.some(item => item.garmentStatus === 'WANTED'))
+const knownGarments = computed(() => [...garments.value, ...wantedGarments.value])
+function matchesSearch(item: Garment) {
   const category = [item.category, item.primaryColor, item.brand, item.styles, item.seasons].flat().join(' ').toLocaleLowerCase()
-  return (!search.value || category.includes(search.value.trim().toLocaleLowerCase()))
-    && (roleFilter.value === 'ALL' || roleFromGarment(item) === roleFilter.value)
-}))
+  return !search.value || category.includes(search.value.trim().toLocaleLowerCase())
+}
+/** Owned garments in the order they were added, newest first (the latest RECENT_SIZE only). */
+function garmentsInOrder(ids: string[]) {
+  const byId = new Map(pickerGarments.value.map(item => [item.id, item]))
+  return ids.map(id => byId.get(id)).filter((item): item is Garment => !!item)
+}
+const recentGarments = computed(() => garmentsInOrder(recentIds.value || []))
+const filteredGarments = computed(() => roleFilter.value === 'RECENT'
+  ? recentGarments.value.filter(matchesSearch)
+  : pickerGarments.value.filter(item => matchesSearch(item) && (roleFilter.value === 'ALL' || roleFromGarment(item) === roleFilter.value)))
+const pickerLoading = computed(() => loadingGarments.value || (roleFilter.value === 'RECENT' && recentLoading.value && !recentIds.value))
+function loadRecent() {
+  if (!recentLoad) {
+    recentLoading.value = true
+    const load = closetApi.list({ status: showWanted.value ? 'ACTIVE,WANTED' : 'ACTIVE', q: '', category: '', color: '', season: '', page: 1, size: RECENT_SIZE, sort: 'created' })
+      .then(page => { if (recentLoad === load) recentIds.value = page.items.map(item => item.id); return page.items.map(item => item.id) })
+      .catch(cause => { if (recentLoad === load) recentLoad = null; throw cause })
+      .finally(() => { if (recentLoad === load || !recentLoad) recentLoading.value = false })
+    recentLoad = load
+  }
+  return recentLoad
+}
+watch(roleFilter, value => { if (value === 'RECENT') loadRecent().catch(() => message.error('最近添加的衣物暂时无法读取。')) })
+function resetRecent() {
+  recentLoad = null; recentIds.value = null
+  if (roleFilter.value === 'RECENT') void loadRecent().catch(() => message.error('最近添加的衣物暂时无法读取。'))
+}
+async function loadWanted() {
+  const request = ++wantedLoad
+  try {
+    const query = { status: 'WANTED', q: '', category: '', color: '', season: '', size: 50 } as const
+    const first = await closetApi.list({ ...query, page: 1 })
+    const rest = await Promise.all(Array.from({ length: Math.min(9, Math.ceil(first.total / 50) - 1) }, (_, i) => closetApi.list({ ...query, page: i + 2 })))
+    if (request === wantedLoad) wantedGarments.value = [first, ...rest].flatMap(page => page.items)
+  } catch { if (request === wantedLoad) message.error(`${wantedLabel.value}的衣物暂时无法读取。`) }
+}
+watch(showWanted, value => {
+  try { localStorage.setItem(SHOW_WANTED_KEY, value ? '1' : '0') } catch { /* storage blocked */ }
+  if (value) { void loadWantedLabel(); void loadWanted() }
+  resetRecent()
+})
 const pickedIds = computed(() => new Set(elements.value.filter(item => item.kind !== 'PERSON_PART').map(item => item.garmentId)))
 const viewGeometry = computed(() => outfitViewGeometry(availableWidth.value, availableHeight.value, zoom.value, compact.value ? 24 : 48))
 const canvasScale = computed(() => viewGeometry.value.scale)
@@ -196,7 +250,7 @@ const selectedIndex = computed(() => elements.value.findIndex(item => elementKey
 const canForward = computed(() => selectedIndex.value >= 0 && selectedIndex.value < elements.value.length - 1)
 const canBackward = computed(() => selectedIndex.value > 0)
 const contextItem = computed(() => elements.value.find(item => elementKey(item) === contextTarget.value))
-const contextGarment = computed(() => garments.value.find(item => item.id === contextTarget.value))
+const contextGarment = computed(() => knownGarments.value.find(item => item.id === contextTarget.value))
 const hasChanges = computed(() => props.board ? JSON.stringify({ name: props.board.name, scene: props.board.scene }) !== props.board.savedSignature : JSON.stringify({ name: name.value, elements: elements.value }) !== baselineSignature)
 const saveState = computed(() => localDraftNotice.value ? '草稿已保存在此设备' : !isNew.value && !hasChanges.value ? '已保存至账号' : '修改会自动保留在此设备')
 const dirty = computed(() => elements.value.length > 0)
@@ -246,6 +300,9 @@ async function loadGarments() {
   try {
     // smart-closet-server#198: pages in parallel, and shared with 随手搭 and the recommendation previews.
     garments.value = await activeCloset()
+    // The closet may have changed since the last look: ask for the newest order again when it is next needed.
+    if (showWanted.value) { void loadWantedLabel(); void loadWanted() }
+    resetRecent()
   } catch (cause) {
     garmentError.value = cause instanceof Error ? cause.message : '衣柜暂时无法加载。'
   } finally { loadingGarments.value = false }
@@ -424,6 +481,45 @@ async function selectGarment(garment: Garment, position?: { x: number; y: number
   } catch (cause) { message.error(cause instanceof Error ? cause.message : '衣物图片暂时无法加载。') }
   finally { addingGarments.delete(garment.id) }
 }
+/** One tap: the newest top, bottom and shoes (a one-piece when there is neither top nor bottom). */
+async function addRecentSet() {
+  if (addingRecent.value || replacementTarget.value || props.board?.locked) return
+  const request = loadRevision
+  addingRecent.value = true
+  try {
+    const recent = garmentsInOrder(await loadRecent())
+    if (request !== loadRevision || !loaded) return
+    const newest = (role: OutfitRole) => recent.find(item => roleFromGarment(item) === role)
+    const top = newest('TOP'), bottom = newest('BOTTOM'), shoes = newest('SHOES')
+    const picks = [...(top || bottom ? [top, bottom] : [newest('ONE_PIECE')]), shoes].filter((item): item is Garment => !!item)
+    if (!picks.length) { message.info('最近添加的衣物里还没有上装、下装或鞋。'); return }
+    const onBoard = (id: string) => elements.value.some(item => item.kind !== 'PERSON_PART' && item.garmentId === id)
+    const fresh = picks.filter(item => !onBoard(item.id) && !addingGarments.has(item.id))
+    if (!fresh.length) { message.info('最近的这几件已经在画板上。'); return }
+    const added: OutfitElement[] = []
+    for (const garment of fresh) {
+      addingGarments.add(garment.id)
+      try { added.push(await createOutfitElement(garment, [...elements.value, ...added])) }
+      finally { addingGarments.delete(garment.id) }
+      if (request !== loadRevision || !loaded || replacementTarget.value) return
+    }
+    // Pieces placed by hand while the images loaded stay; a garment already on the board is not added twice.
+    const next = [...elements.value], placed: OutfitElement[] = []
+    for (const candidate of added) {
+      if (onBoard(candidate.garmentId)) continue
+      const limit = stickerLimit(next, 'GARMENT')
+      if (limit) { playSound('denied'); message.warning(limit); break }
+      next.push(candidate); placed.push(candidate)
+    }
+    if (!placed.length) return
+    recordChange(!outfitId.value ? arrangeOutfit({ version: OUTFIT_VERSION, elements: next }).elements : next.sort((a, b) => a.zIndex - b.zIndex), 'pop')
+    selectedId.value = elementKey(placed.at(-1)!)
+    if (compact.value) pickerOpen.value = false
+    await refreshImages(); await attachTransformer()
+    message.success(`已加入最近的${placed.map(item => item.garmentLabel).join('、')}。`, 1.6)
+  } catch (cause) { message.error(cause instanceof Error ? cause.message : '最近添加的衣物暂时无法读取。') }
+  finally { addingRecent.value = false }
+}
 function patchSelected(patch: Partial<OutfitElement>) {
   recordChange(elements.value.map(item => elementKey(item) === selectedId.value ? { ...item, ...patch } : item))
 }
@@ -514,7 +610,7 @@ function dragOverCanvas(event: DragEvent) {
 function dropGarment(event: DragEvent) {
   event.preventDefault()
   event.stopPropagation()
-  const garment = garments.value.find(item => item.id === dragGarmentId.value)
+  const garment = knownGarments.value.find(item => item.id === dragGarmentId.value)
   const part = dragPart.value
   const bounds = stageFrame.value?.getBoundingClientRect()
   const position = bounds && outfitDropPosition(event.clientX, event.clientY, bounds)
@@ -579,7 +675,7 @@ async function showInfo(id = selectedId.value) {
   infoLoading.value = true
   infoError.value = ''
   infoGarment.value = null
-  try { infoGarment.value = garments.value.find(item => item.id === id) || await closetApi.detail(id) }
+  try { infoGarment.value = knownGarments.value.find(item => item.id === id) || await closetApi.detail(id) }
   catch (cause) { infoError.value = cause instanceof Error ? cause.message : '衣物信息暂时无法加载。' }
   finally { infoLoading.value = false }
 }
@@ -1084,13 +1180,13 @@ defineExpose({ flush: persistDraft, exportPng })
   <div v-else class="outfit-editor-page" :inert="props.board?.locked ? true : undefined">
     <header v-if="!props.board" class="outfit-editor-header">
       <div class="outfit-editor-title"><a-tooltip v-if="!props.board" title="返回搭配列表，草稿会自动保留"><a-button aria-label="返回搭配列表" @click="router.push('/outfits')"><ArrowLeftOutlined /></a-button></a-tooltip><div class="outfit-title-field"><a-input v-model:value="name" maxlength="100" aria-label="搭配名称" placeholder="给搭配起个名字" /></div><a-tooltip :title="saveState"><span class="outfit-save-state" role="status"><CheckOutlined v-if="localDraftNotice || (!isNew && !hasChanges)" />{{ localDraftNotice ? '本机草稿' : !isNew && !hasChanges ? '已保存' : '未保存' }}</span></a-tooltip></div>
-      <div class="outfit-header-actions"><SoundToggle /><a-button v-if="!isNew && !hasChanges && !remoteConflict" :loading="wearing" @click="wearOutfit(outfitId)"><CheckOutlined /> 今天穿了</a-button><a-button @click="reviewOpen=true">穿搭检查</a-button><a-dropdown-button v-if="tryOnAccess?.enabled" :disabled="isNew || hasChanges || !!remoteConflict" title="请先保存当前修改，再做张图" @click="router.push({ path: '/try', query: { outfit: outfitId } })">做张图<template #overlay><a-menu @click="router.push({ path: '/try-on', query: { outfit: outfitId } })"><a-menu-item key="live">镜头试穿</a-menu-item></a-menu></template></a-dropdown-button><a-button v-else :disabled="isNew || hasChanges || !!remoteConflict" title="请先保存当前修改，再做张图" @click="router.push({ path: '/try', query: { outfit: outfitId } })">做张图</a-button><a-button class="outfit-desktop-export" :loading="exporting" :disabled="!dirty || !!failedImage" @click="exportPng"><DownloadOutlined /> 导出图片</a-button><a-button type="primary" aria-label="保存搭配" :loading="saving" :disabled="!dirty || remoteConflict" @click="saveOutfit"><SaveOutlined /><span>{{ compact ? '保存' : '保存搭配' }}</span></a-button></div>
+      <div class="outfit-header-actions"><SoundToggle /><a-button v-if="!isNew && !hasChanges && !remoteConflict" :loading="wearing" @click="wearOutfit(outfitId)" :disabled="hasWantedPieces" :title="hasWantedPieces ? `这套里有${wantedLabel}的衣物，买到后再记穿着` : undefined"><CheckOutlined /> 今天穿了</a-button><a-button @click="reviewOpen=true">穿搭检查</a-button><a-dropdown-button v-if="tryOnAccess?.enabled" :disabled="isNew || hasChanges || !!remoteConflict" title="请先保存当前修改，再做张图" @click="router.push({ path: '/try', query: { outfit: outfitId } })">做张图<template #overlay><a-menu @click="router.push({ path: '/try-on', query: { outfit: outfitId } })"><a-menu-item key="live">镜头试穿</a-menu-item></a-menu></template></a-dropdown-button><a-button v-else :disabled="isNew || hasChanges || !!remoteConflict" title="请先保存当前修改，再做张图" @click="router.push({ path: '/try', query: { outfit: outfitId } })">做张图</a-button><a-button class="outfit-desktop-export" :loading="exporting" :disabled="!dirty || !!failedImage" @click="exportPng"><DownloadOutlined /> 导出图片</a-button><a-button type="primary" aria-label="保存搭配" :loading="saving" :disabled="!dirty || remoteConflict" @click="saveOutfit"><SaveOutlined /><span>{{ compact ? '保存' : '保存搭配' }}</span></a-button></div>
     </header>
     <a-alert v-if="!props.board && actualRoute.query.from === 'recommend'" type="info" show-icon closable class="outfit-alert" message="来自推荐 · 这是一份草稿，保存前可以随意调整"><template v-if="typeof actualRoute.query.run === 'string' && typeof actualRoute.query.key === 'string'" #action><ExplainButton :run-id="actualRoute.query.run" :outfit-key="actualRoute.query.key" label="查看依据" /></template></a-alert>
     <a-alert v-if="remoteConflict" type="warning" show-icon message="另一处已更新这套搭配，你的草稿仍保留。" class="outfit-alert"><template #action><div class="outfit-conflict-actions"><a-button @click="loadLatest">重新加载</a-button><a-button type="primary" @click="saveConflictAsCopy">另存副本</a-button></div></template></a-alert>
     <a-alert v-else-if="error" type="error" show-icon closable :message="error" class="outfit-alert" @close="error = ''" />
     <div class="outfit-editor-layout">
-      <aside v-show="pickerVisible" class="outfit-picker-panel" aria-label="选择单品"><div class="outfit-panel-heading"><h2>单品素材</h2><a-tag>{{ materialTab === 'people' ? (personCatalog?.sets.reduce((count, set) => count + set.parts.length, 0) || 0) : activeGarments.length }} 张</a-tag></div><a-segmented v-model:value="materialTab" block :disabled="!!replacementTarget" :options="[{ value: 'garments', label: '我的衣物' }, { value: 'people', label: '人物贴纸' }]" class="outfit-material-tabs" /><OutfitPersonPicker v-if="materialTab === 'people'" :catalog="personCatalog" :loading="loadingPeople" :error="peopleError" :mobile="compact" @select="selectPerson" @dragstart="startPersonDrag" @dragend="endGarmentDrag" @retry="loadPeople" /><OutfitGarmentPicker v-else v-model:search="search" v-model:role="roleFilter" :garments="filteredGarments" :loading="loadingGarments" :error="garmentError" :picked-ids="pickedIds" :selected-id="currentItem?.garmentId || ''" :replacing="!!replacementTarget" @select="selectGarment" @context="(event, garment) => openContextMenu(event, garment.id)" @dragstart="startGarmentDrag" @dragend="endGarmentDrag" @cancel="replacementTarget = null" @retry="loadGarments" /></aside>
+      <aside v-show="pickerVisible" class="outfit-picker-panel" aria-label="选择单品"><div class="outfit-panel-heading"><h2>单品素材</h2><a-tag>{{ materialTab === 'people' ? (personCatalog?.sets.reduce((count, set) => count + set.parts.length, 0) || 0) : pickerGarments.length }} 张</a-tag></div><a-segmented v-model:value="materialTab" block :disabled="!!replacementTarget" :options="[{ value: 'garments', label: '我的衣物' }, { value: 'people', label: '人物贴纸' }]" class="outfit-material-tabs" /><OutfitPersonPicker v-if="materialTab === 'people'" :catalog="personCatalog" :loading="loadingPeople" :error="peopleError" :mobile="compact" @select="selectPerson" @dragstart="startPersonDrag" @dragend="endGarmentDrag" @retry="loadPeople" /><OutfitGarmentPicker v-else v-model:search="search" v-model:role="roleFilter" :garments="filteredGarments" :loading="pickerLoading" :recent-busy="addingRecent" v-model:show-wanted="showWanted" :wanted-label="wantedLabel" :error="garmentError" :picked-ids="pickedIds" :selected-id="currentItem?.garmentId || ''" :replacing="!!replacementTarget" @select="selectGarment" @recent="addRecentSet" @context="(event, garment) => openContextMenu(event, garment.id)" @dragstart="startGarmentDrag" @dragend="endGarmentDrag" @cancel="replacementTarget = null" @retry="loadGarments" /></aside>
 
       <section class="outfit-canvas-area" aria-label="搭配画板" @contextmenu.prevent @dragover.prevent="dragOverCanvas" @drop="dropGarment">
         <div class="outfit-editor-toolbar">
@@ -1136,7 +1232,7 @@ defineExpose({ flush: persistDraft, exportPng })
   </div>
 
   <OutfitReview v-model:open="reviewOpen" :scene="scene" />
-  <a-drawer v-if="compact" v-model:open="pickerOpen" :title="replacementTarget ? '替换衣物' : '选择单品素材'" placement="bottom" height="min(80dvh, 740px)" root-class-name="outfit-mobile-drawer outfit-material-drawer" :body-style="{ padding: 0, overflow: 'hidden' }"><a-segmented v-model:value="materialTab" block :disabled="!!replacementTarget" :options="[{ value: 'garments', label: '我的衣物' }, { value: 'people', label: '人物贴纸' }]" class="outfit-material-tabs" /><OutfitPersonPicker v-if="materialTab === 'people'" :catalog="personCatalog" :loading="loadingPeople" :error="peopleError" :mobile="compact" @select="selectPerson" @dragstart="startPersonDrag" @dragend="endGarmentDrag" @retry="loadPeople" /><OutfitGarmentPicker v-else v-model:search="search" v-model:role="roleFilter" :garments="filteredGarments" :loading="loadingGarments" :error="garmentError" :picked-ids="pickedIds" :selected-id="currentItem?.garmentId || ''" :replacing="!!replacementTarget" mobile @select="selectGarment" @context="(_event, garment) => showInfo(garment.id)" @cancel="replacementTarget = null" @retry="loadGarments" /><template #footer><a-button type="primary" block @click="pickerOpen = false; replacementTarget = null">完成选择 · {{ sceneLabel }}</a-button></template></a-drawer>
+  <a-drawer v-if="compact" v-model:open="pickerOpen" :title="replacementTarget ? '替换衣物' : '选择单品素材'" placement="bottom" height="min(80dvh, 740px)" root-class-name="outfit-mobile-drawer outfit-material-drawer" :body-style="{ padding: 0, overflow: 'hidden' }"><a-segmented v-model:value="materialTab" block :disabled="!!replacementTarget" :options="[{ value: 'garments', label: '我的衣物' }, { value: 'people', label: '人物贴纸' }]" class="outfit-material-tabs" /><OutfitPersonPicker v-if="materialTab === 'people'" :catalog="personCatalog" :loading="loadingPeople" :error="peopleError" :mobile="compact" @select="selectPerson" @dragstart="startPersonDrag" @dragend="endGarmentDrag" @retry="loadPeople" /><OutfitGarmentPicker v-else v-model:search="search" v-model:role="roleFilter" :garments="filteredGarments" :loading="pickerLoading" :recent-busy="addingRecent" v-model:show-wanted="showWanted" :wanted-label="wantedLabel" :error="garmentError" :picked-ids="pickedIds" :selected-id="currentItem?.garmentId || ''" :replacing="!!replacementTarget" mobile @select="selectGarment" @recent="addRecentSet" @context="(_event, garment) => showInfo(garment.id)" @cancel="replacementTarget = null" @retry="loadGarments" /><template #footer><a-button type="primary" block @click="pickerOpen = false; replacementTarget = null">完成选择 · {{ sceneLabel }}</a-button></template></a-drawer>
   <a-drawer v-if="compact" v-model:open="inspectorOpen" :title="selectedIds.length > 1 ? `批量调整 ${selectedIds.length} 件单品` : currentItem ? `调整：${currentItem.garmentLabel}` : '调整单品'" placement="bottom" height="min(84dvh, 800px)" root-class-name="outfit-mobile-drawer"><OutfitMultiInspector v-if="selectedIds.length > 1" :count="selectedIds.length" @rotate="batchRotate" @scale="batchScale" @offset="batchOffset" @flip="batchFlip" @stretch="stretchSelected" @remove="removeSelected" /><OutfitInspector v-else-if="currentItem" :item="currentItem" :can-forward="canForward" :can-backward="canBackward" @flip="flipSelected" @duplicate="duplicateSelected" @stretch="stretchSelected" @height="heightSelected" @crop="cropSelected" @role="changeRole" @resize="resizeSelected" @rotate="rotateSelected" @rotate-preview="previewRotation" @scale="scaleSelected" @position="positionSelected" @layer="moveLayer" @replace="startReplacement" @remove="removeSelected" @info="showInfo()" /><template #footer><a-button type="primary" block @click="inspectorOpen = false">完成调整</a-button></template></a-drawer>
   <a-drawer v-if="compact" v-model:open="layersOpen" title="图层" placement="bottom" height="min(70dvh, 620px)" root-class-name="outfit-mobile-drawer"><OutfitLayers :elements="elements" :selected-id="selectedId" :selected-ids="selectedIds" @all="selectAll" @clear="clearSelection" @reorder="dropLayer" @select="selectLayer" @context="(_event, id) => { selectElement(id); layersOpen = false; inspectorOpen = true }" /></a-drawer>
   <a-drawer v-model:open="infoOpen" title="衣物信息" :placement="compact ? 'bottom' : 'right'" :width="420" :height="compact ? 'min(80dvh, 720px)' : undefined" :root-class-name="compact ? 'outfit-mobile-drawer' : undefined"><a-skeleton v-if="infoLoading" active /><a-alert v-else-if="infoError" type="error" show-icon :message="infoError" /><template v-else-if="infoGarment"><div class="outfit-information-image"><img v-image-loading :src="thumbUrl(artworkForGarment(infoGarment).url, 480)" decoding="async" :alt="infoGarment.category.join(' ')" /></div><a-descriptions :column="1" bordered size="small"><a-descriptions-item label="品类">{{ infoGarment.category.join('、') || '待确认' }}</a-descriptions-item><a-descriptions-item label="颜色">{{ infoGarment.primaryColor.join('、') || '待确认' }}</a-descriptions-item><a-descriptions-item label="品牌">{{ infoGarment.brand.join('、') || '未填写' }}</a-descriptions-item><a-descriptions-item label="季节">{{ infoGarment.seasons.join('、') || '未填写' }}</a-descriptions-item><a-descriptions-item label="风格">{{ infoGarment.styles.join('、') || '未填写' }}</a-descriptions-item><a-descriptions-item label="衣柜状态">{{ infoGarment.status === 'ACTIVE' ? '已收进衣柜' : infoGarment.status === 'TRASHED' ? '回收站' : '整理中' }}</a-descriptions-item></a-descriptions><p class="outfit-information-note">这里展示衣柜的最新信息。搭配中的图片仅在主动替换时更新。</p><RouterLink :to="`/garment/${infoGarment.id}`" @click="infoOpen = false"><a-button block>在衣柜中打开</a-button></RouterLink></template></a-drawer>
