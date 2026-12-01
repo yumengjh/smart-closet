@@ -33,7 +33,7 @@ export type OutfitElement = {
   imageWidth: number
   imageHeight: number
   assetKind: string
-  garmentStatus?: 'ACTIVE' | 'TRASHED' | 'DRAFT'
+  garmentStatus?: 'ACTIVE' | 'WANTED' | 'TRASHED' | 'DRAFT'
   garmentChanged?: boolean
   imageChanged?: boolean
 }

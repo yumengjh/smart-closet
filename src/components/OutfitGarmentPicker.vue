@@ -10,11 +10,12 @@ type RoleFilter = OutfitRole | 'ALL' | 'RECENT'
 defineProps<{
   garments: Garment[]; loading: boolean; search: string; role: RoleFilter;
   pickedIds: Set<string>; selectedId: string; replacing: boolean; mobile?: boolean; error?: string; recentBusy?: boolean
+  showWanted?: boolean; wantedLabel?: string
 }>()
 const emit = defineEmits<{
   'update:search': [value: string]; 'update:role': [value: RoleFilter];
   select: [garment: Garment]; context: [event: MouseEvent, garment: Garment];
-  dragstart: [event: DragEvent, garment: Garment]; dragend: []; cancel: []; retry: []; recent: []
+  dragstart: [event: DragEvent, garment: Garment]; dragend: []; cancel: []; retry: []; recent: []; 'update:showWanted': [value: boolean]
 }>()
 // 最近添加：按收进衣柜的先后排，最新的在前，方便刚收进的衣服直接拖出来。
 const roles = [{ value: 'ALL', label: '全部分类' }, { value: 'RECENT', label: '最近添加' }, ...outfitRoleOptions]
@@ -25,7 +26,10 @@ const roles = [{ value: 'ALL', label: '全部分类' }, { value: 'RECENT', label
     <div class="outfit-picker-search">
       <a-input :value="search" allow-clear placeholder="搜索颜色、品类或品牌" aria-label="搜索衣物" @update:value="emit('update:search', $event)"><template #prefix><SearchOutlined /></template></a-input>
       <a-select :value="role" :options="roles" aria-label="筛选衣物分类" @update:value="emit('update:role', $event as RoleFilter)" />
-      <a-button v-if="!replacing" class="outfit-recent-set" block :loading="recentBusy" @click="emit('recent')"><ClockCircleOutlined v-if="!recentBusy" />一键加最近的上装、下装和鞋</a-button>
+      <div class="outfit-picker-tools">
+        <a-tooltip v-if="!replacing" title="上装、下装和鞋各加最近添加的一件"><a-button class="outfit-recent-set" :loading="recentBusy" aria-label="加入最近添加的上装、下装和鞋" @click="emit('recent')"><ClockCircleOutlined v-if="!recentBusy" />最近一套</a-button></a-tooltip>
+        <label class="outfit-wanted-toggle"><a-switch size="small" :checked="!!showWanted" @update:checked="emit('update:showWanted', !!$event)" />显示{{ wantedLabel || '种草' }}</label>
+      </div>
     </div>
     <a-alert v-if="replacing" type="info" show-icon message="选择一件衣物替换，保留原来的布局。" class="outfit-picker-notice"><template #action><a-button size="small" type="link" @click="emit('cancel')">取消</a-button></template></a-alert>
     <a-skeleton v-if="loading" active :paragraph="{ rows: 6 }" />
@@ -35,7 +39,7 @@ const roles = [{ value: 'ALL', label: '全部分类' }, { value: 'RECENT', label
         :draggable="!mobile && !replacing" :aria-label="`${pickedIds.has(garment.id) ? '定位' : replacing ? '替换为' : '加入'}${formatGarmentLabel(garment)}`" :aria-pressed="pickedIds.has(garment.id)"
         @click="emit('select', garment)" @contextmenu.prevent="emit('context', $event, garment)" @dragstart="emit('dragstart', $event, garment)" @dragend="emit('dragend')">
         <span class="outfit-garment-image"><img v-image-loading :src="thumbUrl(artworkForGarment(garment).url, 320)" alt="" draggable="false" loading="lazy" decoding="async" /><span v-if="pickedIds.has(garment.id)" class="outfit-picked-mark"><CheckOutlined /></span></span>
-        <span class="outfit-garment-copy"><strong>{{ garment.category[0] || '衣物' }}</strong><span>{{ garment.primaryColor[0] || '颜色待确认' }}</span></span>
+        <span class="outfit-garment-copy"><strong>{{ garment.category[0] || '衣物' }}</strong><span>{{ garment.primaryColor[0] || '颜色待确认' }}</span><em v-if="garment.status === 'WANTED'" class="outfit-garment-wanted">{{ wantedLabel || '种草' }}</em></span>
         <component :is="replacing ? SwapOutlined : pickedIds.has(garment.id) ? CheckOutlined : PlusOutlined" class="outfit-garment-add" />
       </a-button>
     </div>

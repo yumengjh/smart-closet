@@ -130,7 +130,7 @@ export async function createOutfitElement(garment: Garment, current: OutfitEleme
     garmentLabel: formatGarmentLabel(garment), cropX: crop.x, cropY: crop.y,
     cropWidth: crop.width, cropHeight: crop.height,
     garmentRevision: garment.revision, assetUrl: artwork.url, imageWidth: original.width,
-    imageHeight: original.height, assetKind: artwork.kind, garmentStatus: 'ACTIVE',
+    imageHeight: original.height, assetKind: artwork.kind, garmentStatus: garment.status === 'WANTED' ? 'WANTED' : 'ACTIVE',
     garmentChanged: false, imageChanged: false,
   }
 }
