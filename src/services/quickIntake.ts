@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { request, closetApi } from './api'
 import { useProcessingStore } from '../stores/processing'
 import { isAccountSwitched, mayPoll } from '../domain/accountSession'
-export type Hint = { kind: 'POINT' | 'BOX'; x: number; y: number; width?: number; height?: number }
+export type Hint = { kind: 'POINT' | 'BOX'; x: number; y: number; width?: number; height?: number; label?: string }
 /** wanted: 本次选了种草（#197）；入柜后以 garment.status（WANTED / ACTIVE）为准。 */
 export type QuickView = { intakeId: string; garmentId: string; sourceSaved: boolean; revision: number; awaitTargetHint: boolean; wanted?: boolean; task: { status: string; steps: { type: string; status: string; error?: { message: string } }[] }; garment: { status: string; sourceUrl: string; displayUrl: string; displayAssetId: string; images: { id: string; kind: string; url: string; aiGenerated: boolean }[]; imageProcessing?: { stickerReady: boolean } }; quality: { needsEnhancement: boolean; reason: string } | null }
 export type LocalPhoto = { id: string; owner: string; blob?: Blob; name: string; options: { admissionMode: string; captureSessionId: string; targetHint?: Hint; wanted?: boolean }; created: number; state: 'PENDING' | 'UPLOADING' | 'SAVED' | 'ERROR' | 'MARKING'; nextAttemptAt?: number; leaseUntil?: number; leaseOwner?: string; error?: string; result?: QuickView }
@@ -16,9 +16,10 @@ const tabId = createUuid()
 const readAll = () => change<LocalPhoto[]>('readonly', (store, done) => { store.getAll().onsuccess = event => done((event.target as IDBRequest).result) })
 export async function refreshUploads(owner: string) { uploadRows.value = (await readAll()).filter(row => row.owner === owner).sort((a, b) => b.created - a.created) }
 /** wanted: 存为种草（网上看中、还没买）；只在选了时写进 options，旧记录与默认请求保持不变。 */
-export async function savePhoto(owner: string, file: File, mode: string, session: string, marking = false, wanted = false) {
+export async function savePhoto(owner: string, file: File, mode: string, session: string, marking = false, wanted = false, targetHint?: Hint) {
   if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 50 * 1024 * 1024) throw new Error('请选择不超过 50 MB 的 JPEG 或 PNG 照片。')
-  const row: LocalPhoto = { id: createUuid(), owner, blob: file, name: file.name, options: { admissionMode: mode, captureSessionId: session, ...(wanted ? { wanted: true } : {}) }, state: marking ? 'MARKING' : 'PENDING', created: Date.now() }
+  const options: LocalPhoto['options'] = { admissionMode: mode, captureSessionId: session, ...(wanted ? { wanted: true } : {}), ...(targetHint ? { targetHint } : {}) }
+  const row: LocalPhoto = { id: createUuid(), owner, blob: file, name: file.name, options, state: marking ? 'MARKING' : 'PENDING', created: Date.now() }
   try { await change<void>('readwrite', (store, done) => { store.add(row); done() }); uploadError.value = ''; await refreshUploads(owner); return row }
   catch { uploadError.value = '本机空间不足或无法保存，请停止拍摄并释放空间。此照片尚未安全保存。'; throw new Error(uploadError.value) }
 }

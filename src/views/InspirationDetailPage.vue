@@ -180,7 +180,7 @@ function want(target: InspirationItem) {
     async onOk() {
       wanting.value = target.index
       try {
-        await wantFromCrop(owner, target.cropUrl!, target.category)
+        await wantFromCrop(owner, target)
         wanted.value = new Set([...wanted.value, target.index])
         playSound('pop'); message.success('收到了，整理好会出现在衣柜里')
       } catch (cause) { message.error(cause instanceof Error ? cause.message : '没有收进去，请重试。') }

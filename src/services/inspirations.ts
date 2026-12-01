@@ -37,6 +37,8 @@ export type InspirationItem = {
   confidence: string
   description: string
   cropUrl: string | null
+  /** 所选单品在裁图内的归一化位置。 */
+  cropTarget?: { x: number; y: number; width: number; height: number } | null
   /** [左, 上, 右, 下]，0–1；体验改版起返回，用来在截图上标出这一件。 */
   box?: number[] | null
 }
