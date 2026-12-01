@@ -11,6 +11,7 @@ import { init as initAnalytics, setUser as setAnalyticsUser, track } from './ser
 import { useClosetStore } from './stores/closet'
 import { accountAwareErrorHandler, silenceAccountSwitch } from './domain/accountSession'
 import { imageLoading } from './services/imageLoading'
+import { showBootRecovery } from './shell/bootSplash'
 import './style.css'
 import './shell/dock.css'
 import './styles/fresh.css'
@@ -45,5 +46,5 @@ const closetStore = useClosetStore()
 void router.isReady().then(() => {
   watch(() => closetStore.user, user => setAnalyticsUser(user), { immediate: true })
   track('app_open', { display: appInstalled.value ? 'standalone' : 'browser' })
-})
+}, () => showBootRecovery())
 app.mount('#app')

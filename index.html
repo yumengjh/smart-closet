@@ -21,15 +21,27 @@
         document.documentElement.style.colorScheme = theme
         document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#0d0d0d' : '#fafaf9')
       } catch {}
+
+      const showBootRecovery = () => {
+        const boot = document.getElementById('boot')
+        if (boot && !boot.dataset.leaving) boot.dataset.recover = '1'
+      }
+      window.addEventListener('error', event => {
+        if (event.target instanceof HTMLScriptElement && event.target.type === 'module') showBootRecovery()
+      }, true)
     </script>
     <style>
-      /* 启动画面「衣柜吐不停」（鱼搭 #304）：只用 CSS，脚本加载前就会动；应用就绪后由 src/shell/bootSplash.ts 淡出移除。
+      /* 启动画面「衣柜吐不停」（鱼搭 #304）：动效使用 CSS，应用就绪后由 src/shell/bootSplash.ts 淡出移除。
          一轮 6 秒：0–18% 憋气胀大，18% 门从图标中缝甩开，18–66% 衣服往外喷，66–71% 关门夹住袜子，71–100% 安静亮出完整图标。 */
       #boot { --yb-bg: #fafaf9; --yb-muted: #6b6b6b; --yb-alt: #f3f3f1; --yb-feet: #151515; --yb-shadow: rgba(20,20,20,.12); --yb-rope: #cfcfca; --yb-ink: #151515;
         position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; overflow: hidden;
         background: var(--yb-bg); color: var(--yb-muted); font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif; transition: opacity .22s ease; }
       :root[data-theme="dark"] #boot { --yb-bg: #0d0d0d; --yb-muted: #a3a3a0; --yb-alt: #1e1e1d; --yb-feet: #d8d8d4; --yb-shadow: rgba(0,0,0,.5); --yb-rope: #3a3a38; }
       #boot.yb-out { opacity: 0; pointer-events: none; }
+      .yb-recovery { display: none; text-align: center; padding: 0 20px; }
+      .yb-recovery a { color: var(--yb-muted); text-decoration: underline; text-underline-offset: 3px; }
+      #boot[data-recover] > :is(.yb-scene, .yb-text) { display: none; }
+      #boot[data-recover] > .yb-recovery { display: block; }
       #boot i { font-style: normal; }
       .yb-scene { position: relative; display: flex; flex-direction: column; align-items: center; }
       .yb-drop { position: relative; transform-origin: 50% 100%; animation: yb-drop .9s both; }
@@ -121,7 +133,7 @@
     </style>
   </head>
   <body>
-    <div id="boot" role="status" aria-label="正在打开衣橱">
+    <div id="boot">
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <symbol id="yb-tee" viewBox="0 0 24 24"><path d="M8.5 3 4 5.2 1.8 9.6l3.3 1.6L6.2 9.6V21h11.6V9.6l1.1 1.6 3.3-1.6L20 5.2 15.5 3c-.8 1.6-2 2.4-3.5 2.4S9.3 4.6 8.5 3Z"/></symbol>
         <symbol id="yb-pants" viewBox="0 0 24 24"><path d="M6 3h12l1.6 18h-5.4L12 10l-2.2 11H4.4L6 3Z"/></symbol>
@@ -164,7 +176,8 @@
         </div></div>
         <i class="yb-shadow"></i><i class="yb-puff yb-pl"></i><i class="yb-puff yb-pr"></i>
       </div>
-      <p class="yb-text">正在打开衣橱<span class="yb-dots"><b></b><b></b><b></b></span></p>
+      <p class="yb-text" role="status">正在打开衣橱<span class="yb-dots" aria-hidden="true"><b></b><b></b><b></b></span></p>
+      <div class="yb-recovery"><p role="status">暂时还没打开鱼搭。</p><a href="">重新加载</a></div>
     </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>

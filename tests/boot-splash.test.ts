@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BOOT_SPLASH_FADE_MS, dismissBootSplash } from '../src/shell/bootSplash.ts'
+import { BOOT_SPLASH_FADE_MS, dismissBootSplash, showBootRecovery } from '../src/shell/bootSplash.ts'
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 
@@ -40,4 +40,19 @@ test('removes at once with reduced motion, and tolerates a missing splash', () =
   assert.equal(el.removed, true)
   assert.equal(classes.size, 0)
   dismissBootSplash(doc, { setTimeout: () => assert.fail('no timer') })
+})
+
+test('recovery can be shown while starting and clears when the page becomes ready', () => {
+  const { el, doc } = fakeSplash()
+  showBootRecovery(doc)
+  assert.equal(el.dataset.recover, '1')
+  dismissBootSplash(doc, { matchMedia: () => ({ matches: true }), setTimeout: () => assert.fail('no timer') })
+  assert.equal(el.removed, true)
+})
+
+test('late startup failures leave an in-progress fade alone', () => {
+  const { el, doc } = fakeSplash()
+  dismissBootSplash(doc, { setTimeout: () => {} })
+  showBootRecovery(doc)
+  assert.equal(el.dataset.recover, undefined)
 })

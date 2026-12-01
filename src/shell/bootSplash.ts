@@ -6,6 +6,11 @@ export const BOOT_SPLASH_FADE_MS = 260
 type SplashDocument = Pick<Document, 'getElementById'>
 type SplashWindow = { matchMedia?: (query: string) => { matches: boolean }, setTimeout: (handler: () => void, ms: number) => unknown }
 
+export function showBootRecovery(doc: SplashDocument = document): void {
+  const el = doc.getElementById(BOOT_SPLASH_ID)
+  if (el && !el.dataset.leaving) el.dataset.recover = '1'
+}
+
 export function dismissBootSplash(doc: SplashDocument = document, win: SplashWindow = window): void {
   const el = doc.getElementById(BOOT_SPLASH_ID)
   if (!el || el.dataset.leaving) return

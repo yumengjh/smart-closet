@@ -70,9 +70,11 @@ const frameStyle = { '--sidebar-w': '0px' }
 // 注册后问询 /welcome 也是全屏页，但需要已登录（路由守卫负责）。
 const isLogin = computed(() => ['/login', '/register', '/forgot'].includes(route.path) || route.path === '/welcome' && closet.isSignedIn || route.path === '/feedback' && !closet.isSignedIn)
 const isOutfitEditor = computed(() => route.path.startsWith('/outfits/'))
-// 启动画面（index.html #boot）一直盖在最上面，直到第一次显示登录页或主界面才淡出；下面的 boot-screen 只在之后重新进入等待时兜底。
+// 等初始路由和对应界面挂载后再收起静态遮罩，避免会话先返回、页面组件还没到时露出空壳。
 const showsApp = computed(() => closet.isSignedIn && (!closet.user?.mustChangePassword || route.path === '/settings'))
-watch(() => isLogin.value || showsApp.value, (ready) => { if (ready) void nextTick(() => requestAnimationFrame(() => dismissBootSplash())) }, { immediate: true })
+watch(() => route.matched.length > 0 && (isLogin.value || showsApp.value), ready => {
+  if (ready) dismissBootSplash()
+}, { flush: 'post' })
 const tryonMediaQuery = window.matchMedia(CAMERA_LAYOUT_QUERY)
 const tryonNarrow = ref(tryonMediaQuery.matches)
 const updateTryonNarrow = () => { tryonNarrow.value = tryonMediaQuery.matches }

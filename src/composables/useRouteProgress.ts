@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import type { Router } from 'vue-router'
+import { START_LOCATION, type Router } from 'vue-router'
 
 // Target of the navigation in flight; set as soon as a link is clicked so the UI can react before lazy chunks arrive.
 export const pendingPath = ref<string | null>(null)
@@ -26,10 +26,10 @@ export function installRouteProgress(router: Router) {
     if (to.path !== from.path) pendingPath.value = to.path
   })
   router.afterEach(() => { pendingPath.value = null })
-  router.onError((error, to) => {
+  router.onError((error, to, from) => {
     pendingPath.value = null
-    // A stale deployment or dropped connection loses the chunk; a full load fetches the current one.
-    if (isChunkLoadError(error) && navigator.onLine) window.location.assign(to.fullPath)
+    // During startup the static error screen offers retry. Auto-reloading there could repeat the same failed boot.
+    if (from !== START_LOCATION && isChunkLoadError(error) && navigator.onLine) window.location.assign(to.fullPath)
   })
 }
 
