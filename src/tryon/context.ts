@@ -48,9 +48,9 @@ export const WEAR_GROUPS: readonly { label: string; options: readonly WearOption
 ]
 export const WEAR_OPTIONS: readonly WearOption[] = WEAR_GROUPS.flatMap(g => g.options)
 const has = (items: readonly WearingItem[], roles: readonly string[]) => items.some(i => roles.includes(i.wearingRole || ''))
-/** 保持不变的部分避开本次要动的部位：戴眼镜不再要求脸不变，戴帽子或头饰不再要求发型不变，拿东西不再要求动作不变。 */
+/** 保持不变的部分避开本次要动的部位：戴眼镜不再要求脸不变，戴帽子或头饰不再要求发型不变，拿东西不再要求动作不变。体型始终保持，免得照着收腰的参考图改人的身形。 */
 function keep(items: readonly WearingItem[]) {
-  const parts = [has(items, ['GLASSES']) ? '五官' : '脸', has(items, ['HAT', 'HEADWEAR']) ? '发色' : '发型', ...(has(items, ['HANDHELD']) ? [] : ['动作']), '背景']
+  const parts = [has(items, ['GLASSES']) ? '五官' : '脸', has(items, ['HAT', 'HEADWEAR']) ? '发色' : '发型', '体型', ...(has(items, ['HANDHELD']) ? [] : ['动作']), '背景']
   return `保持人物的${parts.slice(0, -1).join('、')}和${parts.at(-1)}不变，保持服装的颜色、图案、文字和版型。`
 }
 export type WearingItem = { wearingRole?: string | null }

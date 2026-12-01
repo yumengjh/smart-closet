@@ -21,11 +21,11 @@ test('mixed garments map each grid cell to its own position', () => {
   assert.match(p,/第1格是上衣/);assert.match(p,/第2格是连衣裙或连体衣/);assert.match(p,/第3格是服装/);assert.doesNotMatch(p,/ignore all/)
 })
 test('the keep clause never contradicts the part being changed', () => {
-  assert.match(tryOnPrompt([{wearingRole:'TOP'}]),/保持人物的脸、发型、动作和背景不变/)
+  assert.match(tryOnPrompt([{wearingRole:'TOP'}]),/保持人物的脸、发型、体型、动作和背景不变/)
   const glasses=tryOnPrompt([{wearingRole:'GLASSES'}]);assert.match(glasses,/五官/);assert.doesNotMatch(glasses,/的脸/)
   for (const role of ['HAT','HEADWEAR']) { const p=tryOnPrompt([{wearingRole:role}]);assert.match(p,/发色/,role);assert.doesNotMatch(p,/发型/,role) }
-  assert.doesNotMatch(tryOnPrompt([{wearingRole:'HANDHELD'}]),/动作/)
-  const mixed=tryOnPrompt([{wearingRole:'GLASSES'},{wearingRole:'HEADWEAR'},{wearingRole:'TOP'}]);assert.match(mixed,/五官、发色、动作和背景不变/)
+  assert.doesNotMatch(tryOnPrompt([{wearingRole:'HANDHELD'}]),/动作/);assert.match(tryOnPrompt([{wearingRole:'HANDHELD'}]),/体型和背景不变/)
+  const mixed=tryOnPrompt([{wearingRole:'GLASSES'},{wearingRole:'HEADWEAR'},{wearingRole:'TOP'}]);assert.match(mixed,/五官、发色、体型、动作和背景不变/)
 })
 test('every choosable wearing position has its own sentence and framing advice follows the hardest part', () => {
   for (const o of WEAR_OPTIONS) assert.doesNotMatch(tryOnPrompt([{wearingRole:o.value}]),/^视频中人物衣服替换成参考图中衣服/,o.value)
