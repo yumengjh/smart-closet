@@ -1,3 +1,4 @@
+import { resetAccountPreferences } from '../account/preferences'
 import { useNotificationStore } from './notifications'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
@@ -60,6 +61,7 @@ export const useClosetStore = defineStore('closet', () => {
   }
   function clearSession() {
     user.value = null
+    resetAccountPreferences()
     taskCount.value = 0
     pendingCount.value = 0
     for (const key of Object.keys(localStorage)) if (key === 'closetWorkflow' || key === 'yixu.mock-first-login') localStorage.removeItem(key)

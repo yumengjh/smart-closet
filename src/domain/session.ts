@@ -4,7 +4,7 @@ export function sessionRedirect(path: string, user: SessionUser | null) {
   // 意见反馈允许没登录时打开（server 设计 2026-11-23-用户反馈）；找回密码 /forgot 只给没登录时用（server#296）。
   if (!user) return ['/login', '/register', '/forgot', '/feedback'].includes(path) ? undefined : '/login'
   if (user.mustChangePassword) return path === '/settings' ? undefined : '/settings?firstLogin=1'
-  return ['/login', '/register', '/forgot'].includes(path) ? '/today' : undefined
+  return ['/login', '/register', '/forgot'].includes(path) ? '/' : undefined
 }
 
 export const canUseCloset = (user: SessionUser | null) => Boolean(user && !user.mustChangePassword)

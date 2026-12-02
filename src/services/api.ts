@@ -16,7 +16,10 @@ export type ClosetStatus = 'DRAFT' | 'ACTIVE' | 'WANTED' | 'TRASHED'
 /** The closet list also takes owned and 种草 together. */
 export type ClosetListStatus = ClosetStatus | 'ACTIVE,WANTED'
 export type SearchOwnership = 'OWNED' | 'WANTED' | 'ALL'
-export type ClosetPreferences = { wantedLabel: string; defaultWantedLabel: string; customized: boolean; analyticsOptOut?: boolean }
+export type StartPage = 'today' | 'wardrobe' | 'outfits' | 'try' | 'settings' | 'last'
+export type WardrobeLayout = 'grid' | 'rack'
+export type ClosetPreferences = { wantedLabel: string; defaultWantedLabel: string; customized: boolean; analyticsOptOut?: boolean; startPage: StartPage; lastPage: string | null; wardrobeLayout: WardrobeLayout }
+export type ClosetPreferencesPatch = { wantedLabel?: string; analyticsOptOut?: boolean; startPage?: StartPage | null; lastPage?: string; wardrobeLayout?: WardrobeLayout | null }
 export type ImageProcessing = { jobId: string; status: string; stickerRequired: boolean; stickerReady: boolean; stickerAssetId: string | null }
 export type TransparencyReport = { verdict: string; hasAlpha: boolean; transparentRatio: number; reasons: string[] }
 export type GarmentTarget = { description: string; worn: boolean; bounds: { x: number; y: number; width: number; height: number } }
@@ -610,11 +613,21 @@ export const closetApi = {
     return item
   },
   async preferences(): Promise<ClosetPreferences> {
-    if (usingMocks) { const label = localStorage.getItem('yixu.mock-wanted-label') || '种草'; return { wantedLabel: label, defaultWantedLabel: '种草', customized: label !== '种草' } }
+    if (usingMocks) {
+      const label = localStorage.getItem('yixu.mock-wanted-label') || '种草'
+      const saved = (() => { try { return JSON.parse(localStorage.getItem('yixu.mock-preferences') || '{}') as Partial<ClosetPreferences> } catch { return {} } })()
+      const startPage = saved.startPage || 'today'
+      return { wantedLabel: label, defaultWantedLabel: '种草', customized: label !== '种草', startPage, lastPage: startPage === 'last' ? saved.lastPage || null : null, wardrobeLayout: saved.wardrobeLayout || 'grid' }
+    }
     return request<ClosetPreferences>('/api/closet/preferences')
   },
-  async savePreferences(patch: { wantedLabel?: string; analyticsOptOut?: boolean }): Promise<ClosetPreferences> {
-    if (usingMocks) { if (patch.wantedLabel !== undefined) localStorage.setItem('yixu.mock-wanted-label', patch.wantedLabel || '种草'); return this.preferences() }
+  async savePreferences(patch: ClosetPreferencesPatch): Promise<ClosetPreferences> {
+    if (usingMocks) {
+      if (patch.wantedLabel !== undefined) localStorage.setItem('yixu.mock-wanted-label', patch.wantedLabel || '种草')
+      const { wantedLabel: _label, analyticsOptOut: _optOut, ...rest } = patch
+      if (Object.keys(rest).length) { const current = await this.preferences(); localStorage.setItem('yixu.mock-preferences', JSON.stringify({ startPage: current.startPage, lastPage: current.lastPage, wardrobeLayout: current.wardrobeLayout, ...rest })) }
+      return this.preferences()
+    }
     return request<ClosetPreferences>('/api/closet/preferences', { method: 'PUT', body: JSON.stringify(patch) })
   },
   async restore(id: string, status: 'ACTIVE' | 'DRAFT' = 'ACTIVE', revision?: number) { return this.setStatus(id, status, revision) },
