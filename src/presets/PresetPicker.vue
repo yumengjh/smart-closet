@@ -54,18 +54,36 @@ function toggle(item: PresetItem) {
   chosen.value = next; playSound('tick')
 }
 function clear() { chosen.value = new Set() }
+/** 当前分组里还能选的（筛选后、未在衣柜）；“全选”只加这些，已选的其他分组保留。 */
+const selectable = computed(() => shown.value.filter(item => !item.alreadyImported))
+const allShownChosen = computed(() => selectable.value.length > 0 && selectable.value.every(item => chosen.value.has(item.id)))
+function chooseAllShown() {
+  if (saving.value) return
+  const next = new Set(chosen.value); for (const item of selectable.value) next.add(item.id)
+  chosen.value = next; playSound('tick')
+}
+/** 抽屉右上角的“全选”按钮：全选当前分组，已全选时清空。 */
+function toggleAllShown() { if (allShownChosen.value) clear(); else chooseAllShown() }
+const allLabel = computed(() => allShownChosen.value ? '取消全选' : `全选${current.value === ALL ? '' : current.value} ${selectable.value.length} 件`)
 
+/** 后端每次最多 100 件，选得多就分批提交；中途失败时已加入的照常保留，并说明加了多少。 */
+const CHUNK = 100
 async function submit() {
   if (!chosen.value.size) return
   saving.value = true
+  const ids = [...chosen.value]; let added = 0
   try {
-    const result = await presetApi.importInto([...chosen.value].slice(0, 100))
-    playSound('success'); message.success(`已加入 ${result.garmentIds.length} 件。这些是示意图，之后可以换成你自己的照片。`)
-    chosen.value = new Set(); emit('imported', result.garmentIds.length); await load()
-  } catch (e) { playSound('error'); message.error(e instanceof Error ? e.message : '没有加入成功。') }
-  finally { saving.value = false }
+    for (let i = 0; i < ids.length; i += CHUNK) added += (await presetApi.importInto(ids.slice(i, i + CHUNK))).garmentIds.length
+    playSound('success'); message.success(`已加入 ${added} 件。这些是示意图，之后可以换成你自己的照片。`)
+  } catch (e) {
+    playSound('error'); const reason = e instanceof Error ? e.message : '没有加入成功。'
+    message.error(added ? `已加入 ${added} 件，剩下的没有加入：${reason}` : reason)
+  } finally {
+    saving.value = false
+    if (added) { chosen.value = new Set(); emit('imported', added); await load() }
+  }
 }
-defineExpose({ submit, chosenCount: computed(() => chosen.value.size) })
+defineExpose({ submit, chosenCount: computed(() => chosen.value.size), selectableCount: computed(() => selectable.value.length), allLabel, toggleAllShown, saving })
 </script>
 
 <template>
@@ -82,6 +100,7 @@ defineExpose({ submit, chosenCount: computed(() => chosen.value.size) })
       <nav v-if="tabs.length > 2" class="pp-tabs" aria-label="按品类看">
         <a-button v-for="t in tabs" :key="t.key" class="pp-tab" :class="{ on: current === t.key }" :aria-pressed="current === t.key" @click="pickTab(t.key)">{{ t.key }}<small>{{ t.count }}</small></a-button>
       </nav>
+      <div v-if="compact && selectable.length" class="pp-pick-all"><a-button type="link" size="small" :disabled="saving" @click="toggleAllShown">{{ allLabel }}</a-button></div>
       <a-alert v-if="error" type="warning" show-icon :message="error"><template #action><a-button size="small" @click="load">重试</a-button></template></a-alert>
       <a-skeleton v-else-if="loading && !items.length" active />
       <a-empty v-else-if="!visible.length" description="暂时没有符合条件的常见单品" />
@@ -133,6 +152,8 @@ html .pp-card.ant-btn:not(:disabled):hover { background: none; color: var(--ink)
 .pp-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .pp-count { display: inline-flex; align-items: center; font-size: 14px; color: var(--muted-strong); }
 .pp-clear.ant-btn { height: auto; padding: 0 2px; }
+.pp-pick-all { display: flex; justify-content: flex-end; margin: -6px 0 8px; }
+.pp-pick-all .ant-btn { padding: 0 2px; }
 @media (max-width: 640px) { .pp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { .pp-card.ant-btn, .pp-card img, .pp-check, .pp-grid { transition: none; } .pp-card.ant-btn:not(:disabled):active { transform: none; } .on > .pp-check { transform: none; } }
 </style>
