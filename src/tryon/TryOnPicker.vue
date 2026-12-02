@@ -13,6 +13,7 @@ const props = defineProps<{
   garments: Candidate[]; outfits: Outfit[]; selected: Selection[]; search: string; tab: string
   /** 精选整套（server 设计 2026-11-22 6.2）：和其他选择互斥，由页面处理。 */
   looks?: Look[]; lookCategories?: LookCategory[]
+  garmentsLoading: boolean; outfitsLoading: boolean; looksLoading: boolean
   temporary: { id: string; imageUrl: string; role?: string }[]; blocked: boolean; busyId: string | null
   /** 当前组合里每件衣物按分类自动得到的位置（来自已准备好的组合），用作“自动”选项的说明。 */
   autoRoles?: Record<string, string | null | undefined>
@@ -24,7 +25,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:search': [value: string]; 'update:tab': [value: string]; toggle: [item: Selection]; outfit: [id: string]; more: []; latest: []; clear: []; role: [id: string, role: string | undefined] }>()
 const preview = ref<Outfit | null>(null)
-const tabs = computed(() => pickerTabs(Boolean(props.looks?.length)))
+const tabs = computed(() => pickerTabs(props.looksLoading || Boolean(props.looks?.length)))
 // 分类只列已加载的精选里有的，“全部”在最前。
 const lookCategory = ref('')
 const lookOptions = computed(() => [{ value: '', label: '全部' }, ...(props.lookCategories || []).filter(c => props.looks?.some(l => l.category === c.key)).map(c => ({ value: c.key, label: c.name }))])
@@ -64,7 +65,8 @@ function pickRole(id: string, value: unknown) { emit('role', id, value === AUTO 
       </div>
     </section>
     <a-alert v-if="error" type="warning" show-icon :message="error"><template #action><a-button v-if="canUseLatest" size="small" :loading="!!busyId" @click="emit('latest')">使用最新成品</a-button></template></a-alert>
-    <template v-if="tab === LOOK_TAB && looks?.length">
+    <a-skeleton v-if="tab === LOOK_TAB && looksLoading" active :paragraph="{ rows: 4 }" />
+    <template v-else-if="tab === LOOK_TAB && looks?.length">
       <a-segmented v-if="lookOptions.length > 2" v-model:value="lookCategory" :options="lookOptions" class="picker-look-categories" size="small" aria-label="精选分类" />
       <div class="picker-looks">
         <a-button v-for="l in shownLooks" :key="l.id" class="picker-look" :class="{ selected: has(l.id) }" :disabled="blocked || !!busyId" :aria-pressed="has(l.id)" @click="emit('toggle', { type: 'LOOK', id: l.id })">
@@ -79,13 +81,15 @@ function pickRole(id: string, value: unknown) { emit('role', id, value === AUTO 
     <template v-else-if="tab === '衣柜'">
       <a-input :value="search" placeholder="查找衣柜成品" allow-clear @update:value="(value: string) => emit('update:search', value)" />
       <p class="picker-note">选择当前已完成处理的成品图，可自由组合。</p>
-      <a-empty v-if="!garments.length" description="暂无可选成品，可先完成处理或临时上传" />
+      <a-skeleton v-if="garmentsLoading" active :paragraph="{ rows: 4 }" />
+      <a-empty v-else-if="!garments.length" description="暂无可选成品，可先完成处理或临时上传" />
       <div class="picker-garments"><a-button v-for="g in garments" :key="g.id" class="picker-garment" :class="{ selected: has(g.id) }" :disabled="!g.ready || blocked || !!busyId" :aria-pressed="has(g.id)" :title="g.reason || g.name" @click="emit('toggle', { type:'GARMENT', id:g.id, revision:g.revision, assetId:g.assetId })"><img v-image-loading v-if="g.ready" :src="thumbUrl(g.imageUrl, 320)" :alt="g.name || '衣物成品'" loading="lazy" decoding="async" /><span v-else class="picker-unready">请先完成处理</span><span>{{ g.name || '衣物' }}</span><em v-if="g.wanted" class="picker-wanted">{{ wantedLabel }}</em><CheckOutlined v-if="has(g.id)" class="picker-check" /></a-button></div>
-      <a-button block @click="emit('more')">加载更多衣物</a-button>
+      <a-button v-if="!garmentsLoading" block @click="emit('more')">加载更多衣物</a-button>
     </template>
     <template v-else-if="tab === '已存搭配'">
       <p class="picker-note">先看组合，再选一套试穿。选中后仍可增删单件。</p>
-      <a-empty v-if="!outfits.length" description="还没有已保存搭配" />
+      <a-skeleton v-if="outfitsLoading" active :paragraph="{ rows: 4 }" />
+      <a-empty v-else-if="!outfits.length" description="还没有已保存搭配" />
       <div class="picker-outfits"><article v-for="o in outfits" :key="o.id" class="picker-outfit" :class="{ selected: selectedOutfit === o.id }">
         <a-button class="picker-outfit-choose" :disabled="blocked || !!busyId && busyId !== o.id || !garmentItems(o).length" :loading="busyId === o.id" :aria-pressed="selectedOutfit === o.id" :aria-label="`选择搭配：${o.name}`" @click="choose(o)"><OutfitThumbnail :scene="o.scene" :title="o.name" /><strong>{{ o.name }}</strong><span>{{ garmentItems(o).length }} 件衣物 <CheckOutlined v-if="selectedOutfit === o.id" /></span></a-button>
         <a-button type="text" class="picker-preview" :aria-label="`放大查看搭配：${o.name}`" @click="preview = o"><ExpandOutlined /> 放大查看</a-button>

@@ -31,7 +31,7 @@ import { PoseSampler, poseFailureLabel, type PoseStatus } from '../tryon/pose/sa
 import { shrinkImage, formatBytes, type Shrunk } from '../tryon/shrink'
 import { probeNetwork, describeProbe, describeStream, saveData, sdkQualityLabel, type NetworkProbe } from '../tryon/network'
 import { apiUrl, thumbUrl } from '../services/urls'
-import { SWIPE_TIP_KEY, addSelection, droppedHint, hasLook, initialPickerTab, liveSource, neighborLook, takeTemporary, toggleSelection, type SelectedChip, type SelectionChange } from '../tryon/selection'
+import { LOOK_TAB, SWIPE_TIP_KEY, addSelection, droppedHint, hasLook, initialPickerTab, liveSource, neighborLook, takeTemporary, toggleSelection, type SelectedChip, type SelectionChange } from '../tryon/selection'
 import { PoseHold, followable, matchScore, overlayBox } from '../tryon/pose/follow'
 import TryOnFollow from '../tryon/TryOnFollow.vue'
 import PoseFigure from '../ootd/PoseFigure.vue'
@@ -77,6 +77,7 @@ async function chooseTier(tier: Tier) {
   finally { savingTier.value = false }
 }
 const garments = ref<Candidate[]>([]), outfits = ref<Outfit[]>([]), selected = ref<Selection[]>([])
+const garmentsLoading = ref(true), outfitsLoading = ref(true), looksLoading = ref(true), checkingSession = ref(true)
 // 精选整套（server 设计 2026-11-22 6.2）：只能单独试；镜头里左右滑动换同一分类的上一套 / 下一套。
 const looks = ref<Look[]>([]), lookCategories = ref<LookCategory[]>([])
 const prepared = ref<Prepared | null>(null), lease = ref<Session | null>(null), picker = ref(false), tab = ref('衣柜'), historyOpen = ref(false)
@@ -355,7 +356,7 @@ const startHint = computed(() => {
   if (!cameraReady.value) return '衣物已选好。打开相机先看本地预览，不消耗额度。'
   return `${showGuide.value ? '本地预览不计时。' : framingHint(selectedRoles.value)}${timingNotice.value}`
 })
-const intent = computed(() => shutterIntent(phase.value, captureMode.value, selected.value.length > 0, tierReady.value && !preparing.value))
+const intent = computed(() => shutterIntent(phase.value, captureMode.value, selected.value.length > 0, tierReady.value && !preparing.value && !checkingSession.value))
 const shutterLabel = computed(() => ({ disabled: tierNotice.value || '暂不可开始', open: '打开相机预览', pick: '选择试穿衣物', start: '开始试穿', accept: `开始试穿，还剩 ${waitSeconds.value} 秒`, cancel: queued.value ? '取消排队' : '取消连接', wait: '正在结束', photo: '拍下试穿效果', record: '开始录像', 'stop-record': '结束录像' }[intent.value]))
 const shutterText = computed(() => intent.value === 'start' ? '开始' : intent.value === 'accept' ? String(waitSeconds.value) : undefined)
 const shutterProgress = computed(() => {
@@ -509,6 +510,7 @@ function flyToHistory(blob: Blob) {
 function flyDone() { if (fly.value) URL.revokeObjectURL(fly.value.url); fly.value = null; bumpKey.value++ }
 const pickerProps = computed(() => ({ garments: garments.value, outfits: outfits.value, selected: selected.value, temporary: temporary.value, looks: looks.value, lookCategories: lookCategories.value,
   blocked: queued.value || offered.value || reclaiming.value || busy.value, busyId: selectingOutfit.value, selectedOutfit: selectedOutfit.value,
+  garmentsLoading: garmentsLoading.value, outfitsLoading: outfitsLoading.value, looksLoading: looksLoading.value,
   uploading: uploading.value, uploadPhase: uploadPhase.value, error: error.value, canUseLatest: canUseLatest.value, chooseUpload,
   autoRoles: Object.fromEntries(selected.value.map(s => [s.id, autoRole(s.id)])) }))
 function applyPrepared(p: Prepared) {
@@ -553,7 +555,7 @@ function refresh() {
 }
 let stripDone = false, stripBusy = false
 async function stripMore() {
-  if (stripDone || stripBusy) return
+  if (garmentsLoading.value || stripDone || stripBusy) return
   stripBusy = true
   const before = garments.value.length
   await loadGarments(true)
@@ -618,7 +620,7 @@ async function connect(s: Session, p: Prepared, attempt: number) {
   }
 }
 async function begin() {
-  if (busy.value || stopping || preparing.value || live.value && !offered.value || savingTier.value) return
+  if (checkingSession.value || busy.value || stopping || preparing.value || live.value && !offered.value || savingTier.value) return
   if (!offered.value && !tierReady.value) { error.value = tierNotice.value || '暂不可开始'; return }
   const attempt = ++action; busy.value = true; busyPhase.value = '正在准备所选衣物…'; error.value = ''; startupStage.value = undefined
   try {
@@ -771,8 +773,8 @@ async function closeCamera() {
   if (live.value) await stop()
   stopPose(); await camera?.release(); cameraReady.value = false; frameReady.value = false; fitChoice.value = null; sizes.value = {}
 }
-async function selectOutfit(id: string, allowLatest = false) {
-  if (busy.value || preparing.value || queued.value || offered.value || reclaiming.value) return
+async function selectOutfit(id: string, allowLatest = false, initial = false) {
+  if ((!initial && (busy.value || reclaiming.value)) || preparing.value || queued.value || offered.value) return
   preparing.value = true; selectingOutfit.value = id; pendingOutfit.value = id; error.value = ''
   const before = prepared.value
   try {
@@ -868,9 +870,34 @@ async function switchCamera() {
   try { await camera?.switchCamera(); front.value = camera?.isFront ?? true } catch (e) { fail(e) }
   finally { window.setTimeout(() => { flipping.value = false }, calm() ? 0 : 420) }
 }
+let historyRequest: ReturnType<typeof tryOnApi.history> | undefined
+function loadHistory() {
+  historyRequest ??= tryOnApi.history().then(result => {
+    if (!disposed) { media.value = result.media; sessionHistory.value = result.sessions; historyPage.value = 1 }
+    return result
+  }).finally(() => { historyRequest = undefined })
+  return historyRequest
+}
+async function restoreSession() {
+  try {
+    const { sessions } = await loadHistory()
+    const previous = sessions.find(s => !finished(s))
+    if (disposed || !previous) return
+    let state = previous
+    try { state = await tryOnApi.stop(previous.id) }
+    catch (e) { emergencyStop(previous.id); fail(e) }
+    if (disposed) return
+    if (finished(state)) await refresh()
+    else { endingSessionId.value = state.id; lease.value = state }
+  } catch (e) { fail(e) }
+  finally { checkingSession.value = false }
+}
 async function openHistory() {
-  leaveFullscreen(); await stop(); historyOpen.value = true; historyBusy.value = true
-  try { const result = await tryOnApi.history(); media.value = result.media; sessionHistory.value = result.sessions; historyPage.value = 1 }
+  leaveFullscreen()
+  if (!checkingSession.value || live.value) await stop()
+  if (disposed) return
+  historyOpen.value = true; historyBusy.value = true
+  try { await loadHistory() }
   catch (e) { fail(e) } finally { historyBusy.value = false }
 }
 async function moreHistory() { historyBusy.value = true; try { const page = historyPage.value + 1, result = await tryOnApi.history(page); media.value.push(...result.media); historyPage.value = page } catch (e) { fail(e) } finally { historyBusy.value = false } }
@@ -911,32 +938,70 @@ watch(search, () => { stripDone = false; clearTimeout(searchTimer); searchTimer 
 const stateName = (state: string) => ({ QUEUED:'排队中', OFFERED:'等待确认', RESERVED:'已授权', SIGNING:'申请连接', CONNECTING:'连接中', WAITING_FRAME:'等待画面', GENERATING:'试穿中', STOPPING:'结束中', UNKNOWN:'消耗等你确认', CLOSED:'已结束', FAILED:'启动失败', CANCELLED:'已取消' }[state] || '等你确认')
 const offAccount = onAccountChange(() => { if (accountIsStale()) { background(); void stop(true); void camera?.dispose() } })
 onMounted(async () => {
-  try {
-    await refresh()
-    prewarmSdk(); void checkNetwork()
-    if (cap.value?.enabled) { void loadFollowPoses(); await Promise.all([loadGarments(), tryOnApi.outfits().then(rows => { outfits.value = rows }), loadLooks()]); if (typeof route.query.garment === 'string') { const g = garments.value.find(g => g.id === route.query.garment) || await tryOnApi.garment(route.query.garment); if (!garments.value.some(v => v.id === g.id)) garments.value.unshift(g); if (g?.ready) selected.value = [{ type: 'GARMENT', id: g.id, revision: g.revision, assetId: g.assetId }]; else error.value = '该衣物尚无可用成品，请完成处理后再试。' }
-      if (typeof route.query.look === 'string') selected.value = [{ type: 'LOOK', id: route.query.look }]
-      // 启动页“传一张试试”已经传好了临时衣物（设计 6.5）：直接选上，穿戴位置自动。
-      const temporaryId = typeof route.query.temporary === 'string' && /^[a-f0-9-]{36}$/.test(route.query.temporary) ? route.query.temporary : null
-      if (temporaryId) { const item = takeTemporary(temporaryId); if (!temporary.value.some(t => t.id === item.id)) temporary.value.push(item); selected.value = [{ type: 'TEMPORARY', id: item.id }] }
-      tab.value = initialPickerTab({ looks: looks.value.length, look: typeof route.query.look === 'string', garment: typeof route.query.garment === 'string', outfit: typeof route.query.outfit === 'string', temporary: Boolean(temporaryId) })
-      if (typeof route.query.outfit === 'string') await selectOutfit(route.query.outfit)
-    }
-    const history = await tryOnApi.history(); media.value = history.media; sessionHistory.value = history.sessions
-    lease.value = history.sessions.find(s => !finished(s)) || null
-    if (lease.value && !finished(lease.value)) await stop(true)
-    if (route.query.history) await openHistory()
-    else if (route.query.open && cap.value?.enabled && !tierChoices.value.length) {
-      // 从“镜头试穿”点“打开镜头”进来：直接打开本地预览（免费、不计时），不用再点一次。
-      const rest = { ...route.query }; delete rest.open
-      void router.replace({ query: rest })
-      loading.value = false
-      await openCamera()
-    }
-  } catch (e) { fail(e) } finally { loading.value = false }
+  try { await refresh() }
+  catch (e) { fail(e) }
+  finally { loading.value = false }
+  if (disposed) return
+
+  void restoreSession()
+  if (cap.value?.enabled) {
+    prewarmSdk(); void checkNetwork(); void loadFollowPoses()
+    const garmentsLoaded = loadGarments().finally(() => { garmentsLoading.value = false })
+    const outfitsLoaded = tryOnApi.outfits().then(rows => { if (!disposed) outfits.value = rows }).catch(fail)
+      .finally(() => { outfitsLoading.value = false })
+    const looksLoaded = loadLooks().finally(() => { looksLoading.value = false })
+    void selectFromRoute(garmentsLoaded, outfitsLoaded, looksLoaded).catch(fail)
+  }
+  if (route.query.history) void openHistory()
+  else if (route.query.open && cap.value?.enabled && !tierChoices.value.length) {
+    // 直接打开本地预览，选衣和旧会话清理继续在后台进行。
+    const rest = { ...route.query }; delete rest.open
+    void router.replace({ query: rest })
+    void openCamera()
+  }
   pulseTimer = window.setInterval(() => { void pulse() }, 5000); clockTimer = window.setInterval(() => { now.value = Date.now() }, 500)
   document.addEventListener('visibilitychange', background); window.addEventListener('pagehide', background)
 })
+
+async function selectFromRoute(garmentsLoaded: Promise<void>, outfitsLoaded: Promise<void>, looksLoaded: Promise<void>) {
+  const { garment, look, outfit, temporary: temp } = route.query
+  const temporaryId = typeof temp === 'string' && /^[a-f0-9-]{36}$/.test(temp) ? temp : null
+  const entry = { garment: typeof garment === 'string', look: typeof look === 'string', outfit: typeof outfit === 'string', temporary: Boolean(temporaryId) }
+  const firstTab = entry.look ? LOOK_TAB : initialPickerTab({ looks: 0, ...entry })
+  tab.value = firstTab
+  void looksLoaded.then(() => {
+    if (disposed) return
+    const next = initialPickerTab({ looks: looks.value.length, ...entry })
+    if (tab.value === LOOK_TAB && !looks.value.length || tab.value === firstTab && !picker.value) tab.value = next
+  })
+  let current = selected.value
+  if (typeof garment === 'string') {
+    await garmentsLoaded
+    if (disposed || selected.value !== current || preparing.value) return
+    const g = garments.value.find(item => item.id === garment) || await tryOnApi.garment(garment)
+    if (disposed || selected.value !== current || preparing.value) return
+    if (!garments.value.some(item => item.id === g.id)) garments.value.unshift(g)
+    if (g.ready) selected.value = [{ type: 'GARMENT', id: g.id, revision: g.revision, assetId: g.assetId }]
+    else error.value = '该衣物尚无可用成品，请完成处理后再试。'
+    current = selected.value
+  }
+  if (typeof look === 'string') {
+    await looksLoaded
+    if (disposed || selected.value !== current || preparing.value) return
+    selected.value = [{ type: 'LOOK', id: look }]
+    current = selected.value
+  }
+  if (temporaryId) {
+    const item = takeTemporary(temporaryId)
+    if (!temporary.value.some(t => t.id === item.id)) temporary.value.push(item)
+    selected.value = [{ type: 'TEMPORARY', id: item.id }]
+    current = selected.value
+  }
+  if (typeof outfit === 'string') {
+    await outfitsLoaded
+    if (!disposed && selected.value === current) await selectOutfit(outfit, false, true)
+  }
+}
 const layoutQuery = window.matchMedia(CAMERA_LAYOUT_QUERY), syncNarrow = () => { narrow.value = layoutQuery.matches; void nextTick(measure) }, syncFullscreen = () => { fullscreen.value = Boolean(document.fullscreenElement) }
 const portraitQuery = window.matchMedia('(orientation: portrait)'), coarseQuery = window.matchMedia('(pointer: coarse)')
 const syncDevice = () => { portrait.value = portraitQuery.matches; coarse.value = coarseQuery.matches }
@@ -1044,7 +1109,7 @@ onBeforeUnmount(() => { disposed = true; action++; stopPose(); if (importPreview
           </header>
 
           <div v-if="railShown" class="tryon-rail-slot">
-            <TryOnFilmstrip :open="railOpen" :chips="selectedChips" :garments="garments" :outfits="outfits" :selected="selected" :selected-outfit="selectedOutfit" :blocked="pickerProps.blocked" :busy-id="selectingOutfit" :title="selectionTitle" @update:open="setRail" @clear="clearSelection" @toggle="toggle" @outfit="selectOutfit" @more="stripMore" @all="picker = true" @upload="tab = '临时上传'; picker = true" />
+            <TryOnFilmstrip :open="railOpen" :chips="selectedChips" :garments="garments" :outfits="outfits" :garments-loading="garmentsLoading" :outfits-loading="outfitsLoading" :selected="selected" :selected-outfit="selectedOutfit" :blocked="pickerProps.blocked" :busy-id="selectingOutfit" :title="selectionTitle" @update:open="setRail" @clear="clearSelection" @toggle="toggle" @outfit="selectOutfit" @more="stripMore" @all="picker = true" @upload="tab = '临时上传'; picker = true" />
           </div>
 
           <Transition name="tryon-fade"><div v-if="recording" class="tryon-recording-status" role="status"><i></i>REC {{ duration(recordingSeconds) }}<small>已上传 {{ (uploadedBytes / 1024).toFixed(0) }} KiB</small></div></Transition>

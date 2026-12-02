@@ -11,6 +11,7 @@ import { wantedLabel } from '../wardrobe/wanted'
 /** 桌面快速换衣：浮在舞台左侧的竖向衣物栏，可收起成一枚按钮，不再占用舞台下方的高度。 */
 const props = defineProps<{
   garments: Candidate[]; outfits: Outfit[]; selected: Selection[]; selectedOutfit: string | null
+  garmentsLoading: boolean; outfitsLoading: boolean
   blocked: boolean; busyId: string | null; title: string; open: boolean
   /** 当前已选（含临时衣物），点一下移除。 */
   chips: SelectedChip[]
@@ -22,6 +23,7 @@ const usable = computed(() => props.outfits.filter(o => o.scene.elements.some(e 
 const has = (id: string) => props.selected.some(s => s.id === id)
 function scrolled() {
   const el = scroller.value
+  if (props.garmentsLoading) return
   if (el && tab.value === '单品' && el.scrollTop + el.clientHeight > el.scrollHeight - 160) emit('more')
 }
 </script>
@@ -45,18 +47,20 @@ function scrolled() {
       <div ref="scroller" class="rail-scroller" @scroll.passive="scrolled">
         <template v-if="tab === '单品'">
           <a-button class="rail-item rail-upload" :disabled="blocked" aria-label="上传自定义衣物" title="上传自定义衣物" @click="emit('upload')"><PlusOutlined /><small>上传</small></a-button>
+          <a-skeleton-button v-if="garmentsLoading" v-for="i in 3" :key="i" active class="rail-skeleton" />
           <a-button v-for="g in ready" :key="g.id" class="rail-item" :class="{ selected: has(g.id) }" :disabled="blocked || !!busyId" :aria-pressed="has(g.id)" :aria-label="`${g.wanted ? `${wantedLabel}的` : ''}${g.name || '衣物'}`" :title="`${g.wanted ? `${wantedLabel} · ` : ''}${g.name || '衣物'}`" @click="emit('toggle', { type: 'GARMENT', id: g.id, revision: g.revision, assetId: g.assetId })">
             <img v-image-loading :src="thumbUrl(g.imageUrl, 160)" alt="" loading="lazy" decoding="async" />
             <CheckOutlined v-if="has(g.id)" class="rail-check" />
           </a-button>
-          <p v-if="!ready.length" class="rail-empty">还没有可试穿的成品，可以先上传一件试试。</p>
+          <p v-if="!garmentsLoading && !ready.length" class="rail-empty">还没有可试穿的成品，可以先上传一件试试。</p>
         </template>
         <template v-else>
+          <a-skeleton-button v-if="outfitsLoading" v-for="i in 4" :key="i" active class="rail-skeleton" />
           <a-button v-for="o in usable" :key="o.id" class="rail-item" :class="{ selected: selectedOutfit === o.id }" :disabled="blocked || !!busyId && busyId !== o.id" :loading="busyId === o.id" :aria-pressed="selectedOutfit === o.id" :aria-label="`选择搭配：${o.name}`" :title="o.name" @click="emit('outfit', o.id)">
             <OutfitThumbnail :scene="o.scene" :title="o.name" />
             <CheckOutlined v-if="selectedOutfit === o.id" class="rail-check" />
           </a-button>
-          <p v-if="!usable.length" class="rail-empty">还没有已保存搭配。</p>
+          <p v-if="!outfitsLoading && !usable.length" class="rail-empty">还没有已保存搭配。</p>
         </template>
       </div>
       <a-button block class="rail-all" @click="emit('all')"><AppstoreOutlined /> 全部衣物</a-button>
@@ -79,6 +83,8 @@ function scrolled() {
 .rail-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .rail-fold.ant-btn { flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted-strong); }
 .rail-scroller { display: grid; grid-template-columns: repeat(2, 68px); grid-auto-rows: 68px; align-content: start; gap: 8px; min-height: 0; margin: 0 -4px; padding: 2px 4px; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.rail-skeleton.ant-skeleton { padding: 0; background: transparent; }
+.rail-skeleton :deep(.ant-skeleton-button) { width: 68px; min-width: 68px; height: 68px; }
 .rail-item.ant-btn { position: relative; width: 68px; height: 68px; padding: 4px; overflow: hidden; background: var(--surface-alt); border-color: transparent; border-radius: var(--radius-md); transition: border-color .15s ease, box-shadow .15s ease; }
 .rail-item.ant-btn:not(:disabled):hover { background: var(--surface-alt); border-color: var(--line); }
 .rail-item.selected.ant-btn { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
