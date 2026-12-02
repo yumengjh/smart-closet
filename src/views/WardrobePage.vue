@@ -18,6 +18,8 @@ import CameraCapture from '../components/CameraCapture.vue'
 import { prefersNativeCamera } from '../services/camera'
 import { shrinkImage } from '../tryon/shrink'
 import PresetPicker from '../presets/PresetPicker.vue'
+import { presetApi } from '../services/presets'
+import { playSound } from '../services/sound'
 import { track } from '../services/analytics'
 import PresetOnboarding from '../presets/PresetOnboarding.vue'
 import SortingStrip from '../wardrobe/SortingStrip.vue'
@@ -125,7 +127,7 @@ onUnmounted(() => document.documentElement.classList.remove('closet-selecting'))
 // Selected garments are kept by id (with the garment itself) across pages, so a batch can span the whole result.
 const selected = ref(new Map<string, Garment>())
 const gathering = ref(false)
-const batchBusy = ref<'' | 'recognize' | 'reprocess' | 'enhance'>('')
+const batchBusy = ref<'' | 'recognize' | 'reprocess' | 'enhance' | 'adopt'>('')
 const batchProgress = ref({ done: 0, total: 0 })
 const batchResult = ref<{ type: 'success' | 'warning' | 'error'; message: string; description: string } | null>(null)
 /** One batch is capped so a mistaken "select all" cannot spend a whole day's quota. */
@@ -152,6 +154,29 @@ async function selectEverything() {
     if (total.value > MAX_BATCH) message.info(`一次最多处理 ${MAX_BATCH} 件，已选前 ${MAX_BATCH} 件，处理完再选下一批。`)
   } catch (cause) { message.error(cause instanceof Error ? cause.message : '读取全部结果失败，请重试。') }
   finally { gathering.value = false }
+}
+/** 转为我的（预设衣物库设计第十节）：只去掉所选预设衣物的“预设”标识，不调模型、不扣次数；没选到预设时不显示按钮。 */
+const selectedPresets = computed(() => [...selected.value.values()].filter(item => item.sourceOrigin === 'PRESET'))
+function confirmAdopt() {
+  const targets = selectedPresets.value
+  if (!targets.length) return
+  const others = selected.value.size - targets.length
+  modal.confirm({
+    title: `把 ${targets.length} 件预设衣物转为我的？`,
+    content: `转换后不再标“预设”，衣柜、推荐和搭配里都当成你自己的衣物显示；图片仍是原来的示意图，资料不变，也不消耗次数。转换后不能改回。${others ? `所选的另外 ${others} 件不是预设衣物，不受影响。` : ''}`,
+    okText: '转为我的', cancelText: '取消',
+    onOk: () => { void runAdopt(targets) },
+  })
+}
+async function runAdopt(targets: Garment[]) {
+  batchBusy.value = 'adopt'; batchResult.value = null
+  try {
+    const { updated } = await presetApi.adopt(targets.map(item => item.id))
+    playSound('success'); message.success(`已转为我的 ${updated} 件。`)
+    exitSelecting(); await load()
+  } catch (cause) {
+    playSound('error'); batchResult.value = { type: 'error', message: '转为我的：没有成功', description: cause instanceof Error ? cause.message : '请稍后重试。' }
+  } finally { batchBusy.value = '' }
 }
 const batchLabels = { recognize: '再认一次资料', reprocess: '重新增强图片', enhance: 'AI 增强图片' } as const
 type BatchMode = keyof typeof batchLabels
@@ -521,6 +546,7 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
           <a-button v-if="selected.size" type="link" size="small" :disabled="Boolean(batchBusy)" @click="selected = new Map()">清空</a-button>
         </div>
         <div class="batch-float-actions">
+          <a-button v-if="selectedPresets.length" shape="round" :disabled="Boolean(batchBusy)" :loading="batchBusy === 'adopt'" @click="confirmAdopt">转为我的 {{ selectedPresets.length }}</a-button>
           <a-button shape="round" :disabled="!selected.size || Boolean(batchBusy)" :loading="batchBusy === 'recognize'" @click="confirmBatch('recognize')">再认一次</a-button>
           <a-button shape="round" :disabled="!selected.size || Boolean(batchBusy)" :loading="batchBusy === 'enhance'" @click="confirmBatch('enhance')">AI 增强</a-button>
           <a-button shape="round" type="primary" :disabled="!selected.size || Boolean(batchBusy)" :loading="batchBusy === 'reprocess'" @click="confirmBatch('reprocess')">重新增强图片</a-button>

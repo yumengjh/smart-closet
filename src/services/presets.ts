@@ -12,6 +12,8 @@ export { groupPresets, presetGroup, presetName, presetQuery, PRESET_GROUPS, type
 export const presetApi = {
   list: (filter: PresetFilter = {}) => request<PresetItem[]>(`/api/presets${presetQuery(filter)}`),
   importInto: (ids: string[]) => request<{ garmentIds: string[]; skipped: string[] }>('/api/presets/import', { method: 'POST', body: JSON.stringify({ ids }) }),
+  /** 转为我的：去掉本人这些预设衣物的“预设”标识（图片仍是示意图），每次最多 300 件；不是预设或在回收站的不算。 */
+  adopt: (garmentIds: string[]) => request<{ updated: number }>('/api/presets/adopt', { method: 'POST', body: JSON.stringify({ garmentIds }) }),
   adminImport: (username: string) => request<AdminPreset[]>('/api/admin/presets/import', { method: 'POST', body: JSON.stringify({ username }) }),
   adminList: (status?: PresetStatus) => request<AdminPreset[]>(`/api/admin/presets${status ? `?status=${status}` : ''}`),
   adminEdit: (id: string, patch: Partial<Pick<AdminPreset, 'status' | 'gender' | 'styles' | 'seasons' | 'sort'>>) => request<AdminPreset>(`/api/admin/presets/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
