@@ -62,6 +62,9 @@ function chooseAllShown() {
   const next = new Set(chosen.value); for (const item of selectable.value) next.add(item.id)
   chosen.value = next; playSound('tick')
 }
+/** 抽屉右上角的“全选”按钮：全选当前分组，已全选时清空。 */
+function toggleAllShown() { if (allShownChosen.value) clear(); else chooseAllShown() }
+const allLabel = computed(() => allShownChosen.value ? '取消全选' : `全选${current.value === ALL ? '' : current.value} ${selectable.value.length} 件`)
 
 /** 后端每次最多 100 件，选得多就分批提交；中途失败时已加入的照常保留，并说明加了多少。 */
 const CHUNK = 100
@@ -80,7 +83,7 @@ async function submit() {
     if (added) { chosen.value = new Set(); emit('imported', added); await load() }
   }
 }
-defineExpose({ submit, chosenCount: computed(() => chosen.value.size) })
+defineExpose({ submit, chosenCount: computed(() => chosen.value.size), selectableCount: computed(() => selectable.value.length), allLabel, toggleAllShown, saving })
 </script>
 
 <template>
@@ -97,7 +100,7 @@ defineExpose({ submit, chosenCount: computed(() => chosen.value.size) })
       <nav v-if="tabs.length > 2" class="pp-tabs" aria-label="按品类看">
         <a-button v-for="t in tabs" :key="t.key" class="pp-tab" :class="{ on: current === t.key }" :aria-pressed="current === t.key" @click="pickTab(t.key)">{{ t.key }}<small>{{ t.count }}</small></a-button>
       </nav>
-      <div v-if="compact && selectable.length" class="pp-pick-all"><a-button type="link" size="small" :disabled="saving" @click="allShownChosen ? clear() : chooseAllShown()">{{ allShownChosen ? '清空' : `全选${current === ALL ? '' : current} ${selectable.length} 件` }}</a-button></div>
+      <div v-if="compact && selectable.length" class="pp-pick-all"><a-button type="link" size="small" :disabled="saving" @click="toggleAllShown">{{ allLabel }}</a-button></div>
       <a-alert v-if="error" type="warning" show-icon :message="error"><template #action><a-button size="small" @click="load">重试</a-button></template></a-alert>
       <a-skeleton v-else-if="loading && !items.length" active />
       <a-empty v-else-if="!visible.length" description="暂时没有符合条件的常见单品" />
@@ -111,7 +114,7 @@ defineExpose({ submit, chosenCount: computed(() => chosen.value.size) })
       </div>
     </div>
     <footer v-if="!compact" class="pp-bar">
-      <span class="pp-count">已选 {{ chosen.size }} 件<template v-if="selectable.length && !allShownChosen">&nbsp;·&nbsp;<a-button type="link" size="small" class="pp-clear" :disabled="saving" @click="chooseAllShown">全选{{ current === ALL ? '' : current }} {{ selectable.length }} 件</a-button></template><template v-if="chosen.size">&nbsp;·&nbsp;<a-button type="link" size="small" class="pp-clear" :disabled="saving" @click="clear">清空</a-button></template></span>
+      <span class="pp-count">已选 {{ chosen.size }} 件<template v-if="chosen.size">&nbsp;·&nbsp;<a-button type="link" size="small" class="pp-clear" :disabled="saving" @click="clear">清空</a-button></template></span>
       <a-button type="primary" :disabled="!chosen.size" :loading="saving" @click="submit">加入衣柜</a-button>
     </footer>
   </div>

@@ -426,6 +426,7 @@ function chooseSort(value: string) { query.sort = value; saveSort(value); query.
 watch(() => [sel.category.join('|'), sel.color.join('|'), sel.season.join('|'), imageStyle.value, tagFilter.value], () => { syncSingle(); debounceLoad() })
 // 从常见单品添加（预设衣物库设计 6.1）：勾选后复制进衣柜并标“预设”。
 const presetsOpen = ref(false)
+const presetPicker = ref<InstanceType<typeof PresetPicker> | null>(null)
 watch(presetsOpen, open => { if (open) track('add_source', { source: 'preset' }) })
 function presetsImported() { presetsOpen.value = false; void load() }
 // 新用户引导：衣柜为空且本机没关过时弹出一次（预设衣物库设计 6.1）。
@@ -588,7 +589,8 @@ watch(() => route.query.presets, value => { if (value !== '1') return; presetsOp
   <PresetOnboarding v-model:open="onboardingOpen" @done="onboardingDone" />
   <!-- 手机从底部弹出（88%），电脑在右侧（720）；说明、筛选和底部操作栏由 PresetPicker 自己固定，body 不留内边距。 -->
   <a-drawer v-model:open="presetsOpen" title="从常见单品添加" :placement="narrow ? 'bottom' : 'right'" :width="720" height="88%" :body-style="{ padding: 0, display: 'flex', flexDirection: 'column' }" root-class-name="preset-drawer" destroy-on-close>
-    <PresetPicker @imported="presetsImported" />
+    <template #extra><a-button v-if="presetPicker?.selectableCount" size="small" shape="round" :disabled="presetPicker.saving" @click="presetPicker.toggleAllShown()">{{ presetPicker.allLabel }}</a-button></template>
+    <PresetPicker ref="presetPicker" @imported="presetsImported" />
   </a-drawer>
   <FloatingPager v-if="showFloat" :label="`${query.page} / ${pageCount}`" :hint="narrow ? '' : `共 ${total} 件`" :has-previous="query.page > 1" :has-next="query.page < pageCount" previous-text="上一页" next-text="下一页" :busy="loading" @previous="stepPage(-1)" @next="stepPage(1)" />
   <footer v-if="items.length && (total > pageSize || (!searching && total > PAGE_SIZES[0]))" class="pager-bottom">
