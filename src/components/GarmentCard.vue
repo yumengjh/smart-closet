@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRightOutlined, ClockCircleOutlined, CheckCircleFilled, ExclamationCircleOutlined, ThunderboltOutlined } from '@ant-design/icons-vue'
+import { ArrowRightOutlined, ClockCircleOutlined, CheckCircleFilled, ExclamationCircleOutlined, ThunderboltOutlined, VideoCameraOutlined } from '@ant-design/icons-vue'
 import { taskLabels, isProcessing } from '../domain/workflow'
 import type { Garment } from '../services/api'
 import GarmentArt from './GarmentArt.vue'
@@ -30,7 +30,9 @@ function openGarment() { if (props.selectable) { emit('toggle'); return }
   <article class="garment-card" :class="{ selected }" tabindex="0" :role="selectable ? 'checkbox' : 'link'" :aria-checked="selectable ? selected : undefined" :aria-label="selectable ? `选择${title}` : `打开${title}`" @keydown.enter="openGarment()" @click="openGarment()">
     <div class="card-image-wrap">
       <GarmentArt :garment="garment" />
-      <a-button v-if="tryOnAccess?.enabled && !pending && !trashed && !selectable && (garment.status === 'ACTIVE' || garment.status === 'WANTED')" class="card-tryon" size="small" @click.stop="router.push({ path: '/try-on', query: { garment: garment.id } })">实时试穿</a-button>
+      <a-tooltip v-if="tryOnAccess?.enabled && !pending && !trashed && !selectable && (garment.status === 'ACTIVE' || garment.status === 'WANTED')" title="镜头试穿" :trigger="['hover', 'focus']">
+        <a-button class="card-tryon" shape="circle" :aria-label="`镜头试穿${title}`" @click.stop="router.push({ path: '/try-on', query: { garment: garment.id } })" @keydown.enter.stop><VideoCameraOutlined /></a-button>
+      </a-tooltip>
       <a-tag v-if="queueLabel && !trashed" class="card-queue" :color="garment.taskStatus === 'QUEUED' ? 'default' : 'processing'" :aria-label="`图片${queueLabel}，展示图可能还不是最终结果`" :title="`图片${queueLabel}，展示图可能还不是最终结果`">{{ queueLabel }}</a-tag>
       <a-checkbox v-if="selectable" class="card-check" :checked="selected" tabindex="-1" @click.stop @change="emit('toggle')" />
       <button v-if="!pending && !trashed && !selectable" class="card-more" aria-label="打开衣物详情" @click.stop="openGarment()"><ArrowRightOutlined /></button>
@@ -78,5 +80,10 @@ function openGarment() { if (props.selectable) { emit('toggle'); return }
 .card-wanted{margin:0;border:0;color:var(--accent-strong);background:var(--accent-soft);font-size:11px;line-height:18px;padding:0 6px}
 .card-hold{margin:0;border:0;color:var(--muted-strong);background:var(--surface-alt);font-size:11px;line-height:18px;padding:0 6px}
 .garment-card:has(.card-wanted) .card-image-wrap{outline:1.5px dashed var(--accent);outline-offset:-6px}
-.card-tryon{position:absolute;left:10px;bottom:10px;min-height:36px;background:var(--surface);color:var(--ink)}
+/* Small camera icon in the top-left corner: shown on hover/focus with a mouse, always visible (but small) on touch screens. */
+.card-tryon.ant-btn{position:absolute;left:10px;top:10px;z-index:1;width:32px;min-width:32px;height:32px;padding:0;border:0;background:var(--overlay);color:var(--muted-strong);box-shadow:none;opacity:0;transition:opacity .2s}
+.card-tryon.ant-btn:hover{color:var(--ink);background:var(--overlay)}
+.garment-card:hover .card-tryon.ant-btn,.card-tryon.ant-btn:focus-visible{opacity:1}
+@media (hover:none){.card-tryon.ant-btn{opacity:1;left:8px;top:8px;width:28px;min-width:28px;height:28px;font-size:13px}}
+@media (prefers-reduced-motion:reduce){.card-tryon.ant-btn{transition:none}}
 </style>
