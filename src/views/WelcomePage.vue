@@ -68,11 +68,22 @@ function togglePreset(item: PresetItem) {
   const next = new Set(picked.value); if (next.has(item.id)) next.delete(item.id); else next.add(item.id)
   picked.value = next; playSound('tick')
 }
+/** 当前分组里还能选的；“全选”只加这些，其他分组已选的保留（预设衣物库设计第十节）。 */
+const selectable = computed(() => shown.value.filter(item => !item.alreadyImported))
+const allShownPicked = computed(() => selectable.value.length > 0 && selectable.value.every(item => picked.value.has(item.id)))
+function toggleAllShown() {
+  const next = new Set(picked.value)
+  if (allShownPicked.value) for (const item of selectable.value) next.delete(item.id)
+  else for (const item of selectable.value) next.add(item.id)
+  picked.value = next; playSound('tick')
+}
 async function importPicked() {
   if (!picked.value.size) { track('welcome_step', { step: 'basics', action: 'skip' }); await reveal(); return }
   importing.value = true
-  try { const result = await presetApi.importInto([...picked.value].slice(0, 100)); imported.value = result.garmentIds.length; playSound('success') }
-  catch (e) { message.error(e instanceof Error ? e.message : '没有收进衣柜，可以再试一次。'); importing.value = false; return }
+  // 接口每次最多 100 件，选得多就分批；中途失败时已收进的保留，可以再点一次补剩下的。
+  const ids = [...picked.value]; let added = 0
+  try { for (let i = 0; i < ids.length; i += 100) added += (await presetApi.importInto(ids.slice(i, i + 100))).garmentIds.length; imported.value = added; playSound('success') }
+  catch (e) { const reason = e instanceof Error ? e.message : '没有收进衣柜，可以再试一次。'; message.error(added ? `已收进 ${added} 件，剩下的没有收进：${reason}` : reason); importing.value = false; return }
   importing.value = false
   track('welcome_step', { step: 'basics', action: 'done' })
   await reveal()
@@ -152,6 +163,9 @@ function back() { if (step.value > 0 && step.value < 3) step.value-- }
         <div v-if="groups.length > 2" class="ob-groups">
           <a-button v-for="g in groups" :key="g" class="ob-group" :class="{ on: group === g }" @click="group = g">{{ g }}</a-button>
         </div>
+        <div v-if="presetsLoaded && selectable.length" class="ob-pick-all">
+          <a-button type="link" size="small" :disabled="importing" @click="toggleAllShown">{{ allShownPicked ? '取消全选' : `全选${group === '全部' ? '' : group} ${selectable.length} 件` }}</a-button>
+        </div>
         <a-skeleton v-if="!presetsLoaded" active />
         <p v-else-if="!ranked.length" class="ob-quiet">常见单品暂时没有内容，可以直接拍一件。</p>
         <div v-else class="ob-presets">
@@ -224,6 +238,8 @@ html .ob-sex.ant-btn:hover, .ob-sex.on.ant-btn { box-shadow: 0 0 0 2px var(--ink
 .on > .ob-check { color: var(--action-fg); background: var(--action-bg); box-shadow: none; transform: scale(1.08); }
 .ob-groups { display: flex; gap: 8px; margin: -8px -20px 14px; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; }
 .ob-groups::-webkit-scrollbar { display: none; }
+.ob-pick-all { display: flex; justify-content: flex-end; margin: -6px 0 8px; }
+.ob-pick-all .ant-btn { padding: 0 2px; }
 .ob-group.ant-btn { flex: none; height: 34px; padding: 0 16px; border: 0; border-radius: 999px; color: var(--muted-strong); background: var(--surface-alt); }
 .ob-group.on.ant-btn, html .ob-group.on.ant-btn:hover { color: var(--action-fg); background: var(--action-bg); }
 .ob-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
