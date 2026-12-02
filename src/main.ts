@@ -31,7 +31,7 @@ app.directive('image-loading', imageLoading)
 silenceAccountSwitch(window)
 app.config.errorHandler = accountAwareErrorHandler()
 for (const [name, component] of Object.entries({
-  'a-card': Card, 'a-table': Table, 'a-pagination': Pagination, 'a-popconfirm': Popconfirm, 'a-skeleton-image': Skeleton.Image,
+  'a-card': Card, 'a-table': Table, 'a-pagination': Pagination, 'a-popconfirm': Popconfirm, 'a-skeleton-image': Skeleton.Image, 'a-skeleton-button': Skeleton.Button,
   'a-badge': Badge, 'a-upload': Upload, 'a-divider': Divider, 'a-space': Space, 'a-checkbox-group': Checkbox.Group, 'a-steps': Steps, 'a-alert': Alert, 'a-app': AntApp, 'a-button': Button, 'a-config-provider': ConfigProvider,
   'a-radio-group': Radio.Group, 'a-radio-button': Radio.Button, 'a-radio': Radio, 'a-collapse': Collapse, 'a-collapse-panel': Collapse.Panel, 'a-checkbox': Checkbox, 'a-popover': Popover, 'a-textarea': Input.TextArea, 'a-input': Input, 'a-input-password': InputPassword, 'a-auto-complete': AutoComplete, 'a-progress': Progress,
   'a-select': Select, 'a-select-option': SelectOption, 'a-date-picker': DatePicker, 'a-spin': Spin, 'a-switch': Switch, 'a-segmented': Segmented, 'a-skeleton': Skeleton, 'a-modal': Modal,

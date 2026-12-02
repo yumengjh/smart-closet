@@ -19,7 +19,7 @@ import TryOnQuota from '../tryon/TryOnQuota.vue'
 import { tryOnAccess } from '../tryon/access'
 import { tryOnApi, type Candidate, type Look, type LookCategory } from '../tryon/api'
 import type { Outfit } from '../domain/outfit'
-import { mediaUrl } from '../services/urls'
+import { mediaUrl, thumbUrl } from '../services/urls'
 import { liveWorks, refreshWorks } from '../creation/works'
 import { useProcessingStore } from '../stores/processing'
 import { ALBUM_PATH } from '../try/routes'
@@ -191,7 +191,7 @@ const tips = computed(() => [
         <header><h2>{{ looks.length || lookCategory ? '我的衣柜' : '从哪件开始' }}</h2><small>不选也行，进去再换</small></header>
         <div v-if="garments.length" class="try-live-row" role="listbox" aria-label="衣服">
           <button v-for="g in garments" :key="g.id" type="button" role="option" class="try-live-item" :class="{ on: isPicked('garment', g.id) }" :aria-selected="isPicked('garment', g.id)" @click="choose('garment', g.id)">
-            <span class="try-live-thumb"><img v-image-loading :src="mediaUrl(g.imageUrl)" :alt="g.name" loading="lazy" /></span>
+            <span class="try-live-thumb"><img v-image-loading :src="thumbUrl(g.imageUrl, 160)" :alt="g.name" loading="lazy" /></span>
             <b>{{ g.name }}</b><em v-if="g.wanted">种草</em>
           </button>
         </div>

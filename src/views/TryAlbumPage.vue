@@ -23,7 +23,7 @@ import type { CreationJob } from '../creation/types'
 import { albumTiles, mergeWorks, workBucket, type AlbumFilter } from '../try/album'
 import { TRY_PATH } from '../try/routes'
 import { goBack } from '../shell/goBack'
-import { mediaUrl } from '../services/urls'
+import { privateThumbUrl } from '../services/urls'
 import { tierFallbackMessage } from '../services/modelTiers'
 
 const route = useRoute(), router = useRouter(), { message, modal } = App.useApp()
@@ -148,7 +148,7 @@ onUnmounted(() => stop?.())
       <article v-for="tile in done" :key="`${tile.kind}:${tile.id}`" class="al-card">
         <template v-if="tile.kind === 'ootd'">
           <button type="button" class="al-media" aria-label="查看大图" @click="records.openJob(tile.job)">
-            <img v-image-loading :src="mediaUrl(tile.job.mediaUrl!)" alt="上身图（AI 生成）" loading="lazy" /><AiBadge />
+            <img v-image-loading :src="privateThumbUrl(tile.job.mediaUrl, 480)" alt="上身图（AI 生成）" loading="lazy" /><AiBadge />
             <span v-if="tile.job.summary?.kind === 'ADJUST'" class="al-flag">身材调整</span>
           </button>
           <div class="al-body">
@@ -163,7 +163,7 @@ onUnmounted(() => stop?.())
         </template>
         <template v-else>
           <button type="button" class="al-media" :aria-label="`查看${tile.job.templateName}`" @click="openWork(tile.job)">
-            <img v-image-loading :src="mediaUrl(tile.job.mediaUrl!)" :alt="`${tile.job.templateName}（AI 生成）`" loading="lazy" /><AiBadge />
+            <img v-image-loading :src="privateThumbUrl(tile.job.mediaUrl, 480)" :alt="`${tile.job.templateName}（AI 生成）`" loading="lazy" /><AiBadge />
           </button>
           <div class="al-body al-body-row">
             <div><p class="al-title">{{ tile.job.templateName }}</p><p class="al-line">作品 · {{ when(tile.job.createdAtMs) }}</p><p v-if="tierFallbackMessage(tile.job, true)" class="al-fallback">{{ tierFallbackMessage(tile.job, true) }}</p></div>

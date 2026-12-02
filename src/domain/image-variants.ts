@@ -5,7 +5,7 @@
  */
 export const VARIANT_WIDTHS = [160, 320, 480, 720, 960] as const
 
-const RESIZABLE = /^\/api\/(?:workflows\/[^/?#]+\/files\/[^/?#]+|batches\/[^/?#]+\/files\/[^/?#]+|segmentations\/[^/?#]+\/(?:files\/[^/?#]+|sticker\/image))$/
+const RESIZABLE = /^\/api\/(?:workflows\/[^/?#]+\/files\/[^/?#]+|batches\/[^/?#]+\/files\/[^/?#]+|segmentations\/[^/?#]+\/(?:files\/[^/?#]+|sticker\/image)|creations\/previews\/[^/?#]+)$/
 
 /** Same path with `?w=` when the server can resize it; anything else (blob:, data:, private photos) stays as it is. */
 export function variantPath<T extends string | null | undefined>(path: T, width: number): T {

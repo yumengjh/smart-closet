@@ -7,6 +7,11 @@ export const { apiUrl, mediaUrl, isApiMedia } = createApiUrls(import.meta.env.VI
 export function thumbUrl(path: string | null | undefined, width: number): string | undefined {
   return mediaUrl(variantPath(path, width))
 }
+
+export function privateThumbUrl(path: string | null | undefined, width: number): string | undefined {
+  return mediaUrl(path && /^\/api\/me\/private-media\/[^/?#]+$/.test(path) ? `${path}?w=${width}` : path)
+}
+
 export function thumbSrcset(path: string | null | undefined, widths: readonly number[]): string | undefined {
   return variantSrcset(path, widths, p => mediaUrl(p) ?? p)
 }
