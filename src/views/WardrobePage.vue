@@ -4,7 +4,8 @@ import { App as AntApp } from 'ant-design-vue'
 import { SearchOutlined, SlidersOutlined, PlusOutlined, QuestionCircleOutlined, CheckSquareOutlined, CameraOutlined, CloseOutlined, AppstoreAddOutlined, MoreOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import ClosetTabs from '../shell/ClosetTabs.vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { closetApi, type Garment, type ListQuery, type SearchResult } from '../services/api'
+import { closetApi, type Garment, type ListQuery, type SearchResult, type WardrobeLayout } from '../services/api'
+import { adoptLegacyLayout, cachedWardrobeLayout, loadAccountPreferences, saveAccountPreferences } from '../account/preferences'
 import { quickApi } from '../services/quickIntake'
 import { loadPictureChecks, loadReviewCount, pictureChecks, reviewCount } from '../wardrobe/pictureChecks'
 import { createUuid } from '../domain/id'
@@ -49,10 +50,12 @@ const multiFilter = computed(() => sel.category.length > 1 || sel.color.length >
 function syncSingle() { query.category = sel.category.length === 1 ? sel.category[0] : ''; query.color = sel.color.length === 1 ? sel.color[0] : ''; query.season = sel.season.length === 1 ? sel.season[0] : '' }
 const splitList = (value: string) => value ? value.split('|').filter(Boolean) : []
 const items = ref<Garment[]>([])
-// 衣架 / 平铺（清新改版 §4），本机记住。衣架只用于浏览：搜索（按相关度排）与批量勾选时回到平铺。
-const LAYOUT_KEY = 'yuda.wardrobe-layout.v1'
-const layout = ref<'rack' | 'grid'>((() => { try { return localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'rack' } catch { return 'rack' } })())
-function chooseLayout(value: 'rack' | 'grid') { layout.value = value; try { localStorage.setItem(LAYOUT_KEY, value) } catch { /* storage blocked */ } }
+// 衣架 / 平铺（清新改版 §4）。2026-12-02 起跟随账号、默认平铺（server 设计 2026-12-02-账号偏好），切换即保存到账号。
+// 衣架只用于浏览：搜索（按相关度排）与批量勾选时回到平铺。
+const layout = ref<WardrobeLayout>(cachedWardrobeLayout())
+let layoutChosen = false
+function chooseLayout(value: WardrobeLayout) { layoutChosen = true; layout.value = value; void saveAccountPreferences({ wardrobeLayout: value }).catch(() => { /* keeps this session's choice */ }) }
+void loadAccountPreferences().then(async view => { if (!view) return; const shown = await adoptLegacyLayout(view); if (!layoutChosen) layout.value = shown })
 // 衣架松紧（清新改版 §4.4）：0 叠放 … 100 散开，本机记住。触屏没有悬停展开，默认半散开；能悬停的设备默认叠放。
 const SPREAD_KEY = 'yuda.rack-spread.v1'
 const touchOnly = window.matchMedia('(hover: none)').matches

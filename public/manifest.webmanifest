@@ -4,7 +4,7 @@
   "short_name": "鱼搭",
   "description": "整理衣物、管理衣柜与组合穿搭。",
   "lang": "zh-CN",
-  "start_url": "/wardrobe",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

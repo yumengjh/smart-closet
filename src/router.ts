@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useClosetStore } from './stores/closet'
-import { sessionRedirect } from './domain/session'
+import { canUseCloset, sessionRedirect } from './domain/session'
+import { installPageMemory, landingPath } from './account/preferences'
 import { closetApi } from './services/api'
 import { installRouteProgress } from './composables/useRouteProgress'
 import { page } from './services/analytics'
@@ -9,7 +10,8 @@ import { legacyCreation, legacyOotd, legacyWorks } from './try/routes'
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/today' },
+    // 打开鱼搭先看哪一页跟随账号（server 设计 2026-12-02-账号偏好）：“/”在 beforeEach 里按偏好跳转。
+    { path: '/', component: () => import('./views/TodayPage.vue') },
     { path: '/today', component: () => import('./views/TodayPage.vue') },
     { path: '/vip', component: () => import('./views/VipPage.vue') },
     { path: '/try', component: () => import('./views/TryHubPage.vue') },
@@ -58,6 +60,7 @@ installRouteProgress(router)
 
 // 行为分析：重定向路由只在最终落到的页面触发一次；失败的导航不报（#279）。
 router.afterEach((to, _from, failure) => { if (!failure) page(to) })
+installPageMemory(router)
 
 router.beforeEach(async (to) => {
   const closet = useClosetStore()
@@ -78,4 +81,5 @@ router.beforeEach(async (to) => {
   if ((to.path === '/admin' || to.path.startsWith('/admin/')) && closet.user && closet.user.role !== 'ADMIN') return '/today'
   const destination = sessionRedirect(to.path, closet.user)
   if (destination) return { ...router.resolve(destination), replace: true }
+  if (to.path === '/' && canUseCloset(closet.user)) return { path: await landingPath(), replace: true }
 })

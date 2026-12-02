@@ -8,10 +8,12 @@ import NavGlyph from '../../shell/NavGlyph.vue'
 import { onMounted, ref } from 'vue'
 import { App } from 'ant-design-vue'
 import { DEFAULT_WANTED_LABEL, WANTED_LABEL_MAX, loadWantedLabel, saveWantedLabel, wantedLabel } from '../../wardrobe/wanted'
+import { START_PAGE_OPTIONS, accountPreferences, cachedWardrobeLayout, saveAccountPreferences } from '../../account/preferences'
+import type { StartPage, WardrobeLayout } from '../../services/api'
 
 /**
- * 界面偏好, two independent choices, each shown as what it looks like: the bottom bar style and light or dark.
- * Kept in this browser.
+ * 界面偏好: the bottom bar style and light or dark are kept in this browser, each shown as what it looks like; the start
+ * page, the wardrobe layout and the 种草 label follow the account.
  */
 const preferences = usePreferencesStore()
 const appearance = useThemeStore()
@@ -20,6 +22,15 @@ const MINI = [{ glyph: 'today', label: '今天' }, { glyph: 'wardrobe', label: '
 const THEMES: { value: ThemeMode; label: string }[] = [{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }]
 function pickBar(value: NavLabels) { if (preferences.navLabels !== value) { preferences.navLabels = value; playSound('tick') } }
 function pickTheme(value: ThemeMode) { if (appearance.mode !== value) { appearance.mode = value; playSound('tick') } }
+// 打开鱼搭先看哪一页、衣柜平铺还是衣架（server 设计 2026-12-02-账号偏好）：存在账号上，换设备也一样，选了就保存。
+const LAYOUTS: { value: WardrobeLayout; label: string }[] = [{ value: 'grid', label: '平铺' }, { value: 'rack', label: '衣架' }]
+const savingAccountView = ref(false)
+async function pickAccountView(patch: { startPage?: StartPage; wardrobeLayout?: WardrobeLayout }) {
+  savingAccountView.value = true
+  try { await saveAccountPreferences(patch); playSound('tick') }
+  catch (cause) { message.error(cause instanceof Error ? cause.message : '没有保存成功，请再试一次。') }
+  finally { savingAccountView.value = false }
+}
 // 种草的叫法（#197）：网上看中、还没买的衣服在衣柜里叫什么。存在账号上，只改显示。
 const { message } = App.useApp()
 const labelDraft = ref(wantedLabel.value)
@@ -60,6 +71,17 @@ async function saveLabel(value = labelDraft.value) {
     </section>
 
     <section class="settings-group">
+      <header class="settings-group-head"><h3>打开鱼搭先看</h3><p>打开鱼搭或登录后先进哪一页。跟随账号，换手机、换电脑也一样。</p></header>
+      <a-select class="start-page-select" :value="accountPreferences?.startPage ?? 'today'" :options="START_PAGE_OPTIONS" :disabled="!accountPreferences || savingAccountView" aria-label="打开鱼搭先看" @change="pickAccountView({ startPage: $event as StartPage })" />
+      <p v-if="accountPreferences?.startPage === 'last'" class="settings-hint">回到上次离开时停留的页面；镜头试穿、添加衣物这类一次性页面不算，没有记录时先进“今天”。</p>
+    </section>
+
+    <section class="settings-group">
+      <header class="settings-group-head"><h3>衣柜展示方式</h3><p>在衣柜顶部切换也会一并保存。跟随账号。</p></header>
+      <a-segmented :value="accountPreferences?.wardrobeLayout ?? cachedWardrobeLayout()" :options="LAYOUTS" :disabled="!accountPreferences || savingAccountView" aria-label="衣柜展示方式" @change="pickAccountView({ wardrobeLayout: $event as WardrobeLayout })" />
+    </section>
+
+    <section class="settings-group">
       <header class="settings-group-head"><h3>“种草”的叫法</h3><p>网上看中、还没买的衣服可以存进衣柜，它们不参与推荐和统计。这里改它们在衣柜里显示的名字，最多 {{ WANTED_LABEL_MAX }} 个字，清空恢复“{{ DEFAULT_WANTED_LABEL }}”。</p></header>
       <div class="wanted-label-row">
         <a-input v-model:value="labelDraft" class="wanted-label-input" :maxlength="WANTED_LABEL_MAX" :placeholder="DEFAULT_WANTED_LABEL" aria-label="种草的叫法" allow-clear @press-enter="saveLabel()" />
@@ -70,6 +92,8 @@ async function saveLabel(value = labelDraft.value) {
   </div>
 </template>
 <style scoped>
+.start-page-select { width: 200px; max-width: 100%; }
+.settings-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .wanted-label-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wanted-label-input.ant-input-affix-wrapper { width: 180px; max-width: 100%; }
 .look-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
