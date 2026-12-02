@@ -2,7 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { App } from 'ant-design-vue'
-import { ArrowLeftOutlined, BulbOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, FolderAddOutlined, HeartOutlined, MoreOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { ArrowLeftOutlined, BulbOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, AppstoreAddOutlined, FolderAddOutlined, HeartOutlined, MoreOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons-vue'
 import PageTitle from '../shell/PageTitle.vue'
 import { goBack } from '../shell/goBack'
 import CollectionPicker from '../components/collections/CollectionPicker.vue'
@@ -21,6 +21,9 @@ import { FAMILY_SWATCH, familyFromName } from '../wardrobe/rack'
 import { wantedLabel } from '../wardrobe/wanted'
 import { CLOTHING_ROLES, ROLE_OPTIONS, STANCE_LABEL, badge, boxStyle, itemChips } from '../inspiration/labels'
 import { wantFromCrop } from '../inspiration/wantFromCrop'
+import { SPLIT_MAX, SPLIT_MIN, useSplit } from '../inspiration/useSplit'
+import SplitProgress from '../inspiration/SplitProgress.vue'
+import '../inspiration/select-bar.css'
 
 /**
  * 一张穿搭收藏（体验改版，2026-11-23）：截图上标出每一件，点标记或卡片互相高亮；下面按 衣服 / 配饰 / 姿势 / 怎么穿 分组。
@@ -36,6 +39,8 @@ const savingNote = ref(false)
 const picking = ref(false)
 const collections = ref<Collection[]>([])
 const replicaEnabled = ref(false)
+const split = useSplit(item, replicaEnabled)
+const splitRefresh = ref(0)
 
 // ---- 轮询（先声明：load() 一开始就会 stopPolling） ----
 let timer = 0
@@ -117,9 +122,42 @@ const order = computed(() => new Map(items.value.map((i, n) => [i.index, n + 1])
 const marks = computed(() => items.value.map(i => ({ item: i, style: boxStyle(i.box) })).filter(m => m.style))
 const cards = ref<HTMLElement | null>(null)
 function select(index: number, from: 'mark' | 'card') {
+  if (split.active.value) { pickForSplit(index); return }
   active.value = active.value === index ? null : index
   playSound('tick')
   if (from === 'mark' && active.value !== null) void nextTick(() => cards.value?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }))
+}
+// ---- 整套收下：勾选模式 ----
+const loadingSplit = ref(false)
+async function startSplit() {
+  if (loadingSplit.value) return
+  loadingSplit.value = true; editing.value = false; active.value = null
+  try { await split.enter(); playSound('tick') } finally { loadingSplit.value = false }
+}
+function pickForSplit(index: number) {
+  const piece = items.value.find(i => i.index === index)
+  if (!piece) return
+  if (!split.selectable(piece)) { message.info('这一件没有可用的小图，没法收'); return }
+  if (!split.toggle(piece)) { message.info(`一次最多收 ${SPLIT_MAX} 件`); return }
+  playSound('tick')
+}
+async function confirmSplit() {
+  if (!item.value || split.count.value < SPLIT_MIN) { message.info(`至少选 ${SPLIT_MIN} 件`); return }
+  const fresh = split.freshCount.value; const reused = split.reusedCount.value
+  const line = await split.quotaLine()
+  const where = split.wanted.value ? wantedLabel.value : '衣柜'
+  modal.confirm({
+    title: `收下这 ${split.count.value} 件？`,
+    content: `新收 ${fresh} 件（收进${where}），用衣柜里已有的 ${reused} 件。新收的每件一般用 1～2 次，复用的不花次数。${line}整理好后自动存成一套搭配，可以先离开页面。`,
+    okText: '收下', cancelText: '再看看',
+    async onOk() {
+      try {
+        await split.submit()
+        message.success('正在整理，好了会自动存成搭配')
+        split.leave(); splitRefresh.value++
+      } catch (cause) { playSound('error'); message.error(cause instanceof Error ? cause.message : '没有收下，请重试。') }
+    },
+  })
 }
 // ---- 自己管理标记（体验改版）：挪框、调大小、补一件、改部位/品类/颜色、删掉；零模型调用，松手即存 ----
 const editing = ref(false)
@@ -291,17 +329,30 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
             <small v-if="analysis.seasons.length || analysis.occasions.length">{{ [...analysis.seasons, ...analysis.occasions].join(' · ') }}</small>
           </div>
 
+          <SplitProgress :inspiration-id="item.id" :refresh-key="splitRefresh" />
+          <div v-if="split.available.value && !editing" class="ix-split">
+            <a-button v-if="!split.active.value" :loading="loadingSplit" @click="startSplit"><AppstoreAddOutlined /> 整套收下</a-button>
+            <template v-else>
+              <p>点选要收的几件，配饰默认没选</p>
+              <a-button type="text" size="small" @click="split.leave()">取消</a-button>
+            </template>
+          </div>
+
           <section v-if="clothes.length" class="ix-sec" aria-label="衣服">
             <h3>衣服 <small>{{ clothes.length }}</small></h3>
             <div ref="cards" class="ix-cards">
-              <article v-for="piece in clothes" :key="piece.index" class="ix-card" :class="{ on: active === piece.index }" :data-index="piece.index" @click="select(piece.index, 'card')">
-                <div class="ix-card-img"><img v-image-loading v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" /><em>{{ badge(order.get(piece.index) || 0) }}</em></div>
+              <article v-for="piece in clothes" :key="piece.index" class="ix-card" :class="{ on: active === piece.index, pick: split.active.value, chosen: split.selected.value.has(piece.index), off: split.active.value && !split.selectable(piece) }" :data-index="piece.index" @click="select(piece.index, 'card')">
+                <div class="ix-card-img"><img v-image-loading v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" /><em>{{ badge(order.get(piece.index) || 0) }}</em><i v-if="split.active.value && split.selected.value.has(piece.index)" class="ix-tick"><CheckOutlined /></i></div>
                 <div class="ix-card-body">
                   <b>{{ piece.category || '一件衣服' }}</b>
                   <span v-if="piece.primaryColor" class="ix-color"><i :style="{ background: swatch(piece.primaryColor) }"></i>{{ [piece.primaryColor, ...piece.secondaryColors].join('、') }}</span>
                   <span v-if="itemChips(piece).length" class="ix-chips"><em v-for="chip in itemChips(piece)" :key="chip">{{ chip }}</em></span>
                   <p v-if="piece.description">{{ piece.description }}</p>
-                  <a-button v-if="piece.cropUrl" size="small" class="ix-want" :type="wanted.has(piece.index) ? 'text' : 'default'" :disabled="wanted.has(piece.index)" :loading="wanting === piece.index" @click.stop="want(piece)">
+                  <div v-if="split.active.value && split.similar.value.has(piece.index) && split.selected.value.has(piece.index)" class="ix-reuse" @click.stop>
+                    <small>用我衣柜里的：{{ split.similar.value.get(piece.index)!.name }}</small>
+                    <a-segmented size="small" :value="split.reuse.value.has(piece.index) ? 'reuse' : 'new'" :options="[{ label: '用已有的', value: 'reuse' }, { label: '收新的', value: 'new' }]" @change="(v: string | number) => split.setReuse(piece.index, v === 'reuse')" />
+                  </div>
+                  <a-button v-if="piece.cropUrl && !split.active.value" size="small" class="ix-want" :type="wanted.has(piece.index) ? 'text' : 'default'" :disabled="wanted.has(piece.index)" :loading="wanting === piece.index" @click.stop="want(piece)">
                     <template v-if="wanted.has(piece.index)"><CheckOutlined /> 已收进{{ wantedLabel }}</template>
                     <template v-else><HeartOutlined /> 收进{{ wantedLabel }}</template>
                   </a-button>
@@ -313,10 +364,10 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
           <section v-if="accessories.length" class="ix-sec" aria-label="配饰">
             <h3>配饰 <small>{{ accessories.length }}</small></h3>
             <div class="ix-accs">
-              <button v-for="piece in accessories" :key="piece.index" type="button" class="ix-acc" :class="{ on: active === piece.index }" :aria-pressed="active === piece.index" @click="select(piece.index, 'card')">
+              <button v-for="piece in accessories" :key="piece.index" type="button" class="ix-acc" :class="{ on: active === piece.index, chosen: split.selected.value.has(piece.index), off: split.active.value && !split.selectable(piece) }" :aria-pressed="split.active.value ? split.selected.value.has(piece.index) : active === piece.index" @click="select(piece.index, 'card')">
                 <img v-image-loading v-if="piece.cropUrl" :src="mediaUrl(piece.cropUrl)" alt="" loading="lazy" />
                 <span><b>{{ piece.category }}</b><small>{{ [piece.primaryColor, piece.description].filter(Boolean).join(' · ') }}</small></span>
-                <em>{{ badge(order.get(piece.index) || 0) }}</em>
+                <em><CheckOutlined v-if="split.active.value && split.selected.value.has(piece.index)" /><template v-else>{{ badge(order.get(piece.index) || 0) }}</template></em>
               </button>
             </div>
           </section>
@@ -363,6 +414,12 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
       </section>
     </div>
   </div>
+  <Transition name="insp-bar">
+    <div v-if="split.active.value" class="insp-bar ix-splitbar" role="toolbar" aria-label="整套收下">
+      <a-segmented size="small" :value="split.wanted.value ? 'wanted' : 'owned'" :options="[{ label: `收进${wantedLabel}`, value: 'wanted' }, { label: '这些我都有', value: 'owned' }]" @change="(v: string | number) => { split.wanted.value = v === 'wanted' }" />
+      <a-button type="primary" :disabled="split.count.value < SPLIT_MIN" :loading="split.submitting.value" @click="confirmSplit">{{ split.count.value < SPLIT_MIN ? `至少选 ${SPLIT_MIN} 件` : `收下这 ${split.count.value} 件` }}</a-button>
+    </div>
+  </Transition>
   <CollectionPicker v-if="item" :open="picking" kind="INSPIRATION" :ref-id="item.id" :selected="item.collectionIds" @close="picking = false" @changed="collectionsChanged" />
 </template>
 
@@ -420,6 +477,19 @@ watch(id, () => { if (id.value) void load() }, { immediate: true })
 .ix-chips em { padding: 0 6px; border-radius: 6px; background: var(--surface-alt); color: var(--muted-strong); font-size: 11px; font-style: normal; line-height: 18px; }
 .ix-card-body p { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ix-want.ant-btn { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; gap: 4px; padding-inline: 8px; }
+
+/* 整套收下 */
+.ix-split { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ix-split p { flex: 1; margin: 0; color: var(--muted); font-size: 13px; }
+.ix-split .ant-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ix-card.pick, .ix-acc { cursor: pointer; }
+.ix-card.chosen, .ix-acc.chosen { box-shadow: 0 0 0 2px var(--ink); }
+.ix-card.off, .ix-acc.off { opacity: .45; cursor: not-allowed; }
+.ix-tick { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 12px; }
+.ix-reuse { display: grid; gap: 4px; margin-top: auto; }
+.ix-reuse small { color: var(--muted-strong); font-size: 12px; }
+.ix-splitbar.insp-bar { padding-left: 10px; max-width: calc(100vw - 24px); }
+@media (max-width: 899px) { .ix-splitbar.insp-bar.insp-bar-enter-from, .ix-splitbar.insp-bar.insp-bar-leave-to { transform: translateY(16px); } .ix-splitbar.insp-bar { left: 12px; right: 12px; transform: none; justify-content: space-between; border-radius: 18px; } .ix-splitbar.insp-bar .ant-btn { flex: none; } }
 
 /* 配饰：一行一件 */
 .ix-accs { display: grid; gap: 8px; }
