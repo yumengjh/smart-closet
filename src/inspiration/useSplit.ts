@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { activeCloset } from '../services/activeCloset'
 import { closetApi } from '../services/api'
 import { inspirationApi, type Inspiration, type InspirationItem, type InspirationSplit } from '../services/inspirations'
@@ -20,7 +20,9 @@ export function useSplit(item: Ref<Inspiration | null>, replicaEnabled: Ref<bool
   const similar = ref(new Map<number, { garmentId: string; name: string }>())
   const wanted = ref(true)
   const submitting = ref(false)
+  /** 同一次提交的重试沿用同一个键；改了勾选、复用或收进哪里就换新的，免得服务端判为内容冲突。 */
   let key = ''
+  watch(wanted, () => { key = '' })
 
   const pieces = computed<InspirationItem[]>(() => item.value?.analysis?.items || [])
   const withCrop = computed(() => pieces.value.filter(piece => !!piece.cropUrl))
@@ -60,13 +62,13 @@ export function useSplit(item: Ref<Inspiration | null>, replicaEnabled: Ref<bool
     const next = new Set(selected.value)
     if (next.has(piece.index)) next.delete(piece.index)
     else { if (next.size >= SPLIT_MAX) return false; next.add(piece.index) }
-    selected.value = next; return true
+    selected.value = next; key = ''; return true
   }
   function setReuse(index: number, on: boolean) {
     const next = new Map(reuse.value)
     const found = similar.value.get(index)
     if (on && found) next.set(index, found.garmentId); else next.delete(index)
-    reuse.value = next
+    reuse.value = next; key = ''
   }
 
   async function quotaLine() {
