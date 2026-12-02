@@ -61,6 +61,13 @@ export type InspirationMatches = {
   replica: { garmentIds: string[]; missing: { index: number; role: string; category: string; description: string }[]; missingMain: boolean }
 }
 export const MATCH_GRADE_LABEL: Record<MatchGrade, string> = { VERY_CLOSE: '很像', CLOSE: '接近', SAME_KIND: '同类' }
+export type SplitPiece = { index: number; garmentId: string | null; reused: boolean; state: 'PENDING' | 'READY' | 'FAILED' }
+/** 整套收下（2026-12-02）：一次把拆出的几件收进衣柜，全部整理完自动存成搭配。 */
+export type InspirationSplit = {
+  id: string; inspirationId: string | null; status: 'PENDING' | 'SAVED' | 'FAILED'; wanted: boolean; name: string
+  outfitId: string | null; createdAt: number | string; finishedAt: number | string | null; pieces: SplitPiece[]
+}
+export type SplitRequest = { items: { index: number; reuseGarmentId?: string }[]; wanted: boolean; name?: string }
 export type InspirationPage = { items: Inspiration[]; nextCursor: string | null; total: number; max: number }
 export type CollectionKind = 'OUTFIT' | 'INSPIRATION'
 export type Collection = {
@@ -128,6 +135,8 @@ export const inspirationApi = {
   /** 哪些入口要显示：复刻默认关闭（服务端 closet.inspiration.replica-enabled）。 */
   capabilities: () => request<{ replica: boolean }>('/api/inspirations/capabilities'),
   matches: (id: string) => request<InspirationMatches>(`/api/inspirations/${encodeURIComponent(id)}/matches`),
+  split: (id: string, body: SplitRequest, key: string) => request<InspirationSplit>(`/api/inspirations/${encodeURIComponent(id)}/splits`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: json(body) }),
+  splits: (id: string) => request<InspirationSplit[]>(`/api/inspirations/${encodeURIComponent(id)}/splits`),
   poseCard: (id: string) => request<Pose>(`/api/inspirations/${encodeURIComponent(id)}/pose-card`, { method: 'POST' }),
 }
 
