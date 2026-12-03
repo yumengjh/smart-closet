@@ -5,7 +5,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { App } from 'ant-design-vue'
 import { outfitMarkApi } from '../services/inspirations'
 import { useRouter } from 'vue-router'
-import { AppstoreAddOutlined, CameraOutlined, CheckCircleFilled, CloseOutlined, RightOutlined, SkinOutlined, SwapOutlined, UndoOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { AppstoreAddOutlined, CameraOutlined, CheckCircleFilled, CloseOutlined, LoadingOutlined, RightOutlined, SkinOutlined, SwapOutlined, UndoOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import RecommendIntentBar from '../recommend/RecommendIntentBar.vue'
 import SituationEcho from '../recommend/SituationEcho.vue'
 import { latestRequest } from '../recommend/latest'
@@ -36,7 +36,7 @@ const state = ref<DeckState | null>(null)
 const view = computed(() => state.value?.view ?? null)
 const queue = computed(() => state.value?.queue ?? [])
 const index = computed({ get: () => state.value?.index ?? 0, set: value => { if (state.value) state.value.index = value } })
-const loading = ref(true); const error = ref(''); const busy = ref(false)
+const loading = ref(true); const error = ref(''); const busy = ref(false); const trying = ref(false)
 let switchTimer: ReturnType<typeof setTimeout> | undefined
 const worn = ref<WornToday | null>(null); const showDeck = ref(true)
 const undo = ref<{ index: number } | null>(null); let undoTimer = 0
@@ -158,9 +158,16 @@ async function wear(outfit: RecommendedOutfit, el: HTMLElement | null, via: 'swi
 /** 保存为“我的搭配”；已经存过的同一套直接复用，返回搭配 id。 */
 /** outfitScene 只用到名称和衣物 id，所以“今天穿了”的本机记录也能直接保存。 */
 type Savable = { name: string; logId?: string | null; garments: { id: string }[] }
-async function save(outfit: Savable, quiet = false): Promise<string | null> {
+// 同一套正在保存时复用同一个请求（#309）：网络慢时连点「穿上看看」或 ☆ 不会存出好几套；服务端对同一推荐日志、同一组衣物也会复用已有搭配。
+const saving = new Map<string, Promise<string | null>>()
+function save(outfit: Savable, quiet = false): Promise<string | null> {
   const key = outfit.garments.map(g => g.id).sort().join(',')
-  const existing = savedIds.get(key); if (existing) { if (!quiet) message.info('这套已经在我的搭配里了。'); return existing }
+  const existing = savedIds.get(key); if (existing) { if (!quiet) message.info('这套已经在我的搭配里了。'); return Promise.resolve(existing) }
+  let pending = saving.get(key)
+  if (!pending) { pending = saveOnce(outfit, key, quiet).finally(() => saving.delete(key)); saving.set(key, pending) }
+  return pending
+}
+async function saveOnce(outfit: Savable, key: string, quiet: boolean): Promise<string | null> {
   try {
     const scene = await outfitScene(outfit as unknown as RecommendedOutfit)
     const created = await closetApi.saveOutfit(null, null, outfit.name, scene, outfit.logId)
@@ -182,9 +189,17 @@ async function like(outfit: Savable) {
     playSound('pop'); message.success('收进想穿了')
   } catch { playSound('pop'); message.success('已收进我的搭配') }
 }
+/** 穿上看看：先存进我的搭配再去做张图（#309）。进行中不能再点；去之前翻到下一套，回来看到的是新的一套（等同左滑，不发推荐反馈）。 */
 async function tryOn(outfit: Savable) {
-  const id = await save(outfit, true)
-  if (id) void router.push({ path: '/try', query: { outfit: id } })
+  if (trying.value) return
+  trying.value = true
+  try {
+    const id = await save(outfit, true)
+    if (!id) return
+    message.success('已存进我的搭配，去做上身图')
+    if (showDeck.value && queue.value[index.value] === outfit) { index.value++; void refill() }
+    void router.push({ path: '/try', query: { outfit: id } })
+  } finally { trying.value = false }
 }
 function open(outfit: RecommendedOutfit) { detailIndex.value = Math.max(0, queue.value.indexOf(outfit)); detailOpen.value = true }
 function replace(i: number, next: RecommendedOutfit) { if (state.value) state.value.queue = queue.value.map((o, k) => k === i ? next : o) }
@@ -226,7 +241,7 @@ onUnmounted(() => { requests.next(); clearTimeout(switchTimer); clearTimeout(und
         <div class="today-done-collage"><PieceCards :pieces="worn.garments" /></div>
         <h3>今天就穿「{{ worn.name }}」</h3>
         <p>之后的推荐会参考你今天穿了什么。</p>
-        <div class="today-done-actions"><a-button size="large" @click="again">再看看别的</a-button><a-button type="primary" size="large" @click="tryOn(worn)"><SkinOutlined /> 穿上看看</a-button></div>
+        <div class="today-done-actions"><a-button size="large" @click="again">再看看别的</a-button><a-button type="primary" size="large" :loading="trying" @click="tryOn(worn)"><SkinOutlined v-if="!trying" /> 穿上看看</a-button></div>
       </div>
       <template v-else>
         <div v-if="loading" class="today-skeleton" aria-busy="true"><a-skeleton active :paragraph="{ rows: 6 }" /></div>
@@ -243,15 +258,15 @@ onUnmounted(() => { requests.next(); clearTimeout(switchTimer); clearTimeout(und
         </div>
         <template v-else>
           <div v-if="hintOpen" class="today-hint" role="note"><SwapOutlined /><b class="today-hint-text">左滑换一套，右滑就穿它</b><a-button type="text" size="small" aria-label="知道了" @click="dismissHint"><CloseOutlined /></a-button></div>
-          <CoverDeck ref="deck" :outfits="queue" :index="index" :busy="busy" @skip="skip" @wear="wear" @save="o => like(o)" @open="open" />
+          <CoverDeck ref="deck" :outfits="queue" :index="index" :busy="busy || trying" @skip="skip" @wear="wear" @save="o => like(o)" @open="open" />
         </template>
       </template>
       <Transition name="today-undo"><a-button v-if="undo" shape="round" class="today-undo" @click="takeBack"><UndoOutlined /> 撤回</a-button></Transition>
     </section>
 
     <aside class="today-side">
-      <button v-if="showDeck && queue[index]" type="button" class="today-strip" @click="tryOn(queue[index]!)">
-        <span class="today-strip-icon"><SkinOutlined /></span><span><b>穿上看看</b><small>生成这套的上身效果图</small></span><RightOutlined />
+      <button v-if="showDeck && queue[index]" type="button" class="today-strip" :disabled="trying" :aria-busy="trying" @click="tryOn(queue[index]!)">
+        <span class="today-strip-icon"><LoadingOutlined v-if="trying" /><SkinOutlined v-else /></span><span><b>穿上看看</b><small>{{ trying ? '正在存进我的搭配…' : '存进我的搭配，再做上身图' }}</small></span><RightOutlined />
       </button>
       <div class="today-sec"><h2>我的搭配</h2><RouterLink to="/outfits">全部 <RightOutlined /></RouterLink></div>
       <div v-if="saved.length" class="today-saved">
@@ -304,6 +319,7 @@ html .today-chip.ant-btn:not(.on):hover { color: var(--ink); background: var(--s
 .today-sec h2 { margin: 0; font-size: 17px; font-weight: 650; }
 .today-sec a { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--muted); }
 .today-strip { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.today-strip:disabled { cursor: progress; opacity: .72; }
 .today-strip > span:nth-child(2) { flex: 1; min-width: 0; }
 .today-strip b { display: block; font-size: 15px; font-weight: 600; }
 .today-strip small { display: block; color: var(--muted); font-size: 12px; }
