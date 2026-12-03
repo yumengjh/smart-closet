@@ -8,7 +8,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 import {
   LockOutlined, ThunderboltOutlined, LinkOutlined, RobotOutlined, UserOutlined, DashboardOutlined, RightOutlined,
-  DeleteOutlined, CompassOutlined, BgColorsOutlined, ArrowLeftOutlined, DownloadOutlined, SkinOutlined, AuditOutlined, CameraOutlined, CopyOutlined, AppstoreAddOutlined, SafetyCertificateOutlined, QuestionCircleOutlined, LogoutOutlined, MessageOutlined,
+  DeleteOutlined, CompassOutlined, BgColorsOutlined, ArrowLeftOutlined, DownloadOutlined, SkinOutlined, AuditOutlined, CameraOutlined, CopyOutlined, AppstoreAddOutlined, SafetyCertificateOutlined, QuestionCircleOutlined, LogoutOutlined, MessageOutlined, HddOutlined,
 } from '@ant-design/icons-vue'
 import { useClosetStore } from '../stores/closet'
 import { useThemeStore } from '../stores/theme'
@@ -44,6 +44,7 @@ const sections: Section[] = [
   { key: 'account', group: 'account', label: '账号与安全', description: '资料、密码、登录设备和注销。', icon: LockOutlined, hidden: () => isPortableLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsAccountSection.vue')) },
   { key: 'appearance', group: 'account', label: '外观', description: '浅色或深色、导航样式、“种草”的叫法。', icon: BgColorsOutlined, hidden: () => firstLogin.value, value: () => appearance.isDark ? '深色' : '浅色', component: defineAsyncComponent(() => import('./settings/SettingsAppearanceSection.vue')) },
   { key: 'install', group: 'more', label: '安装到桌面', description: '像应用一样从桌面或主屏幕打开鱼搭。', icon: DownloadOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsInstallSection.vue')) },
+  { key: 'localdata', group: 'more', label: '本机数据', description: '清空这台设备上的图片缓存和本机数据。', icon: HddOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsLocalDataSection.vue')) },
   { key: 'portable', group: 'more', label: '在其他设备登录', description: '生成一次性登录链接，发给自己的另一台设备。', icon: LinkOutlined, hidden: () => firstLogin.value || isPortableLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsPortableSection.vue')) },
   { key: 'templates', group: 'admin', label: '搭配模板审核', description: '审核经典搭法模板，通过后参与推荐加分。', icon: AuditOutlined, hidden: () => firstLogin.value || !isAdmin.value, component: defineAsyncComponent(() => import('./AdminTemplatesPage.vue')) },
   { key: 'presets', group: 'admin', label: '预设衣物库', description: '从账号导入常见单品、核对标签与上架，查看覆盖缺口。', icon: AppstoreAddOutlined, hidden: () => firstLogin.value || !isAdmin.value, component: defineAsyncComponent(() => import('./settings/SettingsPresetsSection.vue')) },
