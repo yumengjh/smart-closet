@@ -6,6 +6,8 @@ import { thumbUrl } from '../services/urls'
 import { taskLabels, isProcessing } from '../domain/workflow'
 import { useProcessingStore } from '../stores/processing'
 import { useClosetStore } from '../stores/closet'
+import JobEta from './try/JobEta.vue'
+import { SLOW_RENDER_TEXT } from '../ootd/jobStatus'
 import { isPictureEntry, type WaitingEntry } from '../domain/waiting'
 import { useNotificationStore } from '../stores/notifications'
 import type { ClosetNotification } from '../notifications/api'
@@ -85,7 +87,7 @@ onUnmounted(() => clearInterval(clock))
         <div v-for="entry in active" :key="entry.key" class="inbox-item">
           <a-button type="text" block class="inbox-row processing" @click="emit('visit', entry)">
             <span class="inbox-state"><span class="inbox-ring" /></span>
-            <span class="inbox-copy"><strong>{{ entry.title }}</strong><span>{{ entry.stage }}</span><span class="inbox-bar"><i :class="{ determinate: entry.progress !== undefined }" :style="entry.progress !== undefined ? { width: `${Math.max(3, Math.round(entry.progress * 100))}%` } : undefined" /></span><small>已等待 {{ waited(entry.startedAt) }}<template v-if="isPictureEntry(entry)"> · {{ entry.note }}</template></small></span>
+            <span class="inbox-copy"><strong>{{ entry.title }}</strong><span>{{ entry.stage }}</span><span class="inbox-bar"><i :class="{ determinate: entry.progress !== undefined }" :style="entry.progress !== undefined ? { width: `${Math.max(3, Math.round(entry.progress * 100))}%` } : undefined" /></span><small>已等待 {{ waited(entry.startedAt) }}<template v-if="isPictureEntry(entry)"> · <JobEta v-if="entry.eta" :kind="entry.eta.kind" :tier="entry.eta.tier" :started-at="entry.startedAt" :slow-text="SLOW_RENDER_TEXT" /><template v-else>{{ entry.note }}</template></template></small></span>
             <span class="inbox-action">{{ actionLabel(entry) }}<RightOutlined /></span>
           </a-button>
           <span class="inbox-remove-space" aria-hidden="true" />

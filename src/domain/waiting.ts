@@ -4,6 +4,7 @@ import type { RenderJob } from '../services/platform'
 import type { BatchRecognize } from '../services/api'
 import { albumJobHref } from '../try/routes.ts'
 import type { CreationJob } from '../creation/types.ts'
+import { jobTier, type EtaKind, type EtaTier } from './eta.ts'
 
 export type WaitingEntry = {
   key: string; kind: 'task' | 'batch' | 'render' | 'creation' | 'bulk'; id: string; title: string; startedAt: number
@@ -15,6 +16,8 @@ export type WaitingEntry = {
   makeEffect?: 'outfit' | 'creative'
   /** 0..1 when the work can say how far it is (bulk re-recognition). */
   progress?: number
+  /** 做张图进行中时的等待提示键（种类与档位），界面据此显示“预计还要约 N 秒”。 */
+  eta?: { kind: EtaKind; tier: EtaTier }
 }
 const running = (status: string) => ['QUEUED', 'RUNNING', 'CANCEL_REQUESTED'].includes(status)
 export const batchIsProcessing = (batch: IntakeBatch) =>
@@ -68,6 +71,7 @@ export function renderEntry(job: RenderJob): WaitingEntry {
     note: state === 'processing' ? '通常 1 分钟左右，好了会提醒你' : job.error || '', read: false, childIds: [],
     href: job.purpose === 'BASELINE' ? '/settings?section=personal' : albumJobHref(job.id),
     thumb: state === 'ready' && job.mediaUrl ? job.mediaUrl : undefined,
+    ...(state === 'processing' && job.status !== 'CANCEL_REQUESTED' ? { eta: { kind: job.purpose === 'BASELINE' ? 'RENDER_BASELINE' as const : 'RENDER_OOTD' as const, tier: jobTier(job) } } : {}),
     ...(job.purpose !== 'BASELINE' && job.summary?.kind !== 'ADJUST' ? { makeEffect: 'outfit' as const } : {}) }
 }
 
@@ -87,7 +91,8 @@ export function creationEntry(job: CreationJob): WaitingEntry {
     : job.status === 'UNKNOWN' ? '结果待确认，不会自动重做' : '没做成，可以再试一次'
   return { key: `creation:${job.id}`, kind: 'creation', id: job.id, title: ['作品', job.templateName].filter(Boolean).join(' · '),
     startedAt: job.createdAtMs, state, stage, note: state === 'processing' ? '通常 1 分钟左右，好了会提醒你' : (job.errorMessage || '').trim().slice(0, 60),
-    read: false, childIds: [], href: albumJobHref(job.id), thumb: state === 'ready' && job.mediaUrl ? job.mediaUrl : undefined, makeEffect: 'creative' }
+    read: false, childIds: [], href: albumJobHref(job.id), thumb: state === 'ready' && job.mediaUrl ? job.mediaUrl : undefined, makeEffect: 'creative',
+    ...(state === 'processing' ? { eta: { kind: 'CREATION' as const, tier: jobTier(job) } } : {}) }
 }
 
 /** One entry for a whole batch of re-recognitions, so hundreds of tasks do not flood the centre (the tasks are its children). */

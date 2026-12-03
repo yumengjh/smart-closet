@@ -28,7 +28,7 @@ function target() {
 }
 function finish(item: SendOff) {
   clear(); shown.value = null; sendOff.land(item.id); playSound('drop')
-  message.info({ content: '已开始生成，通常 1 分钟左右。可以先逛逛，好了右上角会提醒你。', duration: 4 })
+  message.info({ content: '已开始生成。可以先逛逛，好了右上角会提醒你。', duration: 4 })
 }
 function fly(item: SendOff) {
   if (shown.value?.id !== item.id || phase.value === 'fly') return

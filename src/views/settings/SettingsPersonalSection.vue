@@ -13,6 +13,9 @@ import { useRenderTiers } from '../../ootd/useRenderTiers'
 import { useBillingStore } from '../../billing/store'
 import { imageErrorMessage, offerImagePurchase } from '../../billing/imageQuota'
 import RenderTierPicker from '../../components/try/RenderTierPicker.vue'
+import JobEta from '../../components/try/JobEta.vue'
+import { SLOW_RENDER_TEXT, showsEta } from '../../ootd/jobStatus'
+import { jobTier } from '../../domain/eta'
 const { message, modal } = App.useApp(), processing = useProcessingStore(), sendOff = useSendOffStore()
 const profile = ref<Profile>({ revision: 0, sex: null, heightCm: null, weightKg: null, bodyShape: null, measurements: {}, preferences: {}, defaultBaselineId: null })
 const savedProfile=ref('');const dirty=computed(()=>JSON.stringify(profile.value)!==savedProfile.value)
@@ -194,6 +197,7 @@ onUnmounted(()=>{clearInterval(timer);if(photoPreview.value)URL.revokeObjectURL(
               <a-tag :color="b.currentDefault ? 'success' : b.status === 'CANDIDATE' ? 'warning' : 'default'">{{ b.currentDefault ? '默认' : b.status === 'CANDIDATE' ? '待确认' : b.status === 'CONFIRMED' ? '已确认' : states[jobFor(b)?.status || ''] || (b.status === 'GENERATING' ? '生成中' : b.status) }}</a-tag>
               <span>{{ b.profile.sex === 'MALE' ? '男性形象' : '女性形象' }}</span><span class="muted">资料版本 {{ b.profile.profileRevision }}</span>
             </div>
+            <p v-if="jobFor(b) && showsEta(jobFor(b)!)" class="baseline-eta" role="status"><JobEta kind="RENDER_BASELINE" :tier="jobTier(jobFor(b)!)" :started-at="jobFor(b)!.createdAt" :slow-text="SLOW_RENDER_TEXT" /></p>
             <a-alert v-if="jobFor(b)?.error" type="error" :message="jobFor(b)?.error || '生成未完成'" show-icon />
             <a-alert v-if="fallbackMessage(b)" type="info" :message="fallbackMessage(b)" show-icon />
             <a-alert v-if="isStale(b)" type="warning" message="基于旧资料生成" />
@@ -218,6 +222,7 @@ onUnmounted(()=>{clearInterval(timer);if(photoPreview.value)URL.revokeObjectURL(
   <a-modal :open="!!renaming" title="编辑形象" ok-text="保存" cancel-text="取消" width="360px" @ok="rename" @cancel="renaming=null"><a-form layout="vertical"><a-form-item label="形象名称"><a-input v-model:value="renameValue" :maxlength="20" /></a-form-item><a-form-item label="形象性别"><a-radio-group v-model:value="editSex" :options="sexOptions" /></a-form-item><p class="muted">修改性别会更新形象资料，不会重画已有图片。</p></a-form></a-modal>
 </template>
 <style scoped>
+.baseline-eta { margin: 0; color: var(--muted); font-size: 13px; }
 .settings-field-note { margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted-copy); }
 .reference-pick { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .reference-select { flex: 1; min-width: 200px; max-width: 360px; }

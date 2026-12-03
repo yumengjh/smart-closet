@@ -6,6 +6,9 @@ import { App } from 'ant-design-vue'
 import { CameraOutlined, SwapOutlined, LeftOutlined, PictureOutlined, DownloadOutlined, DeleteOutlined, PlusOutlined, ExpandOutlined, CompressOutlined, InfoCircleOutlined, LoadingOutlined, BorderOutlined, ColumnWidthOutlined, EyeOutlined, EyeInvisibleOutlined, RightOutlined, PoweroffOutlined, CheckCircleFilled, ExclamationCircleFilled, BulbOutlined, SoundOutlined, SoundFilled, WifiOutlined, CloseOutlined, EllipsisOutlined, ClearOutlined, LayoutOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { tryOnApi, emergencyStop, duration, finished, mediaUrl, type Candidate, type Capabilities, type Look, type LookCategory, type Media, type Prepared, type Selection, type Session } from '../tryon/api'
 import { useRealtimeOffer } from '../tryon/realtimeOffer'
+import { StartTiming } from '../tryon/startTiming'
+import { reportRealtimeStart } from '../services/eta'
+import JobEta from '../components/try/JobEta.vue'
 import { TryOnCamera } from '../tryon/camera'
 import { frameCanvas, photo, startRecording, type Recorder } from '../tryon/recording'
 import { setTryOnAccess, tryOnAccess } from '../tryon/access'
@@ -87,6 +90,7 @@ const temporary = ref<{ id: string; imageUrl: string; expiresAtMs: number; role?
 const recording = ref(false), recordingBusy = ref(false), recordingSeconds = ref(0), uploadedBytes = ref(0), recordingError = ref('')
 const selectedOutfit = ref<string | null>(null), selectingOutfit = ref<string | null>(null), pendingOutfit = ref<string | null>(null), preparing = ref(false)
 const captureMode = ref<CaptureMode>('拍照'), busyPhase = ref(''), latestBusy = ref(false), startupStage = ref<StartupStage | undefined>()
+const startTiming = new StartTiming(reportRealtimeStart), startedAtMs = ref(0)
 const silentChoice = ref(false), microphoneError = ref(''), now = ref(Date.now()), historyFilter = ref('全部')
 let camera: TryOnCamera | undefined, recorder: Recorder | undefined, action = 0, pulseRunning = false, pulseAgain = false, pulseTimer = 0, clockTimer = 0, rebuildTimer = 0, disposed = false, searchTimer = 0, garmentRequest = 0
 const live = computed(() => !finished(lease.value))
@@ -527,6 +531,7 @@ const selectedChips = computed<SelectedChip[]>(() => selected.value.map(s => {
 }))
 const billing = useBillingStore()
 function fail(cause: unknown) {
+  startTiming.finish('FAILED'); startedAtMs.value = 0
   if (disposed) return
   error.value = cause instanceof Error ? cause.message : '操作暂时未完成，请稍后再试。'
   if ((cause as { code?: string })?.code === 'TRYON_QUOTA_EXCEEDED' && tierPaid.value) {
@@ -579,7 +584,7 @@ async function openCamera() {
   try {
     if (selectedTier.value === 'PREMIUM' && !await confirmPremium()) return
     if (attempt !== action || disposed || document.hidden || !host.value) return
-    camera ??= new TryOnCamera(host.value, () => { if (!finished(lease.value)) { frameReady.value = true; busyPhase.value = ''; void pulse() } }, cause => { fail(cause); if (live.value) void stop(true) }, stage => { startupStage.value = stage; if (live.value) { busyPhase.value = stageLabel[stage]; void pulse() } })
+    camera ??= new TryOnCamera(host.value, () => { if (!finished(lease.value)) { startTiming.finish('OK'); startedAtMs.value = 0; frameReady.value = true; busyPhase.value = ''; void pulse() } }, cause => { fail(cause); if (live.value) void stop(true) }, stage => { startupStage.value = stage; if (live.value) { busyPhase.value = stageLabel[stage]; void pulse() } })
     camera.onSize = (source, width, height) => { sizes.value = { ...sizes.value, [source]: width / height } }
     await camera.setAspect(presetOf(aspect.value))
     if (attempt !== action || disposed || document.hidden) return
@@ -630,16 +635,17 @@ async function begin() {
       if (premiumNetworkNoticeNeeded()) { message.info('高质量需要较好的网络，建议用 Wi-Fi'); savePremiumNetworkNotice() }
     }
     let p: Prepared, s: Session
-    if (offered.value && lease.value && prepared.value) { p = prepared.value; s = await tryOnApi.accept(lease.value.id) }
+    if (offered.value && lease.value && prepared.value) { p = prepared.value; startedAtMs.value = startTiming.begin(selectedTier.value); s = await tryOnApi.accept(lease.value.id) }
     else {
       p = await build()
       if (attempt !== action || disposed || document.hidden) return
       applyPrepared(p); busyPhase.value = '正在申请试穿名额…'
+      startedAtMs.value = startTiming.begin(selectedTier.value)
       s = await tryOnApi.start(p, crypto.randomUUID(), tierChoices.value.length ? selectedTier.value : undefined)
       track('try_live_start', { source: liveSource(selected.value, Boolean(selectedOutfit.value)) })
     }
     if (attempt !== action || disposed || document.hidden) { emergencyStop(s.id); return }
-    if (s.state === 'QUEUED') queuedSession = s
+    if (s.state === 'QUEUED') { queuedSession = s; startTiming.discard(); startedAtMs.value = 0 }
     lease.value = s
     lastPulseAt = Date.now()
     if (s.vendor === 'DECART' && !premiumConsent()) throw new Error('请先同意高质量试穿的数据处理说明。')
@@ -664,6 +670,7 @@ async function pulse() {
     if (finished(state)) endingSessionId.value = undefined
     if (state.vendor === 'DECART' && state.state === 'GENERATING') camera?.setDeadline(state.id, state.deadlineAtMs)
     if (finished(state) || ['STOPPING', 'UNKNOWN'].includes(state.state)) {
+      startTiming.finish('FAILED'); startedAtMs.value = 0
       const ended = endedMessage(state)
       if (ended) error.value = ended
       frameReady.value = false; void finishRecording(true); await camera?.stop(); await refresh()
@@ -703,6 +710,7 @@ function stop(interrupted = false): Promise<void> {
   return stopping
 }
 async function stopNow(interrupted: boolean) {
+  startTiming.finish('CANCELLED'); startedAtMs.value = 0
   action++; busy.value = false; busyPhase.value = ''; frameReady.value = false; startupStage.value = undefined
   const current = lease.value
   if (current && !finished(current)) endingSessionId.value = current.id
@@ -1011,7 +1019,7 @@ onMounted(() => {
   for (const el of [stageArea.value, stage.value, dock.value, topbar.value]) if (el) layoutObserver.observe(el)
   measure(); layoutQuery.addEventListener('change', syncNarrow); portraitQuery.addEventListener('change', syncDevice); coarseQuery.addEventListener('change', syncDevice); document.addEventListener('fullscreenchange', syncFullscreen)
 })
-onBeforeUnmount(() => { disposed = true; action++; stopPose(); if (importPreview.value) URL.revokeObjectURL(importPreview.value); layoutObserver?.disconnect(); layoutQuery.removeEventListener('change', syncNarrow); portraitQuery.removeEventListener('change', syncDevice); coarseQuery.removeEventListener('change', syncDevice); document.removeEventListener('fullscreenchange', syncFullscreen); flyDone(); offAccount(); clearInterval(pulseTimer); clearInterval(clockTimer); clearTimeout(rebuildTimer); clearTimeout(searchTimer); document.removeEventListener('visibilitychange', background); window.removeEventListener('pagehide', background); if (lease.value && !finished(lease.value)) emergencyStop(lease.value.id); void finishRecording(true); void camera?.dispose() })
+onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action++; stopPose(); if (importPreview.value) URL.revokeObjectURL(importPreview.value); layoutObserver?.disconnect(); layoutQuery.removeEventListener('change', syncNarrow); portraitQuery.removeEventListener('change', syncDevice); coarseQuery.removeEventListener('change', syncDevice); document.removeEventListener('fullscreenchange', syncFullscreen); flyDone(); offAccount(); clearInterval(pulseTimer); clearInterval(clockTimer); clearTimeout(rebuildTimer); clearTimeout(searchTimer); document.removeEventListener('visibilitychange', background); window.removeEventListener('pagehide', background); if (lease.value && !finished(lease.value)) emergencyStop(lease.value.id); void finishRecording(true); void camera?.dispose() })
 </script>
 
 <template>
@@ -1123,6 +1131,7 @@ onBeforeUnmount(() => { disposed = true; action++; stopPose(); if (importPreview
                 <div v-else-if="notice === 'connecting'" key="connecting" class="tryon-notice is-progress" role="status">
                   <strong><LoadingOutlined spin /> {{ busyPhase || '等待第一帧试穿效果' }}</strong>
                   <ol class="tryon-steps"><li v-for="(step, index) in CONNECT_STEPS" :key="step" :class="{ done: index < stepIndex, current: index === stepIndex }"><i></i><span>{{ step }}</span></li></ol>
+                  <small v-if="startedAtMs"><JobEta kind="REALTIME_START" :tier="selectedTier" :started-at="startedAtMs" slow-text="网络有点慢，再等等" /></small>
                   <small>{{ lease ? '请保持人在画面中，超时会自动结束。' : '选好的衣物正在核对，还未开始计时。' }}</small>
                 </div>
                 <div v-else-if="notice === 'queued'" key="queued" class="tryon-notice" role="status"><strong>正在排队</strong><small>排队不计费，轮到你时需要再点一次开始。</small></div>
