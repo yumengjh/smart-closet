@@ -119,6 +119,15 @@ async function refill() {
   } finally { current.refilling = false }
 }
 
+/**
+ * 记穿着、存搭配会让全站推荐缓存作废（services/api.ts），但衣柜没变，这一叠卡片仍然有效。写入后把它按新版本放回缓存，
+ * “再看看别的”和从做张图回来都接着当前位置，不再重新要一轮、从第一套开始。
+ */
+function keepDeck() {
+  const current = state.value
+  if (current) rememberRecommendation(user.value, mode, current.key, current, recommendationRevision())
+}
+
 function chooseOccasion(value: Occasion) {
   if (value === occasion.value) return
   intent.value = { ...intent.value, occasion: value, activity: undefined }
@@ -148,6 +157,9 @@ async function wear(outfit: RecommendedOutfit, el: HTMLElement | null, via: 'swi
     await recommendApi.wear({ garmentIds: outfit.garments.map(g => g.id), recommendationLogId: outfit.logId })
     worn.value = { date: new Date().toDateString(), name: outfit.name, garments: outfit.garments, logId: outfit.logId }
     saveWorn(user.value, worn.value); showDeck.value = false; undo.value = null
+    // 穿过的这套翻过去：“再看看别的”从下一套接着看。
+    if (queue.value[index.value]?.key === outfit.key) index.value++
+    keepDeck()
     track('today_worn', { via })
     void celebrate('wear', originOf(el))
   } catch (cause) {
@@ -173,6 +185,7 @@ async function saveOnce(outfit: Savable, key: string, quiet: boolean): Promise<s
     const created = await closetApi.saveOutfit(null, null, outfit.name, scene, outfit.logId)
     track('outfit_save', { from: 'recommend' })
     savedIds.set(key, created.id); saved.value = [created, ...saved.value]
+    keepDeck()
     window.dispatchEvent(new CustomEvent('closet-outfit-saved'))
     if (!quiet) { playSound('pop'); message.success('已收进我的搭配') }
     return created.id
@@ -197,7 +210,7 @@ async function tryOn(outfit: Savable) {
     const id = await save(outfit, true)
     if (!id) return
     message.success('已存进我的搭配，去做上身图')
-    if (showDeck.value && queue.value[index.value] === outfit) { index.value++; void refill() }
+    if (showDeck.value && queue.value[index.value] === outfit) { index.value++; keepDeck(); void refill() }
     void router.push({ path: '/try', query: { outfit: id } })
   } finally { trying.value = false }
 }
