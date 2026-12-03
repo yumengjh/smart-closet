@@ -1,4 +1,4 @@
-// 衣柜排序：选择保存在本机浏览器，换设备不同步；服务端按所选顺序分页，所以翻页时顺序一致。
+// 衣柜排序：2026-12-02 起和筛选一起跟随账号（见 viewPreference.ts）；服务端按所选顺序分页，所以翻页时顺序一致。
 export const SORT_OPTIONS = [
   { value: 'updated', label: '最近更新' },
   { value: 'created', label: '最近添加' },
@@ -9,8 +9,4 @@ export const SORT_OPTIONS = [
   { value: 'name', label: '按名称' },
 ] as const
 export const DEFAULT_SORT = 'updated'
-const KEY = 'yixu.wardrobe-sort.v1'
-const valid = (value: string | null): value is string => SORT_OPTIONS.some(option => option.value === value)
-export function readSort() { try { const value = localStorage.getItem(KEY); return valid(value) ? value : DEFAULT_SORT } catch { return DEFAULT_SORT } }
-export function saveSort(value: string) { try { localStorage.setItem(KEY, value) } catch { /* storage blocked */ } }
 export const sortLabel = (value: string) => SORT_OPTIONS.find(option => option.value === value)?.label || '最近更新'

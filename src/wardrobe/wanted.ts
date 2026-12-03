@@ -17,11 +17,6 @@ export async function saveWantedLabel(value: string) {
 
 export const isWanted = (garment: Pick<Garment, 'status'>) => garment.status === 'WANTED'
 
-/** 衣柜顶部的“全部 / 已拥有 / 种草”，本机记住。 */
+/** 衣柜顶部的“全部 / 已拥有 / 种草”，和排序、筛选一起跟随账号（viewPreference.ts）。 */
 export type Ownership = 'ALL' | 'OWNED' | 'WANTED'
-const OWNERSHIP_KEY = 'yuda.wardrobe-ownership.v1'
-export function readOwnership(): Ownership {
-  try { const saved = localStorage.getItem(OWNERSHIP_KEY); return saved === 'OWNED' || saved === 'WANTED' ? saved : 'ALL' } catch { return 'ALL' }
-}
-export function saveOwnership(value: Ownership) { try { localStorage.setItem(OWNERSHIP_KEY, value) } catch { /* storage blocked */ } }
 export const listStatus = (value: Ownership) => value === 'OWNED' ? 'ACTIVE' as const : value === 'WANTED' ? 'WANTED' as const : 'ACTIVE,WANTED' as const

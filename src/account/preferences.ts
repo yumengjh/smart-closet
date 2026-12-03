@@ -2,7 +2,8 @@
 // 上次离开的页面与衣柜平铺/衣架，跟随账号、换设备也一样。种草叫法也在同一行偏好里，共用这一份缓存。
 import { ref } from 'vue'
 import type { Router } from 'vue-router'
-import { closetApi, type ClosetPreferences, type ClosetPreferencesPatch, type StartPage, type WardrobeLayout } from '../services/api'
+import { closetApi, type ClosetPreferences, type ClosetPreferencesPatch, type StartPage, type WardrobeLayout, type WardrobeViewPref } from '../services/api'
+import { compactView, sameView } from '../wardrobe/viewPreference'
 
 export const START_PAGE_OPTIONS: { value: StartPage; label: string }[] = [
   { value: 'today', label: '今天' },
@@ -23,9 +24,35 @@ const LAYOUT_CACHE_KEY = 'yuda.wardrobe-layout.v2'
 const LEGACY_LAYOUT_KEY = 'yuda.wardrobe-layout.v1'
 const readLayout = (key: string): WardrobeLayout | null => { try { const value = localStorage.getItem(key); return value === 'rack' || value === 'grid' ? value : null } catch { return null } }
 export const cachedWardrobeLayout = (): WardrobeLayout => accountPreferences.value?.wardrobeLayout ?? readLayout(LAYOUT_CACHE_KEY) ?? 'grid'
+// 衣柜排序与筛选（V96）同样缓存一份账号上的值；null 表示账号还没存过。
+const VIEW_CACHE_KEY = 'yuda.wardrobe-view-pref.v1'
+export function cachedWardrobeView(): WardrobeViewPref | null {
+  if (accountPreferences.value) return accountPreferences.value.wardrobeView
+  try { const raw = localStorage.getItem(VIEW_CACHE_KEY); return raw ? JSON.parse(raw) as WardrobeViewPref : null } catch { return null }
+}
 function apply(view: ClosetPreferences) {
   accountPreferences.value = view
-  try { localStorage.setItem(LAYOUT_CACHE_KEY, view.wardrobeLayout) } catch { /* storage blocked */ }
+  try {
+    localStorage.setItem(LAYOUT_CACHE_KEY, view.wardrobeLayout)
+    if (view.wardrobeView) localStorage.setItem(VIEW_CACHE_KEY, JSON.stringify(view.wardrobeView)); else localStorage.removeItem(VIEW_CACHE_KEY)
+  } catch { /* storage blocked */ }
+}
+
+let viewDraft: WardrobeViewPref | null = null
+let viewTimer = 0
+/** Saves the wardrobe's sort and filters shortly after they settle; nothing is sent when the account already has them. */
+export function saveWardrobeView(view: WardrobeViewPref, force = false) {
+  window.clearTimeout(viewTimer)
+  const current = accountPreferences.value
+  if (!force && current && sameView(current.wardrobeView, view)) { viewDraft = null; return }
+  viewDraft = compactView(view)
+  viewTimer = window.setTimeout(flushWardrobeView, 800)
+}
+export function flushWardrobeView() {
+  window.clearTimeout(viewTimer)
+  const view = viewDraft
+  viewDraft = null
+  if (view) void saveAccountPreferences({ wardrobeView: view }).catch(() => { /* this session keeps its choice */ })
 }
 /**
  * Someone who picked 衣架 on this device before layouts followed the account keeps it: the account takes it over once,
@@ -63,6 +90,9 @@ export function resetAccountPreferences() {
   pending = null
   sent = null
   window.clearTimeout(timer)
+  viewDraft = null
+  window.clearTimeout(viewTimer)
+  try { localStorage.removeItem(LAYOUT_CACHE_KEY); localStorage.removeItem(VIEW_CACHE_KEY) } catch { /* storage blocked */ }
 }
 
 /** Where “/” and a finished sign-in lead. Unknown or unreadable preferences fall back to 今天. */
@@ -100,5 +130,5 @@ function rememberPage(path: string) {
 
 export function installPageMemory(router: Router) {
   router.afterEach((to, _from, failure) => { if (!failure) rememberPage(to.path) })
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pending) flush() })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') return; if (pending) flush(); if (viewDraft) flushWardrobeView() })
 }
