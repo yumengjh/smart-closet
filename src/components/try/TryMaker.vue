@@ -8,7 +8,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { App } from 'ant-design-vue'
-import { CheckOutlined, CloseOutlined, PictureOutlined, PlusOutlined, QuestionCircleOutlined, SkinOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { AppstoreOutlined, CheckOutlined, CloseOutlined, PictureOutlined, PlusOutlined, QuestionCircleOutlined, SkinOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { closetApi, type Garment } from '../../services/api'
 import { PlatformRequestError, type PoseChoice } from '../../services/platform'
 import { activeAccount } from '../../domain/accountSession'
@@ -62,7 +62,7 @@ const pending = ref<PendingCreation | null>(readPendingCreation(read('pending'))
 const templateId = ref(''), selected = ref<Garment[]>([]), light = ref<Light>('DEFAULT'), note = ref('')
 const sourceOutfit = ref<Outfit | null>(null), parentJobId = ref<string | undefined>()
 const loading = ref(true), busy = ref(false), error = ref(''), sourceError = ref(''), ready = ref(false)
-const step = ref<StepKey>('effect'), pickerOpen = ref(false), sheet = ref<'' | 'person' | 'pose'>('')
+const step = ref<StepKey>('effect'), pickerOpen = ref(false), outfitPickerOpen = ref(false), sheet = ref<'' | 'person' | 'pose'>('')
 // 需要人物的创作效果：这次不穿的（skipped，不随提交带上）与穿前检查的回答（wearRoles，随提交带上）。
 const skipped = ref<string[]>([]), creationRoles = ref<Record<string, string>>({}), partList = ref<InstanceType<typeof PartList>>()
 const creationPreparation = ref<{ preparationId: string; quotaUnits: number } | null>(null), creationConfirmOpen = ref(false)
@@ -128,11 +128,13 @@ async function loadCreationGarments(id: string, ids: string[]) {
   try {
     const outfit = id ? studio.outfits.find(item => item.id === id) || await closetApi.outfit(id) : null
     const wanted = [...new Set(outfit ? outfit.scene.elements.filter(item => item.kind !== 'PERSON_PART').map(item => item.garmentId) : ids)]
-    const garments = await Promise.allSettled(wanted.slice(0, 12).map(garmentId => closetApi.detail(garmentId)))
+    const limit = maxGarments.value
+    const garments = await Promise.allSettled(wanted.slice(0, limit).map(garmentId => closetApi.detail(garmentId)))
     if (id !== outfitId.value && outfit) return
     selected.value = garments.flatMap(item => item.status === 'fulfilled' && eligibleGarment(item.value) ? [item.value] : [])
     sourceOutfit.value = outfit && selected.value.length === wanted.length ? outfit : null
-    if (selected.value.length !== wanted.length) sourceError.value = '部分衣服已变化或无法使用，已移除，请再看一下。'
+    if (wanted.length > limit) sourceError.value = `这套有 ${wanted.length} 件，这个效果最多用 ${limit} 件，已先放进前 ${limit} 件，可以再调整。`
+    else if (selected.value.length !== wanted.length) sourceError.value = '部分衣服已变化或无法使用，已移除，请再看一下。'
   } catch (cause) { sourceOutfit.value = null; sourceError.value = describe(cause) }
 }
 
@@ -165,6 +167,13 @@ function pickOutfit(id: string) {
   outfitId.value = id
   if (chooseEffect.value) void loadCreationGarments(id, [])
   go(nextStep(steps.value, 'garments'))
+}
+/** 创作效果也能直接用存好的搭配（2026-12-03 用户要求）：把那套的衣服整套放进来，替换当前已选，留在这一步方便再调整。 */
+function pickOutfitForCreation(id: string) {
+  if (locked.value) return
+  outfitPickerOpen.value = false
+  outfitId.value = id
+  void loadCreationGarments(id, [])
 }
 function toggle(g: Garment) {
   if (locked.value) return
@@ -296,7 +305,10 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
             <a-button size="small" shape="circle" class="tm-remove" :disabled="locked" :aria-label="`移除${formatGarmentLabel(g)}`" @click="toggle(g)"><CloseOutlined /></a-button>
           </div>
         </div>
-        <a-button size="large" block class="tm-pick" :disabled="locked" @click="pickerOpen = true"><PlusOutlined /> 从衣柜挑</a-button>
+        <div class="tm-pick-row">
+          <a-button v-if="studio.outfits.length" size="large" class="tm-pick" :disabled="locked" @click="outfitPickerOpen = true"><AppstoreOutlined /> 从搭配选</a-button>
+          <a-button size="large" class="tm-pick" :disabled="locked" @click="pickerOpen = true"><PlusOutlined /> 从衣柜挑</a-button>
+        </div>
         <a-collapse v-if="isLast" ghost class="tm-more"><a-collapse-panel key="more" header="更多设置">
           <a-form layout="vertical">
             <a-form-item v-if="lightOptions.length > 1" label="光线"><a-segmented v-model:value="light" :disabled="locked" :options="lightOptions" /></a-form-item>
@@ -358,6 +370,12 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
     </aside>
   </div>
 
+  <a-drawer v-model:open="outfitPickerOpen" :placement="wide ? 'right' : 'bottom'" :height="wide ? undefined : '80%'" :width="wide ? 460 : undefined" title="从搭配选" destroy-on-close>
+    <p class="tm-hint">选一套，整套衣服会放进来，替换现在已选的。</p>
+    <div class="tm-outfits">
+      <button v-for="o in studio.outfits" :key="o.id" type="button" class="tm-outfit" :class="{ on: o.id === sourceOutfit?.id }" :aria-pressed="o.id === sourceOutfit?.id" :disabled="locked" @click="pickOutfitForCreation(o.id)"><span class="tm-outfit-media"><OutfitCollage :pieces="scenePieces(o.scene)" :title="o.name" :size="320" /></span><b>{{ o.name }}</b></button>
+    </div>
+  </a-drawer>
   <CreationGarmentPicker v-model:open="pickerOpen" :selected-ids="selected.map(g => g.id)" :max="maxGarments" :locked="locked" @toggle="toggle" />
   <a-drawer :open="sheet === 'person'" :placement="wide ? 'right' : 'bottom'" :width="440" height="auto" title="谁来穿" root-class-name="studio-sheet" @close="sheet = ''">
     <ModelPicker v-if="studio.baselines.length" v-model="baselineId" :models="studio.baselines" />
@@ -408,6 +426,9 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .tm-chosen img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
 .tm-remove.ant-btn { position: absolute; right: -6px; top: -6px; width: 22px; min-width: 22px; height: 22px; padding: 0; font-size: 10px; }
 .tm-pick.ant-btn { height: 56px; margin-top: 4px; border-style: dashed; }
+.tm-pick-row { display: flex; gap: 10px; }
+.tm-pick-row .tm-pick.ant-btn { flex: 1; min-width: 0; }
+.tm-hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .tm-more { margin-top: 12px; }
 .tm-more :deep(.ant-collapse-header) { padding-inline: 0 !important; }
 .tm-more :deep(.ant-collapse-content-box) { padding-inline: 0 !important; }
