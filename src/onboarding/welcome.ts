@@ -29,7 +29,7 @@ export function toggleStyle(chosen: string[], style: string, max = MAX_STYLES): 
   return chosen.length >= max ? chosen : [...chosen, style]
 }
 
-/** 完成首次体验后：不再自动弹常见单品引导，也不再自动播放新手指引（“我的 → 新手指引”仍可重看）。 */
-export function markOnboarded(user: string, store: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage) {
-  try { store?.setItem('yuda.preset-onboarding.v1', 'done'); store?.setItem(`yuda.guide.v1:${user}`, 'done') } catch { /* storage blocked */ }
+/** 完成首次体验后不再自动弹常见单品引导。新手指引（二期）按浏览器另记，回到主界面后照常弹一次。 */
+export function markOnboarded(store: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage) {
+  try { store?.setItem('yuda.preset-onboarding.v1', 'done') } catch { /* storage blocked */ }
 }

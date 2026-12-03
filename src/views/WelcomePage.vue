@@ -112,7 +112,7 @@ const STEP_NAMES = ['sex', 'feel', 'basics', 'first'] as const
 function finish(to = '/today') {
   track('welcome_step', { step: STEP_NAMES[step.value], action: step.value === 3 ? 'done' : 'skip' })
   track('welcome_finish')
-  if (closet.user) markOnboarded(closet.user.username)
+  markOnboarded()
   if (to === '/today' && firstRecommendation && firstRecommendation.owner === closet.user?.username) {
     handoffWelcomeRecommendation(firstRecommendation.owner, firstRecommendation.view, firstRecommendation.revision)
   }

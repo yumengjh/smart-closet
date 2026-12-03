@@ -1,59 +1,156 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Tour as ATour } from 'ant-design-vue'
+import { CameraOutlined, PictureOutlined, SearchOutlined, SkinOutlined } from '@ant-design/icons-vue'
 import { useClosetStore } from '../stores/closet'
+import { prefillAssistant } from '../agent/assistantEvents'
+import { playSound } from '../services/sound'
+import { INTRO, TOUR_STEPS, canAutoStart, finishActions, guideSeen, markGuideSeen, placementFor, resolveStep, type Placement, type ResolvedStep } from '../onboarding/tour'
+import { guideHeld, guideRunning } from '../onboarding/guideState'
 
 /**
- * 新手指引 (issue #81): a short tour over the main entrances in the bottom dock (desktop pill or mobile bar).
- * It starts by itself only for an account just registered here (issue #87).
- * Shown once, right after registering (the wardrobe page asks after it loads, or after the preset picker of an
- * empty closet closes); 设置 → 新手指引 replays it. Steps whose element is not on screen (a hidden assistant) are left out.
+ * 新手指引（二期，smart-closet-server 设计 2026-12-03-新手指引二期）：给第一次打开鱼搭的人，包括评委。
+ * 欢迎卡片先用一屏讲清鱼搭是什么（收 / 找 / 搭 / 看）；“带我逛一圈”后逐页高亮真实界面：今天 → ＋ → 衣柜搜索 → 试穿 → 问鱼搭 → 我的；
+ * 最后一张卡片按衣柜空不空给下一步。每个浏览器自动弹一次（GUIDE_KEY 按浏览器记），“我的 → 新手指引”随时重看。
+ * 某一步的元素不在屏上（没开镜头试穿、助手被收起）就换备选目标或居中显示，不会卡住。
  */
-const KEY = 'yuda.guide.v1:'
 const closet = useClosetStore(); const route = useRoute(); const router = useRouter()
-const open = ref(false), current = ref(0)
-type Step = { title: string; description: string; desktop: string; mobile: string }
-// ToC 改版（二）：跟随新导航（今天 / 衣柜 / ＋ / 试穿 / 我的 + 悬浮的问鱼搭）。P3 再缩成 0～2 个就地提示（#239）。
-const ALL: Step[] = [
-  { title: '今天', description: '每天给你搭好一叠：左滑换一套，右滑就穿它。换多少次都不花点数。', desktop: '.shell-dock a[href$="/today"]', mobile: '.mobile-nav a[href$="/today"]' },
-  { title: '添加衣服', description: '拍一张就能走，鱼搭在后台帮你抠图、认品类；也可以从常见单品里直接挑。', desktop: '.dock-add', mobile: '.mobile-add' },
-  { title: '衣柜', description: '全部衣服都在这里，可以直接搜“黑色西裤”“适合海边的上衣”。正在整理的也在这里。', desktop: '.shell-dock a[href$="/wardrobe"]', mobile: '.mobile-nav a[href$="/wardrobe"]' },
-  { title: '试穿', description: '把搭配生成上身效果图，看看穿在身上的样子。', desktop: '.shell-dock a[href$="/try"]', mobile: '.mobile-nav a[href$="/try"]' },
-  { title: '问鱼搭', description: '想找衣服、要搭配，或者不知道怎么用，直接问它。', desktop: '.assistant-dock-entry', mobile: '.assistant-dock-entry' },
-  { title: '我的', description: '风格偏好、主题、回收站和帮助都在这里。', desktop: '.shell-dock a[href$="/settings"]', mobile: '.mobile-nav a[href$="/settings"]' },
-]
-function visible(selector: string) { const el = selector ? document.querySelector<HTMLElement>(selector) : null; return el && el.getClientRects().length ? el : null }
-const steps = ref<{ title: string; description: string; placement?: 'top'; target: () => HTMLElement }[]>([])
-// Whichever dock layout is on screen (desktop pill or mobile bar) provides the target.
-function build() {
-  steps.value = ALL.map(s => ({ ...s, selector: visible(s.desktop) ? s.desktop : s.mobile })).filter(s => visible(s.selector))
-    .map(s => ({ title: s.title, description: s.description, placement: 'top' as const, target: () => visible(s.selector) || document.body }))
+const phase = ref<'idle' | 'intro' | 'tour' | 'finish'>('idle')
+const current = ref(0); const tourOpen = ref(false)
+const resolved = ref<(ResolvedStep | null)[]>(TOUR_STEPS.map(() => null))
+const placements = ref<Placement[]>(TOUR_STEPS.map(() => 'bottom'))
+const closetEmpty = ref(false)
+let ticket = 0
+const VERB_ICONS = { collect: CameraOutlined, find: SearchOutlined, match: SkinOutlined, look: PictureOutlined } as const
+
+function element(selector: string | null) { const el = selector ? document.querySelector<HTMLElement>(selector) : null; return el && el.getClientRects().length ? el : null }
+const sleep = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms))
+
+const tourSteps = computed(() => TOUR_STEPS.map((step, index) => {
+  const r = resolved.value[index]
+  const selector = r?.selector ?? null
+  return {
+    title: h('span', { class: 'guide-step-title' }, [h('em', r?.kicker ?? step.kicker), r?.title ?? step.title]),
+    description: r?.description ?? step.description,
+    placement: placements.value[index],
+    // 没有目标时返回 null，Tour 居中显示。
+    target: (() => element(selector)) as () => HTMLElement,
+    nextButtonProps: { children: () => index === TOUR_STEPS.length - 1 ? '好了' : '下一步' },
+    prevButtonProps: { children: () => '上一步' },
+  }
+}))
+
+// 打开某一步：需要换页就先把气泡收起来，等页面和目标出现（最多几秒，推荐还在加载时多等一会儿）再按目标位置放气泡。
+async function show(index: number) {
+  const mine = ++ticket
+  const step = TOUR_STEPS[index]!
+  if (step.route && route.path !== step.route) { tourOpen.value = false; await router.push(step.route).catch(() => undefined) }
+  const deadline = Date.now() + (step.id === 'deck' ? 5000 : 2500)
+  while (Date.now() < deadline && !step.targets.some(t => element(t.selector))) { await sleep(120); if (mine !== ticket) return }
+  if (mine !== ticket || phase.value !== 'tour') return
+  const r = resolveStep(step, selector => !!element(selector), window.innerWidth >= 1024)
+  if (step.id === 'deck') closetEmpty.value = r.selector === '.today-state'
+  const el = element(r.selector)
+  if (el) placements.value[index] = placementFor(el.getBoundingClientRect(), window.innerHeight)
+  resolved.value[index] = r
+  current.value = index; tourOpen.value = true
 }
-const key = computed(() => closet.user ? KEY + closet.user.username : '')
-// Issue #87: only an account registered in this browser waits for the tour ('pending', set by the register page);
-// existing users never get it automatically and replay it from 我的 → 新手指引.
-const seen = () => { try { return !key.value || localStorage.getItem(key.value) !== 'pending' } catch { return true } }
-function remember() { try { if (key.value) localStorage.setItem(key.value, 'done') } catch { /* private mode */ } }
-async function start() {
-  if (route.path !== '/wardrobe') await router.push('/wardrobe')
-  await nextTick(); window.setTimeout(() => { build(); if (steps.value.length) { current.value = 0; open.value = true } }, 400)
+
+function start() {
+  if (phase.value !== 'idle') return
+  resolved.value = TOUR_STEPS.map(() => null); closetEmpty.value = false
+  phase.value = 'intro'; guideRunning.value = true
 }
-function finish() { open.value = false; remember() }
-function onStart() { void start() }
-// First visit: the wardrobe page asks once it has loaded and no preset picker is open (or after the picker closes).
-function onFirstVisit() { if (!seen() && !open.value && !closet.user?.mustChangePassword) void start() }
-function onResize() { if (open.value) build() }
-onMounted(() => { window.addEventListener('closet-guide-start', onStart); window.addEventListener('closet-guide-first-visit', onFirstVisit); window.addEventListener('resize', onResize) })
-onUnmounted(() => { window.removeEventListener('closet-guide-start', onStart); window.removeEventListener('closet-guide-first-visit', onFirstVisit); window.removeEventListener('resize', onResize) })
-watch(() => closet.user?.username, () => { open.value = false })
+function begin() { phase.value = 'tour'; playSound('tick'); void show(0) }
+function change(index: number) { if (index !== current.value) void show(index) }
+// 中途点 × 或“我自己逛”都算看过，不再自动弹；走完最后一步进入收尾卡片。
+function reset() { ticket++; tourOpen.value = false; phase.value = 'idle'; guideRunning.value = false }
+function stop() { reset(); markGuideSeen() }
+// Tour 在最后一步点“好了”时先发 close（会走到 stop）再发 finish，这里把阶段拨回收尾卡片。
+function finishTour() { ticket++; tourOpen.value = false; phase.value = 'finish'; guideRunning.value = true; markGuideSeen() }
+function act(key: 'presets' | 'add' | 'today' | 'ask') {
+  stop()
+  // 直接打开常见单品抽屉；衣柜页的同类引导弹窗就不用再弹一次了。
+  if (key === 'presets') { try { localStorage.setItem('yuda.preset-onboarding.v1', 'done') } catch { /* storage blocked */ } void router.push('/wardrobe?presets=1') }
+  else if (key === 'add') void router.push('/add')
+  else if (key === 'today') void router.push('/today')
+  else { window.dispatchEvent(new CustomEvent('closet-assistant-open')); window.setTimeout(() => prefillAssistant('明天上班穿什么？'), 300) }
+}
+const actions = computed(() => finishActions(closetEmpty.value))
+
+// 自动弹出：这个浏览器没看过、不在全屏页、衣柜页的“常见单品”引导没开着。稍等片刻，让首屏先画完。
+let autoTimer = 0
+function maybeAuto() {
+  window.clearTimeout(autoTimer)
+  if (phase.value !== 'idle' || guideSeen() || !closet.user || closet.user.mustChangePassword) return
+  autoTimer = window.setTimeout(() => { if (phase.value === 'idle' && !guideSeen() && !guideHeld.value && canAutoStart(route.path)) start() }, 1200)
+}
+watch([() => route.path, guideHeld], maybeAuto)
+watch(() => closet.user?.username, () => { if (phase.value !== 'idle') reset(); maybeAuto() })
+
+// 转屏、拉宽窗口后按新位置重放当前这一步（防抖，手机地址栏伸缩也会触发 resize）。
+let resizeTimer = 0
+function onResize() { window.clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => { if (phase.value === 'tour' && tourOpen.value) void show(current.value) }, 250) }
+function onStart() { start() }
+onMounted(() => { window.addEventListener('closet-guide-start', onStart); window.addEventListener('resize', onResize); maybeAuto() })
+onUnmounted(() => { window.removeEventListener('closet-guide-start', onStart); window.removeEventListener('resize', onResize); window.clearTimeout(autoTimer); window.clearTimeout(resizeTimer); ticket++; guideRunning.value = false })
 </script>
 
 <template>
-  <a-tour v-model:current="current" :open="open" :steps="steps" type="primary" root-class-name="guide-tour" @close="finish" @finish="finish" />
+  <a-modal :open="phase === 'intro'" :footer="null" :closable="false" :mask-closable="false" centered :width="440" wrap-class-name="guide-card-wrap" @cancel="stop">
+    <div class="guide-card">
+      <img class="guide-logo" src="/yuda-logo-320.png" alt="鱼搭" />
+      <h2>{{ INTRO.title }}</h2>
+      <p class="guide-lead">{{ INTRO.lead }}</p>
+      <ul class="guide-verbs">
+        <li v-for="v in INTRO.verbs" :key="v.key"><span class="guide-verb"><component :is="VERB_ICONS[v.key]" /><b>{{ v.verb }}</b></span><small>{{ v.text }}</small></li>
+      </ul>
+      <ul class="guide-promises"><li v-for="p in INTRO.promises" :key="p">{{ p }}</li></ul>
+      <div class="guide-actions">
+        <a-button type="primary" size="large" block @click="begin">带我逛一圈 · 约 1 分钟</a-button>
+        <a-button type="text" block @click="stop">我自己逛</a-button>
+      </div>
+    </div>
+  </a-modal>
+
+  <a-tour :current="current" :open="tourOpen" :steps="tourSteps" root-class-name="guide-tour" @change="change" @close="stop" @finish="finishTour">
+    <template #indicatorsRender="{ current: at, total }"><span class="guide-count">{{ at + 1 }} / {{ total }}</span></template>
+  </a-tour>
+
+  <a-modal :open="phase === 'finish'" :footer="null" centered :width="400" wrap-class-name="guide-card-wrap" @cancel="stop">
+    <div class="guide-card">
+      <h2>可以开始了</h2>
+      <p class="guide-lead">{{ closetEmpty ? '先放几件衣服进来，“今天”就会每天给你搭好。' : '今天的搭配已经备好，挑一套喜欢的吧。' }}</p>
+      <div class="guide-actions">
+        <a-button v-for="a in actions" :key="a.key" :type="a.primary ? 'primary' : 'default'" size="large" block @click="act(a.key)">{{ a.label }}</a-button>
+      </div>
+      <p class="guide-foot">想再看一遍：我的 → 新手指引</p>
+    </div>
+  </a-modal>
 </template>
 
 <style>
 /* The default 520px bubble runs off a phone screen; keep a 16px gutter on each side. */
-.guide-tour.ant-tour { width: min(420px, calc(100vw - 32px)); }
+.guide-tour.ant-tour { width: min(380px, calc(100vw - 32px)); }
+.guide-tour .ant-tour-title { font-size: 16px; }
+.guide-step-title { display: inline-flex; align-items: center; gap: 8px; }
+.guide-step-title em { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 6px; color: var(--action-fg); background: var(--action-bg); font-size: 12px; font-style: normal; font-weight: 600; }
+.guide-tour .ant-tour-description { color: var(--muted-strong); line-height: 1.65; }
+.guide-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.guide-card-wrap .ant-modal { max-width: calc(100vw - 32px); }
+.guide-card { display: flex; flex-direction: column; align-items: center; padding: 8px 4px 0; text-align: center; }
+.guide-logo { width: 72px; height: 56px; object-fit: contain; }
+.guide-card h2 { margin: 10px 0 4px; font-size: 22px; font-weight: 650; }
+.guide-lead { margin: 0 0 16px; color: var(--muted-strong); line-height: 1.6; }
+.guide-verbs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin: 0 0 14px; padding: 0; list-style: none; }
+.guide-verbs li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border-radius: 12px; text-align: left; background: var(--surface-alt); }
+.guide-verb { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.guide-verb .anticon { color: var(--accent-strong); }
+.guide-verbs small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.guide-promises { display: grid; gap: 4px; width: 100%; margin: 0 0 18px; padding: 0; list-style: none; color: var(--muted); font-size: 12px; text-align: left; }
+.guide-promises li::before { content: '✓'; margin-right: 6px; color: var(--success); }
+.guide-actions { display: grid; gap: 8px; width: 100%; }
+.guide-foot { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 </style>
