@@ -4,8 +4,8 @@ import { App as AntApp } from 'ant-design-vue'
 import { SearchOutlined, SlidersOutlined, PlusOutlined, QuestionCircleOutlined, CheckSquareOutlined, CameraOutlined, CloseOutlined, AppstoreAddOutlined, MoreOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import ClosetTabs from '../shell/ClosetTabs.vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { closetApi, type Garment, type ListQuery, type SearchResult, type WardrobeLayout } from '../services/api'
-import { adoptLegacyLayout, cachedWardrobeLayout, loadAccountPreferences, saveAccountPreferences } from '../account/preferences'
+import { closetApi, type Garment, type ListQuery, type SearchResult, type WardrobeLayout, type WardrobeViewPref } from '../services/api'
+import { adoptLegacyLayout, cachedWardrobeLayout, cachedWardrobeView, flushWardrobeView, loadAccountPreferences, saveAccountPreferences, saveWardrobeView } from '../account/preferences'
 import { quickApi } from '../services/quickIntake'
 import { loadPictureChecks, loadReviewCount, pictureChecks, reviewCount } from '../wardrobe/pictureChecks'
 import { createUuid } from '../domain/id'
@@ -25,28 +25,32 @@ import { track } from '../services/analytics'
 import PresetOnboarding from '../presets/PresetOnboarding.vue'
 import SortingStrip from '../wardrobe/SortingStrip.vue'
 import { isProcessing } from '../domain/workflow'
-import { DEFAULT_SORT, SORT_OPTIONS, readSort, saveSort, sortLabel } from '../wardrobe/sort'
+import { DEFAULT_SORT, SORT_OPTIONS, sortLabel } from '../wardrobe/sort'
+import { clearLegacyView, compactView, legacyView, sameView } from '../wardrobe/viewPreference'
 import { readView, saveView } from '../wardrobe/viewMemory'
 import pageLocale from 'ant-design-vue/es/vc-pagination/locale/zh_CN'
 import { PAGE_SIZES, pageAfterSizeChange, readPageSize, savePageSize } from '../wardrobe/pageSize'
 import { garmentMarkApi } from '../services/inspirations'
 import { loadHolds } from '../wardrobe/holds'
-import { listStatus, loadWantedLabel, readOwnership, saveOwnership, wantedLabel, type Ownership } from '../wardrobe/wanted'
+import { listStatus, loadWantedLabel, wantedLabel, type Ownership } from '../wardrobe/wanted'
 import { buildTags, combineQuery, imageModelNotice, removeWords, IMAGE_STYLE_LABELS, SEARCH_EXAMPLES, type SearchTag } from '../wardrobe/search'
 
 const router = useRouter()
 const closet = useClosetStore()
 const processing = useProcessingStore()
-// 全部 / 已拥有 / 种草（#197），本机记住；种草是网上看中、还没买的衣服。
-const ownership = ref<Ownership>(readOwnership())
+// 排序、全部 / 已拥有 / 种草（#197）与筛选跟随账号（server 设计 2026-12-02-账号偏好，V96）：先用本机缓存的账号值，
+// 账号还没存过时沿用这台设备以前记的排序和分栏。种草是网上看中、还没买的衣服。
+const startView: WardrobeViewPref = compactView(cachedWardrobeView() ?? legacyView())
+const ownership = ref<Ownership>(startView.ownership ?? 'ALL')
 const wantedTotal = ref(0)
 const wantedCountKnown = ref(true)
-const query = reactive<ListQuery>({ status: listStatus(ownership.value), q: '', category: '', color: '', season: '', page: 1, size: readPageSize(), sort: readSort() })
+const query = reactive<ListQuery>({ status: listStatus(ownership.value), q: '', category: '', color: '', season: '', page: 1, size: readPageSize(), sort: startView.sort ?? DEFAULT_SORT })
 // The three dropdowns take several values: words of one kind are "or" ("裤子 裙子"), different kinds are "and". query.category/color/season
 // hold the value only when exactly one is chosen (the plain list API); several values go through the search, like typed words.
 const sel = reactive({ category: [] as string[], color: [] as string[], season: [] as string[] })
 const chosen = () => [...sel.category, ...sel.color, ...sel.season]
 const multiFilter = computed(() => sel.category.length > 1 || sel.color.length > 1 || sel.season.length > 1)
+sel.category = [...startView.category ?? []]; sel.color = [...startView.color ?? []]; sel.season = [...startView.season ?? []]
 function syncSingle() { query.category = sel.category.length === 1 ? sel.category[0] : ''; query.color = sel.color.length === 1 ? sel.color[0] : ''; query.season = sel.season.length === 1 ? sel.season[0] : '' }
 const splitList = (value: string) => value ? value.split('|').filter(Boolean) : []
 const items = ref<Garment[]>([])
@@ -67,13 +71,14 @@ const loading = ref(false)
 const filtersOpen = ref(false)
 const error = ref('')
 // Hybrid search (colour/category filters + keywords + local semantics) whenever there is text or an image-style choice.
-const imageStyle = ref('')
+const imageStyle = ref(startView.imageStyle ?? '')
 // Issue #3: coming back from a garment restores the filters, page and scroll position (this tab only, 30 minutes).
 // Applied before the filter watcher below exists, so restoring does not reset the page to 1.
 const remembered = readView()
 if (remembered) { Object.assign(query, { q: remembered.q, page: remembered.page }); sel.category = splitList(remembered.category); sel.color = splitList(remembered.color); sel.season = splitList(remembered.season); syncSingle(); imageStyle.value = remembered.imageStyle }
+syncSingle()
 function rememberView() { saveView({ q: query.q, category: sel.category.join('|'), color: sel.color.join('|'), season: sel.season.join('|'), imageStyle: imageStyle.value, page: query.page, scrollY: Math.round(window.scrollY), ids: items.value.map(item => item.id) }) }
-onBeforeRouteLeave(() => { rememberView() })
+onBeforeRouteLeave(() => { rememberView(); flushWardrobeView() })
 const searchResult = ref<SearchResult | null>(null)
 // The preview is local until the user confirms that this is the picture to search with.
 const queryImage = ref<Promise<File> | null>(null)
@@ -96,7 +101,7 @@ const showFloat = computed(() => !selecting.value && total.value > pageSize.valu
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const tags = computed(() => searching.value && searchResult.value ? buildTags(searchResult.value.parsed, searchResult.value.imageStyle) : [])
 // 衣物标签（穿搭灵感设计 6.1）：单选，只作预过滤，和其他筛选同时生效。
-const tagFilter = ref('')
+const tagFilter = ref(startView.tag ?? '')
 const tagOptions = ref<{ value: string; label: string }[]>([])
 function loadTagOptions() { void garmentMarkApi.tags().then(page => { tagOptions.value = page.items.map(item => ({ value: item.name, label: `${item.name} · ${item.count}` })) }).catch(() => { /* 没有标签时筛选里不显示这一项 */ }) }
 const hasFilters = computed(() => Boolean(query.q || chosen().length || imageStyle.value || queryImage.value || tagFilter.value))
@@ -319,7 +324,7 @@ function pageKeys(event: KeyboardEvent) {
 }
 let narrowQuery: MediaQueryList | undefined
 const onNarrow = () => { narrow.value = Boolean(narrowQuery?.matches) }
-function chooseOwnership(value: Ownership) { ownership.value = value; saveOwnership(value); query.status = listStatus(value); query.page = 1; void load() }
+function chooseOwnership(value: Ownership) { ownership.value = value; query.status = listStatus(value); query.page = 1; persistView(); void load() }
 const ownershipOptions = computed(() => [{ value: 'ALL', label: '全部' }, { value: 'OWNED', label: '已拥有' }, { value: 'WANTED', label: wantedLabel.value }])
 // Title count: owned garments only; 种草 shown apart (wantedTotal = -1 while only 种草 are listed).
 const ownedTotal = computed(() => !wantedCountKnown.value ? '—' : wantedTotal.value > 0 ? total.value - wantedTotal.value : total.value)
@@ -425,8 +430,25 @@ onMounted(async () => {
 onUnmounted(() => { unmounted = true; latestLoad++; cancelBackground(); window.removeEventListener('pagehide', rememberView); window.removeEventListener('keydown', pageKeys); window.removeEventListener('paste', pasteInDialog); narrowQuery?.removeEventListener('change', onNarrow); window.clearTimeout(searchTimer); clearDraft(); if (queryPreview.value) URL.revokeObjectURL(queryPreview.value) })
 // Choosing an order is remembered on this browser; searching ranks by relevance, so the order only applies when browsing.
 function pickSort(info: { key: string | number }) { chooseSort(String(info.key)) }
-function chooseSort(value: string) { query.sort = value; saveSort(value); query.page = 1; void load() }
-watch(() => [sel.category.join('|'), sel.color.join('|'), sel.season.join('|'), imageStyle.value, tagFilter.value], () => { syncSingle(); debounceLoad() })
+function chooseSort(value: string) { query.sort = value; query.page = 1; persistView(); void load() }
+watch(() => [sel.category.join('|'), sel.color.join('|'), sel.season.join('|'), imageStyle.value, tagFilter.value], () => { syncSingle(); persistView(); debounceLoad() })
+const currentView = (): WardrobeViewPref => ({ sort: query.sort, ownership: ownership.value, category: [...sel.category], color: [...sel.color], season: [...sel.season], imageStyle: imageStyle.value, tag: tagFilter.value })
+function persistView() { saveWardrobeView(currentView()) }
+function applyView(view: WardrobeViewPref) {
+  const next = compactView(view)
+  ownership.value = next.ownership ?? 'ALL'; query.status = listStatus(ownership.value); query.sort = next.sort ?? DEFAULT_SORT
+  sel.category = [...next.category ?? []]; sel.color = [...next.color ?? []]; sel.season = [...next.season ?? []]; syncSingle()
+  imageStyle.value = next.imageStyle ?? ''; tagFilter.value = next.tag ?? ''
+  debounceLoad()
+}
+// Once the account answers: a view chosen on another device replaces the cached one, unless this visit already changed
+// something or came back to a remembered position; an account that never saved one takes over this device's old choices.
+void loadAccountPreferences().then(view => {
+  if (!view || unmounted) return
+  if (view.wardrobeView === null) { if (Object.keys(compactView(currentView())).length) saveWardrobeView(currentView(), true) }
+  else if (!remembered && sameView(currentView(), startView) && !sameView(view.wardrobeView, startView)) applyView(view.wardrobeView)
+  clearLegacyView()
+})
 // 从常见单品添加（预设衣物库设计 6.1）：勾选后复制进衣柜并标“预设”。
 const presetsOpen = ref(false)
 const presetPicker = ref<InstanceType<typeof PresetPicker> | null>(null)
