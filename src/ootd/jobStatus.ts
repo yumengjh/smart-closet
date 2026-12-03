@@ -5,12 +5,19 @@ export type JobAdvice = { label: string; title: string; body: string; tone: 'run
 
 const RUNNING = new Set(['QUEUED', 'RUNNING', 'WAITING_RESOURCE'])
 
+/** 做张图等得比预估久时的统一说法（界面用 EtaHint 的 slow-text 传入）。 */
+export const SLOW_RENDER_TEXT = '这次有点慢，做好会提醒你，可以先去别处逛逛'
+/** 上身图、形象图用各自的预估键；其余（身材调整图）按上身图。 */
+export const etaKindFor = (job: Pick<RenderJob, 'purpose'>) => job.purpose === 'BASELINE' ? 'RENDER_BASELINE' as const : 'RENDER_OOTD' as const
+/** 进行中才倒计时；正在停止等状态不再显示预计时间。 */
+export const showsEta = (job: Pick<RenderJob, 'status' | 'mediaUrl'>) => !job.mediaUrl && RUNNING.has(job.status)
+
 export function hasPicture(job: Pick<RenderJob, 'mediaUrl'>) { return Boolean(job.mediaUrl) }
 
 export function adviceFor(job: Pick<RenderJob, 'status' | 'error' | 'mediaUrl'>): JobAdvice {
   if (job.mediaUrl) return { label: '已完成', title: '这张图已经生成', body: '', tone: 'neutral', canRetry: false, canCancel: false, canDelete: true }
   if (RUNNING.has(job.status)) return { label: job.status === 'QUEUED' ? '排队中' : job.status === 'WAITING_RESOURCE' ? '等待资源' : '生成中',
-    title: '正在生成', body: '一般需要几十秒到两三分钟，做好后会提醒你。可以先离开这个页面。', tone: 'running', canRetry: false, canCancel: true, canDelete: false }
+    title: '正在生成', body: '做好后会提醒你，可以先离开这个页面。', tone: 'running', canRetry: false, canCancel: true, canDelete: false }
   if (job.status === 'CANCEL_REQUESTED') return { label: '正在停止', title: '正在停止', body: '已经请求停止；已发出的请求无法保证上游停止或退还额度。', tone: 'running', canRetry: false, canCancel: false, canDelete: false }
   if (job.status === 'DELETE_PENDING') return { label: '正在清理', title: '正在清理图片', body: '清理完成后这条记录会消失。', tone: 'neutral', canRetry: false, canCancel: false, canDelete: false }
   if (job.status === 'UNKNOWN') return { label: '生成中断', title: '这次生成中断了，结果待核实',

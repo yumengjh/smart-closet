@@ -12,7 +12,9 @@ import AiBadge from '../components/AiBadge.vue'
 import CreationViewer from '../components/creation/CreationViewer.vue'
 import ResultViewer from '../ootd/ResultViewer.vue'
 import RenderSource from '../ootd/RenderSource.vue'
-import { adviceFor, failureReason, routeTarget } from '../ootd/jobStatus'
+import { adviceFor, etaKindFor, failureReason, routeTarget, showsEta, SLOW_RENDER_TEXT } from '../ootd/jobStatus'
+import JobEta from '../components/try/JobEta.vue'
+import { jobTier } from '../domain/eta'
 import { recordLine, recordTitle, useOotdRecords } from '../ootd/useOotdRecords'
 import { creationApi } from '../creation/api'
 import { creationCatalog, loadCreationCatalog } from '../creation/access'
@@ -133,7 +135,7 @@ onUnmounted(() => stop?.())
 
     <div v-if="running.length || done.length" class="al-grid" role="status" aria-live="polite">
       <article v-for="tile in running" :key="`${tile.kind}:${tile.id}`" class="al-card running">
-        <div class="al-media"><span class="al-running"><b>{{ tile.kind === 'ootd' ? adviceFor(tile.job).label : workState(tile.job).label }}</b><small>{{ tile.kind === 'work' && workState(tile.job).tone === 'idle' ? workState(tile.job).detail : '做好会提醒你' }}</small></span></div>
+        <div class="al-media"><span class="al-running"><b>{{ tile.kind === 'ootd' ? adviceFor(tile.job).label : workState(tile.job).label }}</b><small v-if="tile.kind === 'work' && workState(tile.job).tone === 'idle'">{{ workState(tile.job).detail }}</small><small v-else-if="tile.kind === 'work'"><JobEta kind="CREATION" :tier="jobTier(tile.job)" :started-at="tile.job.createdAtMs" :slow-text="SLOW_RENDER_TEXT" /></small><small v-else-if="showsEta(tile.job)"><JobEta :kind="etaKindFor(tile.job)" :tier="jobTier(tile.job)" :started-at="tile.job.createdAt" :slow-text="SLOW_RENDER_TEXT" /></small><small v-else>做好会提醒你</small></span></div>
         <div class="al-body">
           <template v-if="tile.kind === 'ootd'">
             <p class="al-title">{{ recordTitle(tile.job) }}</p>
@@ -186,6 +188,7 @@ onUnmounted(() => stop?.())
       <a-alert :type="records.advice.tone === 'failed' ? 'error' : records.advice.tone === 'warning' ? 'warning' : 'info'" show-icon :message="records.advice.label" :description="records.advice.body || undefined" class="al-status-alert" />
       <a-alert v-if="records.groups.retryState.get(records.statusJob.id) === 'replaced'" type="success" show-icon message="已经重新生成成功，新图在图片列表里。" class="al-status-alert" />
       <a-alert v-else-if="records.groups.retryState.get(records.statusJob.id) === 'retrying'" type="info" show-icon message="已经在重新生成，做好后这条会自动收起。" class="al-status-alert" />
+      <p v-if="showsEta(records.statusJob)" class="al-status-eta" role="status"><JobEta :kind="etaKindFor(records.statusJob)" :tier="jobTier(records.statusJob)" :started-at="records.statusJob.createdAt" :slow-text="SLOW_RENDER_TEXT" /></p>
       <RenderSource :job="records.statusJob" :thumbs="records.thumbs" class="al-status-facts" />
       <a-space wrap>
         <a-button v-if="records.groups.retryState.get(records.statusJob.id) === 'replaced'" type="primary" @click="records.viewReplacement(records.statusJob)">查看新图</a-button>
@@ -240,6 +243,7 @@ onUnmounted(() => stop?.())
 .al-empty p { margin: 0; }
 .al-more { margin-top: 20px; text-align: center; }
 .al-status-alert { margin-bottom: 14px; white-space: pre-line; }
+.al-status-eta { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
 .al-status-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 16px; font-size: 13px; }
 @media (min-width: 768px) { .al-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
 @media (min-width: 1024px) { .al-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
