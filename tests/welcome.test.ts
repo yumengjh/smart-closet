@@ -22,11 +22,11 @@ test('welcome: at most three styles, tapping again removes one', () => {
   assert.equal(new Set(STYLE_DIRECTIONS).size, 12)
 })
 
-test('welcome: finishing marks both the preset popup and the tour as done', () => {
+test('welcome: finishing only marks the preset popup as done', () => {
   const map = new Map<string, string>()
-  markOnboarded('amy', { setItem: (k: string, v: string) => { map.set(k, v) } })
+  markOnboarded({ setItem: (k: string, v: string) => { map.set(k, v) } })
   assert.equal(map.get('yuda.preset-onboarding.v1'), 'done')
-  assert.equal(map.get('yuda.guide.v1:amy'), 'done')
+  assert.equal(map.size, 1, 'the guide is tracked per browser by GuideTour, not by the welcome flow')
 })
 
 test('welcome: admin style covers are matched by style name, unknown or empty ones are ignored', () => {

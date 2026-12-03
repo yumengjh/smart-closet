@@ -74,8 +74,6 @@ async function submit() {
       ...(needsEmail.value ? { email: email.value.trim(), emailCode: emailCode.value } : {}) })
     password.value = ''; repeat.value = ''
     track('auth_register_success', { mode: mode.value === 'OPEN' ? 'open' : 'invite' })
-    // The new-user tour waits for this account (issue #87); GuideTour marks it done when shown.
-    try { localStorage.setItem(`yuda.guide.v1:${closet.user.username}`, 'pending') } catch { /* private mode: no tour */ }
     await router.replace('/welcome')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '注册未能完成，请稍后重试。'
