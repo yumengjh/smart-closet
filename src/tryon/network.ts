@@ -2,6 +2,8 @@
  * 本机网络检查（smart-closet-server docs/design/2026-11-06-实时试穿加载提速与网络提示设计.md §3.5）。
  * 只在本页显示，不上传、不写进连接诊断。往返延迟测匿名的 GET /api/health（固定返回、不查库）。
  */
+import { clientFetch } from '../services/clientFetch.ts'
+
 export type NetworkLevel = 'good' | 'fair' | 'poor' | 'offline'
 export type NetworkProbe = { level: NetworkLevel; rttMs: number | null; downlinkMbps: number | null; at: number }
 export const networkLabel: Record<NetworkLevel, string> = { good: '良好', fair: '一般', poor: '较差', offline: '无法连接服务器' }
@@ -51,7 +53,7 @@ async function ping(url: string, timeoutMs: number) {
   const controller = new AbortController(), timer = window.setTimeout(() => controller.abort(), timeoutMs)
   const started = performance.now()
   try {
-    const response = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store', credentials: 'omit', signal: controller.signal })
+    const response = await clientFetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store', credentials: 'omit', signal: controller.signal })
     await response.arrayBuffer()
     return response.ok ? performance.now() - started : NaN
   } catch { return NaN } finally { clearTimeout(timer) }

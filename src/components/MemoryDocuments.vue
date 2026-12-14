@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { App } from 'ant-design-vue'
 import { agentRequest } from '../agent/api'
+import { isNative, shareFile } from '../services/native'
 type Document = { kind: string; content: string; revision: number; updatedAt: number }
 type Permission = { purpose: string; revision: number; expiresAt: number }
 const { message } = App.useApp()
@@ -28,7 +29,12 @@ async function permission(purpose: string, checked: boolean) {
   } catch (e) { message.error(String(e)) }
 }
 function refresh() { void load(true) }
-function exportDoc(doc: Document) { const url = URL.createObjectURL(new Blob([doc.content], { type: 'text/markdown;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = doc.kind === 'GENERAL' ? '通用长期记忆.md' : '敏感长期记忆.md'; a.click(); URL.revokeObjectURL(url) }
+function exportDoc(doc: Document) {
+  const file = new Blob([doc.content], { type: 'text/markdown;charset=utf-8' }), name = doc.kind === 'GENERAL' ? '通用长期记忆.md' : '敏感长期记忆.md'
+  // 原生应用里 <a download> 不可用：交给系统分享面板（设计五.3）。
+  if (isNative()) { void shareFile(file, name).catch(() => message.info('暂时无法唤起分享，请稍后重试。')); return }
+  const url = URL.createObjectURL(file); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url)
+}
 onMounted(() => { void load(); window.addEventListener('closet-agent-memory-changed', refresh) })
 onUnmounted(() => window.removeEventListener('closet-agent-memory-changed', refresh))
 </script>

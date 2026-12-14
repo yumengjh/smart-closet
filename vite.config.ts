@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -16,6 +16,21 @@ function buildInfo(env: Record<string, string>) {
   return { version: versionFromTag(env.CLOSET_APP_VERSION, pkg.version), commit: commit.slice(0, 12), builtAt: new Date().toISOString() }
 }
 
+/**
+ * 网页构建与开发（VITE_NATIVE 不为 true）时把 @capacitor/* 解析成空模块：services/native.ts 里的插件加载都在
+ * NATIVE_BUILD 为 false 的死分支里，永远不会执行，但 Vite 开发模式的 import 分析仍会解析它们。这样网页版不需要安装
+ * Capacitor 依赖，产物里也不会混入插件代码（设计“原生应用：Capacitor 双端设计”N5）。原生构建照常解析真实的包。
+ */
+function nativeStub(native: boolean): Plugin {
+  const stub = '\0capacitor-web-stub'
+  return {
+    name: 'closet-capacitor-web-stub',
+    enforce: 'pre',
+    resolveId(id) { return !native && id.startsWith('@capacitor/') ? stub : null },
+    load(id) { return id === stub ? 'export {}' : null },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const base = env.VITE_API_BASE_URL || ''
@@ -24,13 +39,20 @@ export default defineConfig(({ mode }) => {
   if (env.CLOSET_STANDALONE_BUILD === 'true' && (!base.startsWith('https://') || env.VITE_USE_MOCKS !== 'false')) {
     throw new Error('独立生产构建需要 HTTPS VITE_API_BASE_URL，并关闭 VITE_USE_MOCKS。')
   }
+  // 原生应用（npm run build:app，设计“原生应用：Capacitor 双端设计”五.1）：页面来源主机名要与后端同站，见 capacitor.config.ts。
+  const native = env.VITE_NATIVE === 'true'
+  if (native && !(env.CLOSET_APP_HOSTNAME || '').trim()) {
+    throw new Error('原生应用构建需要 CLOSET_APP_HOSTNAME（与后端同一主域的子域，例如 app.yuda.example.com）。')
+  }
   const build = buildInfo(env)
   return {
-  plugins: [vue()],
+  plugins: [vue(), nativeStub(native)],
   define: {
     __APP_VERSION__: JSON.stringify(build.version),
     __APP_COMMIT__: JSON.stringify(build.commit),
     __APP_BUILT_AT__: JSON.stringify(build.builtAt),
+    // 显式写成常量，网页构建里 services/native.ts 的插件加载随死代码裁掉（N5）。
+    'import.meta.env.VITE_NATIVE': JSON.stringify(native ? 'true' : 'false'),
   },
   build: {
     rollupOptions: {
@@ -50,6 +72,8 @@ export default defineConfig(({ mode }) => {
           if (id.includes('/canvas-confetti/')) return 'delight-confetti'
           if (/node_modules\/(motion|motion-dom|motion-utils|framer-motion)\//.test(id)) return 'delight-motion'
           if (id.includes('ant-design-vue') || id.includes('@ant-design/icons-vue')) return 'ui-kit'
+          // 原生应用的插件只在 build:app 里出现，单独成块；网页构建没有这些模块。
+          if (id.includes('/@capacitor/')) return 'native-shell'
           if (id.includes('/vue/') || id.includes('/vue-router/') || id.includes('/pinia/') || id.includes('/@vue/')) return 'vue-vendor'
           return 'vendor'
         },

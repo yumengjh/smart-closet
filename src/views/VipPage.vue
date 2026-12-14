@@ -5,7 +5,10 @@ import PageTitle from '../shell/PageTitle.vue'
 import BillingSummary from '../billing/BillingSummary.vue'
 import WalletSection from '../billing/WalletSection.vue'
 import { useBillingStore } from '../billing/store'
+import { isNative } from '../services/native'
 const billing = useBillingStore()
+// 原生应用暂不开放购买与兑换（设计 N7）：这里只看余额与权益。
+const inApp = isNative()
 onMounted(() => { void billing.refresh() })
 </script>
 
@@ -15,7 +18,7 @@ onMounted(() => { void billing.refresh() })
     <a-alert v-if="billing.error" :message="billing.error" type="warning" show-icon><template #action><a-button :loading="billing.loading" @click="billing.refresh">重试</a-button></template></a-alert>
     <a-skeleton v-if="billing.loading && !billing.image" active />
     <template v-else-if="billing.image?.enabled">
-      <header class="vip-intro"><h2>会员与点数</h2><p>查看余额、选择套餐和管理权益</p></header>
+      <header class="vip-intro"><h2>会员与点数</h2><p>{{ inApp ? '查看余额和权益' : '查看余额、选择套餐和管理权益' }}</p></header>
       <BillingSummary details-only />
       <WalletSection compare @redeemed="billing.refresh" />
     </template>

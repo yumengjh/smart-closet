@@ -5,6 +5,7 @@ import { installPageMemory, landingPath } from './account/preferences'
 import { closetApi } from './services/api'
 import { installRouteProgress } from './composables/useRouteProgress'
 import { page } from './services/analytics'
+import { blockedInApp } from './services/native'
 import { legacyCreation, legacyOotd, legacyWorks } from './try/routes'
 
 export const router = createRouter({
@@ -62,7 +63,9 @@ installRouteProgress(router)
 router.afterEach((to, _from, failure) => { if (!failure) page(to) })
 installPageMemory(router)
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  // 原生应用里 /admin* 暂不开放（N7），首次打开时按账号偏好进入首页。
+  if (blockedInApp(to.path)) return from.matched.length ? false : { path: '/', replace: true }
   const closet = useClosetStore()
   const hashParams = new URLSearchParams(window.location.hash.slice(1))
   const portableToken = hashParams.get('portable-login')

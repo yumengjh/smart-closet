@@ -8,9 +8,12 @@ import { accountTime } from '../domain/account'
 import { ApiError } from '../domain/apiError'
 import { useBillingStore } from './store'
 import { celebrate } from '../services/celebrate'
+import { isNative } from '../services/native'
 
 defineProps<{ compare?: boolean }>()
 const billing = useBillingStore()
+// 原生应用暂不开放购买与兑换（设计 N7）：余额、权益与点数明细照常显示。
+const inApp = isNative()
 const emit = defineEmits<{ redeemed: [] }>()
 const wallet = ref<Wallet>(); const open = ref(false); const code = ref(''); const busy = ref(false)
 const error = ref(''); const loadError = ref(''); const success = ref(''); const now = ref(Date.now()); const blockedUntil = ref(0)
@@ -57,11 +60,11 @@ onUnmounted(() => { clearInterval(timer); close() })
   <section v-if="wallet?.enabled" class="settings-group billing-wallet" :class="{ 'billing-wallet-vip': compare }">
     <header class="settings-group-head settings-group-head-row">
       <div><h3>{{ compare ? '管理点数' : '点数与权益' }}</h3><p v-if="!compare">余额 {{ formatPoints(wallet.balance) }}<template v-if="wallet.reserved > 0"> · {{ formatPoints(wallet.reserved) }}正在使用中</template></p><p v-else-if="wallet.reserved > 0">{{ formatPoints(wallet.reserved) }}正在使用中</p></div>
-      <a-space wrap><a-button :disabled="busy" @click="load">刷新余额</a-button><a-button type="primary" @click="open = true; error = ''">兑换码</a-button></a-space>
+      <a-space wrap><a-button :disabled="busy" @click="load">刷新余额</a-button><a-button v-if="!inApp" type="primary" @click="open = true; error = ''">兑换码</a-button></a-space>
     </header>
     <a-alert v-if="success" :message="success" type="success" show-icon />
     <a-alert v-if="loadError" :message="loadError" type="warning" show-icon />
-    <ShopSection :compare="compare" @paid="load(); emit('redeemed')" />
+    <ShopSection v-if="!inApp" :compare="compare" @paid="load(); emit('redeemed')" />
     <div class="wallet-details"><section class="wallet-detail"><h4>有效权益</h4>
     <p v-if="!active.length" class="settings-hint">暂无有效权益，每日额度按当前账号设置执行。</p>
     <article v-for="ent in active" :key="ent.id" class="billing-row">
@@ -76,7 +79,7 @@ onUnmounted(() => { clearInterval(timer); close() })
       <p>{{ accountTime(entry.createdAtMs) }}<template v-if="entry.note"> · {{ entry.note }}</template></p>
     </article>
     </section></div>
-    <a-modal wrap-class-name="billing-wallet-modal" v-model:open="open" title="兑换码" :ok-text="remaining ? `${remaining} 秒后重试` : '确认兑换'" cancel-text="取消" :confirm-loading="busy" :ok-button-props="{ disabled: !!remaining || !normalizeCode(code) }" :closable="!busy" :keyboard="!busy" :mask-closable="false" :cancel-button-props="{ disabled: busy }" @ok="redeem" @cancel="close" @after-close="code = ''">
+    <a-modal v-if="!inApp" wrap-class-name="billing-wallet-modal" v-model:open="open" title="兑换码" :ok-text="remaining ? `${remaining} 秒后重试` : '确认兑换'" cancel-text="取消" :confirm-loading="busy" :ok-button-props="{ disabled: !!remaining || !normalizeCode(code) }" :closable="!busy" :keyboard="!busy" :mask-closable="false" :cancel-button-props="{ disabled: busy }" @ok="redeem" @cancel="close" @after-close="code = ''">
       <a-form layout="vertical" @finish="redeem"><a-form-item label="兑换码" html-for="billing-code"><a-input id="billing-code" v-model:value="code" autocomplete="off" :maxlength="200" placeholder="YD1-…" :disabled="busy" @press-enter="redeem" @blur="code = normalizeCode(code)" /></a-form-item></a-form>
       <p class="settings-hint">可直接粘贴，空格、大小写和连字符不影响兑换。</p>
       <a-alert v-if="error" type="error" :message="error" show-icon />

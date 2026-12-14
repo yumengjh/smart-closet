@@ -1,4 +1,5 @@
 import { apiUrl } from '../services/urls'
+import { clientFetch } from '../services/clientFetch'
 import { createUuid } from '../domain/id'
 import type { InspirationItem } from '../services/inspirations'
 import { pumpUploads, savePhoto } from '../services/quickIntake'
@@ -13,7 +14,7 @@ const cropInset = 0.06 / 1.12
  */
 export async function wantFromCrop(owner: string, item: Pick<InspirationItem, 'cropUrl' | 'cropTarget' | 'category' | 'primaryColor'>) {
   if (!item.cropUrl) throw new Error('这一件没有可用的小图。')
-  const response = await fetch(apiUrl(item.cropUrl), { credentials: 'include' })
+  const response = await clientFetch(apiUrl(item.cropUrl), { credentials: 'include' })
   if (!response.ok) throw new Error('这一件的小图没有拿到，请重试。')
   const blob = await response.blob()
   const category = item.category.trim()

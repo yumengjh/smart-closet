@@ -1,7 +1,7 @@
 import { readAgentStream } from './sse'
 import { usingMocks } from '../services/api'
 import { apiUrl } from '../services/urls'
-import { fetchWithRetry } from '../domain/network'
+import { clientFetchWithRetry } from '../services/clientFetch'
 import { accountHeaders, captureAccount } from '../domain/accountSession'
 import { signalSessionExpired } from '../domain/sessionNotice'
 import type { OutfitScene } from '../domain/outfit'
@@ -34,13 +34,13 @@ async function response(path: string, init: RequestInit = {}) {
   if (init.body) headers.set('Content-Type', 'application/json')
   const stillSameAccount = captureAccount()
   if (init.method && !['GET', 'HEAD'].includes(init.method)) {
-    const csrf = await fetchWithRetry(apiUrl('/api/auth/csrf'), { credentials: 'include' })
+    const csrf = await clientFetchWithRetry(apiUrl('/api/auth/csrf'), { credentials: 'include' })
     if (!csrf.ok) throw new Error('无法完成安全校验，请重新登录。')
     headers.set('X-XSRF-TOKEN', (await csrf.json()).token)
     stillSameAccount()
     for (const [name, value] of Object.entries(accountHeaders())) headers.set(name, value)
   }
-  const result = await fetchWithRetry(apiUrl('/api/agent' + path), { ...init, headers, credentials: 'include' })
+  const result = await clientFetchWithRetry(apiUrl('/api/agent' + path), { ...init, headers, credentials: 'include' })
   stillSameAccount()
   if (!result.ok) {
     const error = await result.json().catch(() => ({}))

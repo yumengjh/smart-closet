@@ -13,6 +13,7 @@ import {
 } from './analyticsCore'
 import { closetApi, currentCsrfToken, ensureCsrfToken, request, usingMocks } from './api'
 import { apiUrl } from './urls'
+import { clientFetch } from './clientFetch'
 import { useBillingStore } from '../billing/store'
 
 type Navigator2 = Navigator & { globalPrivacyControl?: boolean }
@@ -154,7 +155,7 @@ async function flush(unloading = false) {
       const token = unloading ? currentCsrfToken() : await ensureCsrfToken()
       if (!active()) return
       const path = '/api/t'
-      const sending = fetch(apiUrl(path), {
+      const sending = clientFetch(apiUrl(path), {
         method: 'POST', credentials: 'include', keepalive: true,
         headers: { ...accountHeaders(path), 'Content-Type': 'application/json', ...(token ? { 'X-XSRF-TOKEN': token } : {}) },
         body: JSON.stringify({ events }),

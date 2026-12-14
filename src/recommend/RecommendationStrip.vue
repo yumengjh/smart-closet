@@ -69,7 +69,7 @@ function load(debounce = false, fresh = false) {
   loading.value = true
   error.value = ''
   const current = () => runs.isLatest(ticket) && recommendVisible.value && owner.value === username && conditionKey.value === key && mayPoll()
-  async function fetch(username: string) {
+  async function fetchConditions(username: string) {
     if (!current()) return
     const revision = recommendationRevision()
     try {
@@ -85,8 +85,8 @@ function load(debounce = false, fresh = false) {
     } catch (e) { if (current()) error.value = e instanceof Error ? e.message : '推荐暂时不可用。' }
     finally { if (current()) loading.value = false }
   }
-  if (debounce) timer = setTimeout(() => { void fetch(username) }, CONDITION_DELAY)
-  else void fetch(username)
+  if (debounce) timer = setTimeout(() => { void fetchConditions(username) }, CONDITION_DELAY)
+  else void fetchConditions(username)
 }
 
 function submit() {

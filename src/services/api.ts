@@ -2,7 +2,7 @@ import { ApiError } from '../domain/apiError'
 import type { SessionUser } from '../domain/session'
 import { createUuid } from '../domain/id'
 import { apiUrl } from './urls'
-import { fetchWithRetry } from '../domain/network'
+import { clientFetchWithRetry } from './clientFetch'
 import { accountEpoch, accountHeaders, activeAccount, assertAccountCurrent, captureAccount } from '../domain/accountSession'
 import { noteSessionLost, signalSessionExpired } from '../domain/sessionNotice'
 import { normalizeScene, sceneWrite } from '../domain/outfit'
@@ -197,7 +197,7 @@ async function ensureCsrf(stillSameAccount: () => void, force = false) {
   const key = csrfKey()
   csrfLookup ??= (async () => {
     try {
-      const csrf = await fetchWithRetry(apiUrl('/api/auth/csrf'), { credentials: 'include' })
+      const csrf = await clientFetchWithRetry(apiUrl('/api/auth/csrf'), { credentials: 'include' })
       if (csrf.ok) { csrfToken = ((await csrf.json()) as { token: string }).token; csrfOwner = key }
     } finally { csrfLookup = undefined }
   })()
@@ -307,7 +307,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (!usingMocks && write) for (const [name, value] of Object.entries(accountHeaders(path))) headers.set(name, value)
   // Reads retry after a dropped connection (iPhone backgrounding, network switch); a final failure is a NetworkError.
-  let response = await fetchWithRetry(apiUrl(path), { ...init, headers, credentials: 'include' })
+  let response = await clientFetchWithRetry(apiUrl(path), { ...init, headers, credentials: 'include' })
   // A response that outlived an account switch belongs to the previous account: never hand it to the new one.
   stillSameAccount()
   // A cached token the server no longer accepts (session renewed in another tab): refused before any handler ran,
@@ -317,7 +317,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     if (code === 'CSRF_INVALID') {
       await ensureCsrf(stillSameAccount, true)
       if (csrfToken) headers.set('X-XSRF-TOKEN', csrfToken)
-      response = await fetchWithRetry(apiUrl(path), { ...init, headers, credentials: 'include' })
+      response = await clientFetchWithRetry(apiUrl(path), { ...init, headers, credentials: 'include' })
       stillSameAccount()
     }
   }
@@ -819,7 +819,7 @@ export const closetApi = {
     const params = new URLSearchParams(); for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value))
     if (usingMocks) { await delay(); return { blob: new Blob(['\uFEFF时间,分类,事件类型,对象,操作者,结果,详情\r\n'], { type: 'text/csv;charset=UTF-8' }), truncated: false, filename: 'security-audit-demo.csv' } }
     assertAccountCurrent()
-    const response = await fetchWithRetry(apiUrl(`/api/admin/security-audit/export?${params}`), { credentials: 'include' })
+    const response = await clientFetchWithRetry(apiUrl(`/api/admin/security-audit/export?${params}`), { credentials: 'include' })
     if (!response.ok) {
       const data = await response.json().catch(() => ({})) as { code?: string; message?: string }
       if (response.status === 401) signalSessionExpired(data.code)

@@ -11,3 +11,7 @@ These are optional modules loaded by the realtime try-on/recording flow. The app
 
 - canvas-confetti 1.9.3 — ISC. Notice in `canvas-confetti-ISC.txt`. Loaded on demand only when a real completion is celebrated. https://www.npmjs.com/package/canvas-confetti/v/1.9.3
 - motion 12.23.12 — MIT. Notice in `motion-MIT.txt`. Spring animations for the outfit cover cards. https://www.npmjs.com/package/motion/v/12.23.12
+
+# Native application dependencies
+
+- Capacitor 8: `@capacitor/core`, `android`, `ios`, `app`, `filesystem`, `haptics`, `share`, `splash-screen`, `status-bar`, and the build tool `cli` — MIT. Original notices are in `capacitor-*-MIT.txt`. https://github.com/ionic-team/capacitor and https://github.com/ionic-team/capacitor-plugins

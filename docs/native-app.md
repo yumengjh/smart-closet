@@ -1,0 +1,101 @@
+# 鱼搭原生应用（iOS / Android）
+
+用 [Capacitor](https://capacitorjs.com/) 把本仓库的前端打包成 iOS 与 Android 应用。前端代码只有一份，网页版行为不变。
+
+设计以 smart-closet-server 的 `docs/design/2026-11-21-原生应用：Capacitor双端设计.md` 为准（决策 N1–N8）。本文只写怎么构建、统一下载依赖后要做的事，以及原生工程里要加的配置。
+
+Android 和 iOS 工程已包含在仓库中；安装依赖后，按下方环境变量构建并同步原生工程。
+
+## 一、它怎么工作
+
+| 事项 | 做法 |
+|---|---|
+| 网页资源 | `npm run build:app` 构建到 `dist/`，打进安装包（`webDir: 'dist'`），不远程加载 |
+| 登录 | 沿用会话 Cookie。页面来源设成与后端同站的子域（`CLOSET_APP_HOSTNAME`），Lax Cookie 才会随 `fetch` 与 `<img>` 发送 |
+| 原生能力 | 只经 `src/services/native.ts`：平台判断、保存与分享、触感、返回键和状态栏。其他文件不得 import `@capacitor/*`（`tests/native.test.ts` 守护） |
+| 启动画面 | 系统启动图短暂显示鱼搭标识，然后播放网页的「衣柜吐不停」动画；页面就绪即进入应用。 |
+| 版本门槛 | 每个请求带 `X-Closet-Client: ios/1.4.0`（或 `android/…`，版本取构建时的 `__APP_VERSION__`），统一由 `src/services/clientFetch.ts` 加上。服务端设置 `CLOSET_APP_MIN_VERSION` 后，低于它的应用收到 426 `APP_UPDATE_REQUIRED`，界面弹一次“鱼搭有新版本” |
+| 应用内不开放 | 收费购买与兑换入口（余额、次数照常显示）、`/admin`（提示“请在网页版使用”）、在其他设备登录、安装到桌面与 Service Worker |
+| 保存图片 | 读出图片后写进系统缓存目录，交给系统分享面板，用户在那里选“存储图像”。暂不引入相册插件 |
+| `CapacitorHttp` | **必须保持关闭**：开启后 `fetch` 被换成原生请求，`src/agent/sse.ts` 的流式读取会失效，助手回复要等整段结束才出现 |
+
+网页构建（`VITE_NATIVE` 不为 `true`）里 `native.ts` 的插件加载随死代码裁掉，不生成 Capacitor 的代码块。
+
+## 二、构建
+
+需要的环境变量：
+
+| 变量 | 例子 | 说明 |
+|---|---|---|
+| `VITE_API_BASE_URL` | `https://yuda.example.com` | 后端地址，必须是 HTTPS（沿用 `build:standalone` 的校验） |
+| `CLOSET_APP_HOSTNAME` | `app.yuda.example.com` | 与后端同一注册域的子域，只作页面来源标识，不需要解析。`vite build` 与 `capacitor.config.ts` 缺它都会报错 |
+| `CLOSET_APP_VERSION` | `v1.4.0` | 可选。应用版本，同时用于 `X-Closet-Client`；不设时取 `package.json` 的 `version` |
+
+```bash
+export VITE_API_BASE_URL=https://yuda-server.yumg.cn
+export CLOSET_APP_HOSTNAME=app.yuda-server.yumg.cn
+pnpm run cap:sync      # = pnpm run build:app && cap sync
+pnpm run cap:ios       # 用 Xcode 打开 ios/
+pnpm run cap:android   # 用 Android Studio 打开 android/
+```
+
+后端的 `CLOSET_CORS_ALLOWED_ORIGINS` 要加入两个来源（服务端设计 4.2）：
+
+- `https://app.yuda-server.yumg.cn`（Android）
+- `capacitor://app.yuda-server.yumg.cn`（iOS）
+
+## 三、准备与验证
+
+安装依赖并准备 Xcode 与 Android SDK。构建同步后，运行类型检查和相关测试，再按第六节做真机验证。网页版构建产物不应包含 `native-shell` 代码块。
+
+2026-12-14 的前后端试合并、构建和模拟器结果见[原生应用试合并记录](validation/2026-12-14-native-integration.md)。隔离 HTTPS 环境已验证 iOS 模拟器登录、重启保持会话及进入衣柜；真机验收仍待进行。
+
+## 四、iOS：Info.plist
+
+权限说明（文案以代码实际用到的为准）：
+
+| 键 | 文案 |
+|---|---|
+| `NSCameraUsageDescription` | 拍衣服、镜头试穿时需要使用相机。 |
+| `NSPhotoLibraryUsageDescription` | 从相册选择衣服照片。 |
+| `NSPhotoLibraryAddUsageDescription` | 把做好的图片存到相册。 |
+| `NSMicrophoneUsageDescription` | 镜头试穿录像时录下声音需要使用麦克风。（`TryOnPage.vue` 录像时会申请麦克风，所以需要填写） |
+
+App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppBoundDomains`，`Info.plist` 必须列出后端域名，WKWebView 才会为它保存并发送 Cookie（最多 10 个）：
+
+```xml
+<key>WKAppBoundDomains</key>
+<array>
+  <string>yuda-server.yumg.cn</string>
+</array>
+```
+
+当前 `Info.plist` 固定列出 `yuda-server.yumg.cn`，而构建变量允许配置其他 HTTPS 后端域。更换后端时需同步或校验 App-Bound Domains，并验证 iOS Cookie 与会话。
+
+真机上第 1、2 项验证（登录保持、图片显示）不通过时，先试服务端设计 4.2 第 3 点的 `SameSite=None` 开关，仍不通过就转方案 B（令牌加签名图片地址）。
+
+## 五、Android：AndroidManifest.xml
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.CAMERA" />
+<!-- 镜头试穿录像会申请麦克风（TryOnPage.vue） -->
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+```
+
+图片读取走系统选择器（隐藏的 file input），不申请存储权限。摄像头与麦克风的运行时权限由 Capacitor 的 WebView 处理 `getUserMedia` 时申请。
+
+返回键：先关闭打开的弹层或抽屉，再路由后退；在“今天、衣柜、试穿、我的”和登录页退到后台（`src/domain/native-routes.ts`），没有历史记录时回到账号设置的首页。
+
+## 六、真机验证清单（用户点测）
+
+1. 登录，杀进程后重开，仍是登录状态；
+2. 衣柜图片能显示；
+3. 拍照、相册上传；
+4. 助手流式回复（逐字出现，而不是整段一次出现）；
+5. 镜头试穿；
+6. 保存图片、分享（上身图、作品、穿搭画板导出、试穿拍摄记录）；
+7. Android 返回键；
+8. 服务端设置 `CLOSET_APP_MIN_VERSION` 高于应用版本后，出现“鱼搭有新版本”提示，且只弹一次；
+9. “我的”里没有安装到桌面、在其他设备登录、管理后台；“次数与点数”与会员页能看到余额，但没有购买与兑换码入口；
+10. 深色主题下状态栏文字是浅色。
