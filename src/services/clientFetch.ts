@@ -1,8 +1,8 @@
 // 所有发往后端的 fetch 共用的出口（smart-closet-server 设计“原生应用：Capacitor 双端设计”N6）。
 // 原生应用启动时由 services/native.ts 写入 X-Closet-Client 的值；网页从不写入，这里就原样调用 fetch，行为与改动前一致。
 // 这个文件不判断平台、不引入 Capacitor，也不读构建期环境变量，测试可以直接打包它。
-import { fetchWithRetry } from '../domain/network'
-import { CLIENT_HEADER, isUpdateRequired } from '../domain/native-client'
+import { fetchWithRetry } from '../domain/network.ts'
+import { CLIENT_HEADER, isUpdateRequired } from '../domain/native-client.ts'
 
 /** 应用版本过低（426 APP_UPDATE_REQUIRED）时派发一次；ClosetShell 收到后弹出“请更新”。 */
 export const APP_UPDATE_REQUIRED_EVENT = 'closet-app-update-required'

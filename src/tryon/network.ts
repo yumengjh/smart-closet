@@ -2,7 +2,7 @@
  * 本机网络检查（smart-closet-server docs/design/2026-11-06-实时试穿加载提速与网络提示设计.md §3.5）。
  * 只在本页显示，不上传、不写进连接诊断。往返延迟测匿名的 GET /api/health（固定返回、不查库）。
  */
-import { clientFetch } from '../services/clientFetch'
+import { clientFetch } from '../services/clientFetch.ts'
 
 export type NetworkLevel = 'good' | 'fair' | 'poor' | 'offline'
 export type NetworkProbe = { level: NetworkLevel; rttMs: number | null; downlinkMbps: number | null; at: number }
