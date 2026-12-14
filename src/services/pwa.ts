@@ -1,5 +1,6 @@
 import { computed, readonly, ref } from 'vue'
 import { detectInstallPlatform } from '../domain/install-platform'
+import { isNative } from './native'
 
 type InstallChoice = { outcome: 'accepted' | 'dismissed'; platform: string }
 interface BeforeInstallPromptEvent extends Event {
@@ -21,6 +22,8 @@ function isStandalone() {
 
 /** 尽早监听：浏览器可能在用户打开设置页之前就派发安装事件。 */
 export function installPwa() {
+  // 原生应用（Capacitor）里没有安装这回事，也不注册 Service Worker：网页资源已经打进安装包（设计 N3、N7）。
+  if (isNative()) return
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault()
     promptEvent.value = event as BeforeInstallPromptEvent

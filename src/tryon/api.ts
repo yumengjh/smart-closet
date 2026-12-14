@@ -1,5 +1,6 @@
 import { request, currentCsrfToken } from '../services/api'
 import { apiUrl } from '../services/urls'
+import { clientFetch } from '../services/clientFetch'
 import { accountHeaders } from '../domain/accountSession'
 import type { Outfit } from '../domain/outfit'
 import type { ConnectionDiagnostic } from './diagnostic'
@@ -77,7 +78,7 @@ function postForm<T>(path: string, form: FormData) { return request<T>(path, { m
 export function emergencyStop(id: string) {
   const token = currentCsrfToken()
   const path = `/api/tryon/sessions/${id}/stop`
-  void fetch(apiUrl(path), { method: 'POST', credentials: 'include', keepalive: true, headers: { ...accountHeaders(path), 'Content-Type': 'application/json', ...(token ? { 'X-XSRF-TOKEN': token } : {}) }, body: '{}' }).catch(() => {})
+  void clientFetch(apiUrl(path), { method: 'POST', credentials: 'include', keepalive: true, headers: { ...accountHeaders(path), 'Content-Type': 'application/json', ...(token ? { 'X-XSRF-TOKEN': token } : {}) }, body: '{}' }).catch(() => {})
 }
 export const mediaUrl = (path: string) => apiUrl(path)
 export const finished = (s: Session | null) => !s || ['CLOSED', 'FAILED', 'CANCELLED'].includes(s.state)

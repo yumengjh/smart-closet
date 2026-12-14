@@ -34,3 +34,24 @@ dist/
 
 # Claude worktrees are separate local checkouts, not repository source.
 /.claude/worktrees/
+
+# Native app build output (Capacitor, docs/native-app.md). The ios/ and android/ projects themselves are committed.
+/ios/App/Pods/
+/ios/App/build/
+/ios/App/App/public/
+/ios/App/App/capacitor.config.json
+/ios/App/App/config.xml
+/ios/DerivedData/
+*.xcuserstate
+xcuserdata/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/src/main/assets/public/
+/android/app/src/main/assets/capacitor.config.json
+/android/app/src/main/assets/capacitor.plugins.json
+/android/capacitor-cordova-android-plugins/build/
+/android/local.properties
+/android/.idea/
+*.keystore
+*.jks

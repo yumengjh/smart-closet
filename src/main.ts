@@ -7,6 +7,7 @@ import 'ant-design-vue/dist/reset.css'
 import App from './App.vue'
 import { router } from './router'
 import { installPwa, appInstalled } from './services/pwa'
+import { setupNativeShell } from './services/native'
 import { init as initAnalytics, setUser as setAnalyticsUser, track } from './services/analytics'
 import { useClosetStore } from './stores/closet'
 import { accountAwareErrorHandler, silenceAccountSwitch } from './domain/accountSession'
@@ -25,6 +26,8 @@ try {
   Object.keys(localStorage).filter(key => key.startsWith('yixu.outfit-base.v1:') || key.startsWith('yixu.outfit-rig.v1:')).forEach(key => localStorage.removeItem(key))
 } catch { /* Storage access is optional. */ }
 
+// 原生应用：在 app.use(router) 触发第一个请求之前写好 X-Closet-Client，并接上状态栏、启动图与返回键；网页什么也不做。
+setupNativeShell(router)
 const app = createApp(App).use(createPinia()).use(router).use(VueKonva)
 app.directive('image-loading', imageLoading)
 // A page made stale by another tab's sign-in refuses every request; those refusals are expected and stay out of the console (#177).

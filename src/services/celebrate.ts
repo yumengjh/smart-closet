@@ -1,6 +1,7 @@
 // 情绪价值（ToC 改版（二）第五节，T10/T11）：只在真实完成时庆祝——右滑穿上、首次看到搭配、到账或开通、上身图做好。
 // canvas-confetti 按需动态加载，首屏不打包；减少动态效果时不放彩带，只留音效（音效自身遵守开关）。
 import { playSound } from './sound'
+import { haptic as tap } from './native'
 
 type Kind = 'wear' | 'milestone' | 'paid'
 type Origin = { x: number; y: number }
@@ -34,7 +35,7 @@ export async function celebrate(kind: Kind = 'wear', origin?: Origin) {
   } catch { /* Celebration is decoration; never interrupt the action. */ }
 }
 
-/** A light tap when a swipe crosses its threshold; silently does nothing where vibration is unsupported (iOS Safari). */
+/** A light tap when a swipe crosses its threshold; silently does nothing where vibration is unsupported (iOS Safari). The native app uses the system haptics. */
 export function haptic(ms = 8) {
-  try { if (!reduced()) navigator.vibrate?.(ms) } catch { /* unsupported */ }
+  if (!reduced()) tap('light', ms)
 }

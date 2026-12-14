@@ -31,6 +31,7 @@ import { handOffTemporary, type TemporaryUpload } from '../tryon/selection'
 import { shrinkImage } from '../tryon/shrink'
 import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
 import { voiceSupported } from '../tryon/voice'
+import { isNative } from '../services/native'
 
 const billing = useBillingStore(), processing = useProcessingStore()
 onMounted(() => { void refreshWorks(1) })
@@ -102,7 +103,7 @@ const { ready, remaining, points, price, notice, needsPoints } = useRealtimeOffe
 const previewOnly = computed(() => !ready.value && cap.value?.tiers?.length === 1)
 /** 从按钮圆形展开进试穿页，并带上 open=1：试穿页直接打开本地预览（免费、不计时）。 */
 function start(event: MouseEvent) {
-  if (needsPoints.value && !previewOnly.value) { billing.purchase = 'tryon'; return }
+  if (needsPoints.value && !previewOnly.value) { if (!isNative()) billing.purchase = 'tryon'; return }
   if (pick.value?.kind === 'temporary' && uploaded.value) handOffTemporary({ id: uploaded.value.id, imageUrl: uploaded.value.imageUrl, expiresAtMs: uploaded.value.expiresAtMs })
   const query = new URLSearchParams({ open: '1', ...(pick.value ? { [pick.value.kind]: pick.value.id } : {}) })
   const box = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect()
@@ -212,7 +213,7 @@ const tips = computed(() => [
       </ul>
 
       <div class="try-live-cta">
-        <a-button type="primary" size="large" block :disabled="!ready && !needsPoints && !previewOnly" @click="start"><VideoCameraOutlined /> {{ previewOnly ? '打开本地预览' : needsPoints ? '充值点数' : `打开镜头${price ? ` · ${price}` : ''}` }}</a-button>
+        <a-button type="primary" size="large" block :disabled="!previewOnly && (!ready && (!needsPoints || isNative()))" @click="start"><VideoCameraOutlined /> {{ previewOnly ? '打开本地预览' : needsPoints && !isNative() ? '充值点数' : `打开镜头${price ? ` · ${price}` : ''}` }}</a-button>
         <a-button v-if="cap?.hasHistory" type="text" @click="router.push('/try-on?history=1')"><HistoryOutlined /> 拍摄记录</a-button>
       </div>
     </div>

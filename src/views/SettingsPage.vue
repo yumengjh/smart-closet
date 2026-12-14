@@ -16,6 +16,7 @@ import { closetApi } from '../services/api'
 import { inspirationApi } from '../services/inspirations'
 import { formatBuildTime, formatVersion, type ServerInfo } from '../domain/app-version'
 import { serverBuild, webBuild } from '../services/version'
+import { isNative } from '../services/native'
 
 const closet = useClosetStore(); const appearance = useThemeStore()
 const route = useRoute(); const router = useRouter()
@@ -29,6 +30,8 @@ const serverVersion = computed(() => server.value === undefined ? '读取中…'
 const firstLogin = computed(() => Boolean(closet.user?.mustChangePassword))
 const isPortableLogin = computed(() => Boolean(closet.user?.portableLogin))
 const isAdmin = computed(() => closet.user?.role === 'ADMIN')
+// 原生应用（设计 N7）：不显示安装到桌面、在其他设备登录与管理后台入口（管理员用网页版）。
+const inApp = isNative()
 
 type Group = 'style' | 'closet' | 'account' | 'more' | 'admin'
 interface Section { key: string; label: string; description: string; icon: unknown; group: Group; hidden?: () => boolean; component: ReturnType<typeof defineAsyncComponent>; value?: () => string }
@@ -43,9 +46,9 @@ const sections: Section[] = [
   { key: 'quota', group: 'account', label: '次数与点数', description: '今天还能用几次，点数、权益和订单。', icon: ThunderboltOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsQuotaSection.vue')) },
   { key: 'account', group: 'account', label: '账号与安全', description: '资料、密码、登录设备和注销。', icon: LockOutlined, hidden: () => isPortableLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsAccountSection.vue')) },
   { key: 'appearance', group: 'account', label: '外观', description: '浅色或深色、导航样式、“种草”的叫法。', icon: BgColorsOutlined, hidden: () => firstLogin.value, value: () => appearance.isDark ? '深色' : '浅色', component: defineAsyncComponent(() => import('./settings/SettingsAppearanceSection.vue')) },
-  { key: 'install', group: 'more', label: '安装到桌面', description: '像应用一样从桌面或主屏幕打开鱼搭。', icon: DownloadOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsInstallSection.vue')) },
+  { key: 'install', group: 'more', label: '安装到桌面', description: '像应用一样从桌面或主屏幕打开鱼搭。', icon: DownloadOutlined, hidden: () => firstLogin.value || inApp, component: defineAsyncComponent(() => import('./settings/SettingsInstallSection.vue')) },
   { key: 'localdata', group: 'more', label: '本机数据', description: '清空这台设备上的图片缓存和本机数据。', icon: HddOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsLocalDataSection.vue')) },
-  { key: 'portable', group: 'more', label: '在其他设备登录', description: '生成一次性登录链接，发给自己的另一台设备。', icon: LinkOutlined, hidden: () => firstLogin.value || isPortableLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsPortableSection.vue')) },
+  { key: 'portable', group: 'more', label: '在其他设备登录', description: '生成一次性登录链接，发给自己的另一台设备。', icon: LinkOutlined, hidden: () => firstLogin.value || isPortableLogin.value || inApp, component: defineAsyncComponent(() => import('./settings/SettingsPortableSection.vue')) },
   { key: 'templates', group: 'admin', label: '搭配模板审核', description: '审核经典搭法模板，通过后参与推荐加分。', icon: AuditOutlined, hidden: () => firstLogin.value || !isAdmin.value, component: defineAsyncComponent(() => import('./AdminTemplatesPage.vue')) },
   { key: 'presets', group: 'admin', label: '预设衣物库', description: '从账号导入常见单品、核对标签与上架，查看覆盖缺口。', icon: AppstoreAddOutlined, hidden: () => firstLogin.value || !isAdmin.value, component: defineAsyncComponent(() => import('./settings/SettingsPresetsSection.vue')) },
   { key: 'ootd-samples', group: 'admin', label: '整套穿搭样本', description: '收集整套穿搭图，提取物品与姿势，审核后生成搭配模板。', icon: CameraOutlined, hidden: () => firstLogin.value || !isAdmin.value, component: defineAsyncComponent(() => import('./AdminOotdSamplesPage.vue')) },
@@ -67,7 +70,7 @@ const visible = computed(() => sections.filter(s => !s.hidden?.() && (adminMode.
 type Row = { key: string; label: string; icon: unknown; value?: string; section?: Section; link?: LinkRow }
 const grouped = computed(() => GROUPS.map(g => ({ ...g, rows: [
   ...visible.value.filter(s => s.group === g.key).map<Row>(s => ({ key: s.key, label: s.label, icon: s.icon, value: s.value?.(), section: s })),
-  ...(firstLogin.value || adminMode.value ? [] : links.filter(l => l.group === g.key && (l.key !== 'admin' || isAdmin.value)).map<Row>(l => ({ key: l.key, label: l.label, icon: l.icon, link: l }))),
+  ...(firstLogin.value || adminMode.value ? [] : links.filter(l => l.group === g.key && (l.key !== 'admin' || (isAdmin.value && !inApp))).map<Row>(l => ({ key: l.key, label: l.label, icon: l.icon, link: l }))),
 ] })).filter(g => g.rows.length))
 
 // 电脑两栏；手机单栏（先列表，?section= 时显示子页面）。

@@ -26,7 +26,8 @@ import { closetApi, type Garment } from '../services/api'
 import { loadWantedLabel, wantedLabel } from '../wardrobe/wanted'
 import { activeCloset } from '../services/activeCloset'
 import { dropOutfitLayer, elementKey, normalizeScene, stickerLimit, copySticker, OUTFIT_HEIGHT, OUTFIT_VERSION, OUTFIT_WIDTH, outfitDropPosition, outfitRoleOptions, reorderOutfitElements, restoreOutfitDraft, roleFromGarment, type Outfit, type OutfitDraft, type OutfitElement, type OutfitLayerMove, type OutfitRole, type OutfitScene } from '../domain/outfit'
-import { artworkForGarment, createOutfitElement, downloadOutfitPng, loadOutfitImage } from '../domain/outfit-images'
+import { artworkForGarment, createOutfitElement, downloadOutfitPng, loadOutfitImage, outfitPng } from '../domain/outfit-images'
+import { isNative, shareFile } from '../services/native'
 import OutfitReview from '../components/OutfitReview.vue'
 import OutfitThumbnail from '../components/OutfitThumbnail.vue'
 import CollectionPicker from '../components/collections/CollectionPicker.vue'
@@ -1006,7 +1007,11 @@ function confirmDelete(outfit: Outfit) {
 async function exportPng() {
   if (!elements.value.length || failedImage.value) { message.warning('先加载全部透明图，再导出穿搭图。'); return }
   exporting.value = true
-  try { await downloadOutfitPng({ elements: sceneSnapshot() }, name.value); playSound('complete'); message.success('穿搭图片已导出。') }
+  try {
+    // 原生应用里 <a download> 不可用：交给系统分享面板，可存到相册；用户取消不提示（设计五.3）。
+    if (isNative()) { const { blob, fileName } = await outfitPng({ elements: sceneSnapshot() }, name.value); if (await shareFile(blob, fileName)) playSound('complete'); return }
+    await downloadOutfitPng({ elements: sceneSnapshot() }, name.value); playSound('complete'); message.success('穿搭图片已导出。')
+  }
   catch (cause) { playSound('denied'); message.error(cause instanceof Error ? cause.message : '穿搭图片导出失败。') }
   finally { exporting.value = false }
 }

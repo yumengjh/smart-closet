@@ -14,6 +14,7 @@ import { track } from '../services/analytics'
 import { intakeCountBucket } from '../services/analyticsCore'
 import CameraCapture from './CameraCapture.vue'
 import TargetMarker from './TargetMarker.vue'
+import { haptic } from '../services/native'
 import { loadWantedLabel, wantedLabel } from '../wardrobe/wanted'
 import { savePhoto, setPhotoWanted, checkLocalStorage, updateSavedResult, refreshUploads, pumpUploads, uploadRows, uploadError, markPhoto, retryPhoto, removePhoto, removePhotos, quickApi, type LocalPhoto, type Hint } from '../services/quickIntake'
 
@@ -99,7 +100,7 @@ async function selected(event: Event) {
 }
 const acceptedType = (file: File) => ['image/jpeg', 'image/png'].includes(file.type)
 // A light physical and audible "got it" so each photo feels received, not just queued.
-function welcomed() { playSound('drop'); try { navigator.vibrate?.(12) } catch { /* Vibration is optional. */ } }
+function welcomed() { playSound('drop'); haptic('light', 12) }
 async function receive(files: File[]) {
   if (!files.length || saving.value || uploadError.value) return
   const usable = files.filter(acceptedType), skipped = files.length - usable.length
