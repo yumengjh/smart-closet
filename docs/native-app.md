@@ -48,6 +48,8 @@ pnpm run cap:android   # 用 Android Studio 打开 android/
 
 安装依赖并准备 Xcode 与 Android SDK。构建同步后，运行类型检查和相关测试，再按第六节做真机验证。网页版构建产物不应包含 `native-shell` 代码块。
 
+2026-12-14 的前后端试合并、构建和模拟器结果见[原生应用试合并记录](validation/2026-12-14-native-integration.md)。隔离 HTTPS 环境已验证 iOS 模拟器登录、重启保持会话及进入衣柜；真机验收仍待进行。
+
 ## 四、iOS：Info.plist
 
 权限说明（文案以代码实际用到的为准）：
@@ -67,6 +69,8 @@ App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppB
   <string>yuda-server.yumg.cn</string>
 </array>
 ```
+
+当前 `Info.plist` 固定列出 `yuda-server.yumg.cn`，而构建变量允许配置其他 HTTPS 后端域。更换后端时需同步或校验 App-Bound Domains，并验证 iOS Cookie 与会话。
 
 真机上第 1、2 项验证（登录保持、图片显示）不通过时，先试服务端设计 4.2 第 3 点的 `SameSite=None` 开关，仍不通过就转方案 B（令牌加签名图片地址）。
 

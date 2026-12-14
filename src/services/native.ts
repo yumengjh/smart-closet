@@ -138,9 +138,10 @@ async function statusBarFollowsTheme() {
     const apply = () => {
       const dark = document.documentElement.dataset.theme === 'dark'
       void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {})
-      if (nativePlatform() === 'android') void StatusBar.setBackgroundColor({ color: dark ? '#0d0d0d' : '#fafaf9' }).catch(() => {})
+      void StatusBar.setBackgroundColor({ color: dark ? '#0d0d0d' : '#fafaf9' }).catch(() => {})
     }
     apply()
+    if (nativePlatform() === 'ios') await StatusBar.setOverlaysWebView({ overlay: false })
     new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   }
 }
