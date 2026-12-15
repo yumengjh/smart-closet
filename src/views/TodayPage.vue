@@ -255,6 +255,7 @@ onUnmounted(() => { requests.next(); clearTimeout(switchTimer); clearTimeout(und
         <h3>今天就穿「{{ worn.name }}」</h3>
         <p>之后的推荐会参考你今天穿了什么。</p>
         <div class="today-done-actions"><a-button size="large" @click="again">再看看别的</a-button><a-button type="primary" size="large" :loading="trying" @click="tryOn(worn)"><SkinOutlined v-if="!trying" /> 穿上看看</a-button></div>
+        <RouterLink class="today-done-calendar" to="/calendar">看看这个月</RouterLink>
       </div>
       <template v-else>
         <div v-if="loading" class="today-skeleton" aria-busy="true"><a-skeleton active :paragraph="{ rows: 6 }" /></div>
@@ -316,6 +317,7 @@ html .today-chip.ant-btn:not(.on):hover { color: var(--ink); background: var(--s
 .today-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
 .today-state h3 { margin: 0; font-size: 18px; font-weight: 600; }
 .today-state p { margin: 0 0 12px; color: var(--muted); }
+.today-done-calendar { display: block; margin-top: 10px; text-align: center; font-size: 13px; color: var(--muted-strong); text-decoration: underline; text-underline-offset: 3px; }
 .today-state-actions, .today-done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .today-done { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 420px; padding: 22px; border-radius: 20px; text-align: center; background: var(--surface); box-shadow: 0 0 0 1px var(--line); animation: today-rise .5s var(--ease-out); }
 @keyframes today-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
