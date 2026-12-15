@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // “今天”页（ToC 改版（二）第四节，方向 B · 今日封面）：一叠可以左右滑的搭配卡。
 // 左滑换一套：不发任何推荐反馈（T2）。右滑就穿它：等同“今天穿了这套”，写穿着记录（T3）。全程零模型调用（T4）。
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { App } from 'ant-design-vue'
 import { outfitMarkApi } from '../services/inspirations'
 import { useRouter } from 'vue-router'
@@ -13,7 +13,7 @@ import CoverDeck from '../today/CoverDeck.vue'
 import RecommendationDetailModal from '../recommend/RecommendationDetailModal.vue'
 import PieceCards from '../today/PieceCards.vue'
 import { recommendApi, rememberRun } from '../recommend/api'
-import { fetchRecommendation, forgetRecommendation, getRecommendation, recommendationKey, recommendationRevision, rememberDailyPreview, rememberRecommendation, takeWelcomeRecommendation } from '../recommend/session'
+import { fetchRecommendation, forgetRecommendation, getRecommendation, getRecommendationHit, markRecommendationChecked, persistRecommendation, recommendationKey, recommendationRevision, rememberDailyPreview, rememberRecommendation, takeWelcomeRecommendation } from '../recommend/session'
 import { outfitScene } from '../recommend/sceneCache'
 import type { IntentInput, Occasion, RecommendedOutfit, RecommendationView } from '../recommend/types'
 import { closetApi } from '../services/api'
@@ -24,6 +24,7 @@ import { track } from '../services/analytics'
 import { celebrate, originOf } from '../services/celebrate'
 import { appendUnique, coverTint, FIRST_BATCH, MORE_BATCH, REFILL_AT, scenePieces, TODAY_OCCASIONS } from '../today/deck'
 import { readWorn, saveWorn, type WornToday } from '../today/worn'
+import { rejectsDeck, settleRestored } from '../today/coldStart'
 
 const router = useRouter(); const closet = useClosetStore(); const { message } = App.useApp()
 const intent = ref<IntentInput>({ occasion: 'DAILY' })
@@ -71,12 +72,16 @@ async function load(fresh = false, delay = false) {
   rememberRecommendation(owner, 'today-selection', selection, { ...intent.value })
   if (!showDeck.value) return
   if (fresh) forgetRecommendation(owner, mode, key)
-  const cached = getRecommendation<DeckState>(owner, mode, key)
+  const hit = getRecommendationHit<DeckState>(owner, mode, key)
   error.value = ''; undo.value = null; detailOpen.value = false
-  if (cached) {
+  if (hit) {
+    const cached = hit.value
+    cached.refilling = false
     state.value = cached; loading.value = false
     rememberRun(cached.view.runId)
     if (cached.index >= cached.queue.length) void refill()
+    // 本机读来的（或放了一阵没核对的）卡组：后台核对服务端推荐输入指纹，不同才重算一次。
+    if (hit.needsCheck) void verify(owner, key, hit.freshness, requested, revision, ticket)
     return
   }
   loading.value = true; state.value = null
@@ -93,9 +98,29 @@ async function load(fresh = false, delay = false) {
   finally { if (requests.isLatest(ticket)) loading.value = false }
 }
 
-function installDeck(result: RecommendationView, owner: string, key: string, revision: number) {
-  state.value = { view: result, queue: appendUnique([], new Set(), result.outfits), index: 0, key, refilling: false }
-  rememberRecommendation(owner, mode, key, state.value, revision)
+/**
+ * 核对本机卡组（设计“今天页冷启动”）：指纹相同什么都不做；不同则丢掉这条、重算一次，旧卡组先留在屏幕上，
+ * 新结果回来再整体替换并回到第一张。期间用户已经穿上这套、打开详情或换了条件，以用户操作为准：新结果只写缓存，下次进入用。
+ * 核对失败（离线、5xx）保留旧卡组，不重试。
+ */
+async function verify(owner: string, key: string, saved: string | null, requested: IntentInput, revision: number, ticket: number) {
+  const settled = await settleRestored(saved, () => recommendApi.freshness(), () => {
+    forgetRecommendation(owner, mode, key)
+    return fetchRecommendation(owner, mode, key, () => recommendApi.recommend(requested, { remember: false }))
+  }).catch(() => null)
+  if (!settled || owner !== user.value) return
+  if (settled.verdict === 'same') { markRecommendationChecked(owner, mode, key); return }
+  // 期间有写入（记穿着、存搭配等）：缓存已作废，这份新结果不用，下次进入再算。
+  if (!settled.deck || revision !== recommendationRevision()) return
+  const untouched = requests.isLatest(ticket) && showDeck.value && !detailOpen.value && state.value?.key === key
+  installDeck(settled.deck, owner, key, revision, untouched)
+}
+
+function installDeck(result: RecommendationView, owner: string, key: string, revision: number, show = true) {
+  const next: DeckState = { view: result, queue: appendUnique([], new Set(), result.outfits), index: 0, key, refilling: false }
+  rememberRecommendation(owner, mode, key, next, revision, result.freshness ?? null)
+  if (!show) return
+  state.value = next
   rememberRun(result.runId)
   if (result.outfits[0] && result.intent.occasion === 'DAILY' && Object.keys(intent.value).every(field => field === 'occasion')) {
     rememberDailyPreview(owner, result.outfits[0])
@@ -125,7 +150,7 @@ async function refill() {
  */
 function keepDeck() {
   const current = state.value
-  if (current) rememberRecommendation(user.value, mode, current.key, current, recommendationRevision())
+  if (current) rememberRecommendation(user.value, mode, current.key, current, recommendationRevision(), current.view.freshness ?? null)
 }
 
 function chooseOccasion(value: Occasion) {
@@ -164,6 +189,8 @@ async function wear(outfit: RecommendedOutfit, el: HTMLElement | null, via: 'swi
     void celebrate('wear', originOf(el))
   } catch (cause) {
     playSound('error'); message.error(cause instanceof Error ? cause.message : '没有记下来，请再试一次。')
+    // 服务端因衣物不可用等原因拒绝：本机卡组已经过时，丢掉，下次重新搭。
+    if (rejectsDeck(cause) && state.value) forgetRecommendation(user.value, mode, state.value.key)
     void deck.value?.returnFromLeft()
   } finally { busy.value = false }
 }
@@ -217,6 +244,13 @@ async function tryOn(outfit: Savable) {
 function open(outfit: RecommendedOutfit) { detailIndex.value = Math.max(0, queue.value.indexOf(outfit)); detailOpen.value = true }
 function replace(i: number, next: RecommendedOutfit) { if (state.value) state.value.queue = queue.value.map((o, k) => k === i ? next : o) }
 function again() { showDeck.value = true; void load() }
+/** 运行放久了（410）：详情里换一件、解释提示“换一批”，点了等价于再来一批。 */
+function reroll() { detailOpen.value = false; void load(true) }
+// 卡组位置变化（划卡、撤销、续卡追加、换一件替换）后合并成一次本机保存，不每帧写。
+watch(() => [state.value?.index, state.value?.queue, state.value?.view] as const, () => {
+  const current = state.value
+  if (current) persistRecommendation(user.value, mode, current.key)
+})
 
 async function loadSaved() {
   try { saved.value = (await closetApi.outfits()).slice(0, 8) } catch { saved.value = [] }
@@ -292,7 +326,7 @@ onUnmounted(() => { requests.next(); clearTimeout(switchTimer); clearTimeout(und
       </template>
     </aside>
 
-    <RecommendationDetailModal v-if="view" v-model:open="detailOpen" v-model:index="detailIndex" :run-id="view.runId" :outfits="queue" @replace="replace" />
+    <RecommendationDetailModal v-if="view" v-model:open="detailOpen" v-model:index="detailIndex" :run-id="view.runId" :outfits="queue" reloadable @replace="replace" @reload="reroll" />
   </div>
 </template>
 

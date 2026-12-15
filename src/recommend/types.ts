@@ -56,6 +56,8 @@ export type RecommendationScene = { occasion: Occasion; label: string; runId: st
 export type RecommendationView = {
   runId: string; intent: IntentEcho; outfits: RecommendedOutfit[]; limits: string[]; notes: string[]; emptyReason: string; hasMore: boolean
   groups?: RecommendationScene[] | null; pendingGroups?: boolean; unsuitable?: { occasion: string; reason: string }[]
+  /** 服务端推荐输入指纹（今天页本机缓存用）；旧服务端没有。 */
+  freshness?: string | null
 }
 export type SwapAlternative = { garment: RecommendedGarment; delta: number; outfit: RecommendedOutfit }
 export type SwapView = { runId: string; replaced: string; alternatives: SwapAlternative[] }
