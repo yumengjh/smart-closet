@@ -19,10 +19,10 @@ import { openInWorkspace } from './workspace'
 import { ROLE_LABELS, type RecommendedOutfit } from './types'
 
 /** Large detail modal (design 8.3): browse the outfits left/right; swap a garment; open, wear or ask why. */
-const props = defineProps<{ runId: string; outfits: RecommendedOutfit[]; intent?: string }>()
+const props = defineProps<{ runId: string; outfits: RecommendedOutfit[]; intent?: string; reloadable?: boolean }>()
 const open = defineModel<boolean>('open', { default: false })
 const index = defineModel<number>('index', { default: 0 })
-const emit = defineEmits<{ replace: [index: number, outfit: RecommendedOutfit] }>()
+const emit = defineEmits<{ replace: [index: number, outfit: RecommendedOutfit]; reload: [] }>()
 const { message } = App.useApp()
 const router = useRouter(); const closet = useClosetStore()
 const outfit = computed(() => props.outfits[Math.min(index.value, props.outfits.length - 1)])
@@ -65,7 +65,7 @@ function adopted(next: RecommendedOutfit) { emit('replace', index.value, next); 
         </div>
       </div>
       <div class="recommend-detail-info">
-        <h3>{{ outfit.name }}<span class="recommend-score">{{ Math.round(outfit.score) }}<small>分</small></span><ExplainButton :key="outfit.key" :run-id="runId" :outfit-key="outfit.key" label="为什么排这里" /></h3>
+        <h3>{{ outfit.name }}<span class="recommend-score">{{ Math.round(outfit.score) }}<small>分</small></span><ExplainButton :key="outfit.key" :run-id="runId" :outfit-key="outfit.key" label="为什么排这里" :reloadable="reloadable" @reload="emit('reload')" /></h3>
         <div v-if="outfit.tags.length" class="recommend-tags"><a-tag v-for="tag in outfit.tags" :key="tag" :color="tag === '新尝试' ? 'blue' : tag.endsWith('没穿了') ? 'gold' : 'green'">{{ tag }}</a-tag></div>
         <ul class="recommend-highlights"><li v-for="h in outfit.highlights" :key="h">{{ h }}</li></ul>
         <ul v-if="outfit.warnings.length" class="recommend-warnings"><li v-for="w in outfit.warnings" :key="w"><WarningOutlined />{{ w }}</li></ul>
@@ -74,7 +74,7 @@ function adopted(next: RecommendedOutfit) { emit('replace', index.value, next); 
           <li v-for="g in outfit.garments" :key="g.id">
             <GarmentThumb :garment-id="g.id" :display-url="g.displayUrl" :alt="g.name" />
             <div><strong>{{ g.name }}</strong><a-tag>{{ ROLE_LABELS[g.role] || g.role }}</a-tag><a-tag v-if="g.preset" title="预设衣物的示意图">预设</a-tag><small>{{ g.color }}</small><p v-if="g.reasons.length">{{ g.reasons.join(' · ') }}</p></div>
-            <div class="recommend-detail-garment-actions"><SwapPicker :key="outfit.key + g.id" :run-id="runId" :outfit="outfit" :garment="g" @adopted="adopted" /><ExplainButton :key="'e' + outfit.key + g.id" :run-id="runId" :garment-id="g.id" /></div>
+            <div class="recommend-detail-garment-actions"><SwapPicker :key="outfit.key + g.id" :run-id="runId" :outfit="outfit" :garment="g" :reloadable="reloadable" @adopted="adopted" @reload="emit('reload')" /><ExplainButton :key="'e' + outfit.key + g.id" :run-id="runId" :garment-id="g.id" :reloadable="reloadable" @reload="emit('reload')" /></div>
           </li>
         </ul>
         <a-collapse ghost class="recommend-collapse"><a-collapse-panel key="why" header="各项得分与依据"><RecommendationExplain :outfit="outfit" /></a-collapse-panel></a-collapse>
