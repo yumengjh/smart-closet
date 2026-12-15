@@ -4,6 +4,7 @@
 // 管理员功能不在“我的”里：/admin（管理后台）复用同一个外壳，只列管理员分区（P4，#240）。
 import BillingSummary from '../billing/BillingSummary.vue'
 import PageTitle from '../shell/PageTitle.vue'
+import CalendarCard from '../calendar/CalendarCard.vue'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -123,6 +124,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
         <RouterLink to="/outfits"><b>{{ counts.outfits ?? '–' }}</b><small>套搭配</small></RouterLink>
         <RouterLink to="/inspirations"><b>{{ counts.inspirations ?? '–' }}</b><small>张穿搭收藏</small></RouterLink>
       </div>
+      <CalendarCard v-if="!adminMode" />
       <BillingSummary v-if="!adminMode" />
       <nav class="me-groups" aria-label="我的">
         <section v-for="g in grouped" :key="g.key" class="me-group">

@@ -1,7 +1,7 @@
 // 自动生成，勿手改：npm run sync:analytics（来源 smart-closet-server 的 analytics/events.json）。
-// version: 12
+// version: 13
 
-export const analyticsVersion = 12
+export const analyticsVersion = 13
 
 /** 事件名 → 属性。属性只能是枚举或布尔。 */
 export type AnalyticsEventProps = {
@@ -12,6 +12,8 @@ export type AnalyticsEventProps = {
   welcome_finish: Record<string, never>
   today_swipe: { dir: "left" | "right" }
   today_worn: { via: "swipe" | "button" }
+  wear_log_backfill: { from: "calendar" }
+  wear_log_edit: { action: "edit" | "delete" }
   today_detail_open: Record<string, never>
   add_open: { from: "dock" | "wardrobe" | "today" | "assistant" }
   add_source: { source: "camera" | "album" | "preset" | "quick" }
@@ -157,6 +159,10 @@ export const analyticsPages: readonly { readonly path: string; readonly name: st
     "name": "首次体验"
   },
   {
+    "path": "/calendar",
+    "name": "穿搭日历"
+  },
+  {
     "path": "/settings",
     "name": "我的"
   },
@@ -284,6 +290,29 @@ export const analyticsEventSpecs: Readonly<Record<AnalyticsEventName, AnalyticsE
         "enum": [
           "swipe",
           "button"
+        ]
+      }
+    }
+  },
+  "wear_log_backfill": {
+    "phase": 2,
+    "billing": false,
+    "props": {
+      "from": {
+        "enum": [
+          "calendar"
+        ]
+      }
+    }
+  },
+  "wear_log_edit": {
+    "phase": 2,
+    "billing": false,
+    "props": {
+      "action": {
+        "enum": [
+          "edit",
+          "delete"
         ]
       }
     }
