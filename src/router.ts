@@ -37,6 +37,7 @@ export const router = createRouter({
     { path: '/try-on', component: () => import('./views/TryOnPage.vue') },
     { path: '/help', component: () => import('./views/HelpPage.vue') },
     { path: '/feedback', component: () => import('./views/FeedbackPage.vue') },
+    { path: '/calendar', component: () => import('./views/CalendarPage.vue') },
     { path: '/settings', component: () => import('./views/SettingsPage.vue') },
     { path: '/batches/:id', component: () => import('./views/BatchPage.vue') },
     { path: '/quick-add', redirect: '/add' },

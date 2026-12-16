@@ -98,7 +98,7 @@ const empty = computed(() => !!mark.value && !mark.value.tags.length && !mark.va
         这段时间不推荐它<template v-if="untilText"> · {{ untilText }}</template>
         <a-date-picker size="small" :value="mark.holdUntil" :locale="dateLocale" value-format="YYYY-MM-DD" :disabled-date="pastDate" :allow-clear="false" placeholder="哪天回来" aria-label="哪天回来" class="gm-hold-date" @change="(value: unknown) => typeof value === 'string' && setHold(currentHold, value)" />
       </p>
-      <p v-if="wornLine" class="gm-worn">{{ wornLine }}<template v-if="perWear"> · 每次约 {{ perWear }}</template></p>
+      <p v-if="wornLine" class="gm-worn"><RouterLink v-if="mark.wearCount" :to="{ path: '/calendar', query: { garment: garmentId } }">{{ wornLine }}</RouterLink><template v-else>{{ wornLine }}</template><template v-if="perWear"> · 每次约 {{ perWear }}</template></p>
       <div v-if="mark.tags.length" class="gm-tags"><a-tag v-for="tag in mark.tags" :key="tag" :bordered="false">{{ tag }}</a-tag></div>
       <p v-if="mark.note" class="gm-note">{{ mark.note }}</p>
       <p v-if="price || mark.purchaseDate" class="gm-buy">{{ [price, mark.purchaseDate ? `${mark.purchaseDate} 买的` : ''].filter(Boolean).join(' · ') }}</p>

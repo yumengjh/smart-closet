@@ -42,6 +42,8 @@ export const recommendApi = {
   evaluate(garmentIds: string[]) {
     return request<Pick<RecommendedOutfit, 'score' | 'highlights' | 'warnings'>>('/api/recommendations/evaluate', { method: 'POST', body: JSON.stringify({ garmentIds }) })
   },
+  /** 推荐输入指纹：只读、零计算，不写日志与信号。 */
+  freshness() { return request<{ freshness: string | null }>('/api/recommendations/freshness') },
   activities() { return request<ActivityTags>('/api/recommendations/activities') },
   groups(runId: string) { return request<RecommendationView>(`/api/recommendations/${runId}/groups`) },
   inspiration(temperatureC?: number | null, date?: string, place?: string) {
