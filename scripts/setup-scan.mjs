@@ -7,7 +7,10 @@ import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises
 // - gesture_recognizer.task：MediaPipe 手势模型（Apache-2.0），握拳拍摄与手部骨骼；缺了才下载一次。
 // - 身体骨骼复用实时试穿的 public/tryon-pose（npm run setup:pose）。
 const root = new URL('../public/lab-scan/', import.meta.url)
-const model = process.env.CLOSET_SCAN_MODEL || new URL('../../../smart-closet-server/.local/seg-exp-20261216/models/yolo/best.onnx', import.meta.url).pathname
+const experiment = 'smart-closet-server/.local/seg-exp-20261216/models/yolo/best.onnx'
+// 默认找后端仓库的实验目录：主目录时与前端仓库同级，工作树（wt/xxx）时再上一级。
+const guesses = [`../../${experiment}`, `../../../${experiment}`].map(path => new URL(path, import.meta.url).pathname)
+const model = process.env.CLOSET_SCAN_MODEL || (await Promise.all(guesses.map(path => stat(path).then(() => path, () => null)))).find(Boolean) || guesses[0]
 await mkdir(root, { recursive: true })
 await stat(model).catch(() => { throw new Error(`找不到模型 ${model}，用 CLOSET_SCAN_MODEL 指定 best.onnx 的路径`) })
 await copyFile(model, new URL('yolo-df2.onnx', root))
