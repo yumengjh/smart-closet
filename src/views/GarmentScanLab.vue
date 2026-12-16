@@ -1,27 +1,29 @@
 <script setup lang="ts">
 /**
  * 实验页：扫一扫收衣服（/lab/scan，不挂入口）。
- * 镜头里实时框出衣物；握拳、点框或按快门拍下，照片先攒在本页，可预览框和可能的品类，
+ * 镜头里实时框出衣物；握拳、点框或按快门拍下，照片存在本机（scanStore），可预览框和可能的品类，
  * 点「收进衣柜」才逐张交给快速添加（带框，会触发“有框时提前整理”）。模型只在本机演示用，见 scripts/setup-scan.mjs。
+ * 设计：server docs/design/2026-12-16-扫一扫收衣服：镜头实时框衣物实验.md
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { message } from 'ant-design-vue'
 import { useClosetStore } from '../stores/closet'
 import { createUuid } from '../domain/id'
 import { savePhoto, pumpUploads } from '../services/quickIntake'
 import { playSound } from '../services/sound'
 import { INPUT, NAMES, Tracker, coverMap, decode, kindLabel, letterbox, pick, toTensor, type Box, type Detection, type Track } from '../lab/garmentDetect'
 import { FistTrigger, HAND_LINES, POSE_LINES, candidates, primaryIndex, toHint, type Hand, type ShotGarment } from '../lab/scanShots'
+import { deleteShots, loadShots, putShot, type StoredShot } from '../lab/scanStore'
 
-type Shot = { id: string; url: string; blob: Blob; width: number; height: number; garments: ShotGarment[]; pick: number; status: 'ready' | 'saving' | 'saved' | 'error'; error?: string }
+type Shot = Omit<StoredShot, 'status'> & { url: string; status: StoredShot['status'] | 'saving' }
 
 const router = useRouter(), closet = useClosetStore()
 const stage = ref<HTMLElement>(), video = ref<HTMLVideoElement>(), overlay = ref<HTMLCanvasElement>()
 const status = ref<'loading' | 'ready' | 'error'>('loading'), problem = ref(''), backend = ref(''), inferMs = ref(0), fps = ref(0)
 const handState = ref(''), handMs = ref(0), fistProgress = ref(0)
 const facing = ref<'environment' | 'user'>('environment'), mirror = ref(false)
-const fistOn = ref(true), skeleton = ref(false), debug = ref(false)
+const fistOn = ref(true), skeleton = ref(false), debug = ref(false), menu = ref(false)
 const shots = ref<Shot[]>([]), viewing = ref<Shot>(), flash = ref(false), flyer = ref(''), saving = ref(false)
 const session = createUuid(), tracker = new Tracker(), fist = new FistTrigger()
 let raw: Detection[] = [], hands: Hand[] = [], pose: { x: number; y: number; v: number }[] = []
@@ -166,8 +168,8 @@ function tap(event: PointerEvent) {
 }
 
 async function shoot(tapped?: Track) {
-  const v = live()
-  if (!v) return
+  const v = live(), account = owner()
+  if (!v || !account) return
   const shot = document.createElement('canvas'); shot.width = v.videoWidth; shot.height = v.videoHeight
   shot.getContext('2d')!.drawImage(v, 0, 0)
   const visible = tracker.visible()
@@ -178,11 +180,28 @@ async function shoot(tapped?: Track) {
   if (!blob) { message.error('拍照没成功，再试一次'); return }
   const url = URL.createObjectURL(blob)
   flyer.value = url; setTimeout(() => { if (flyer.value === url) flyer.value = '' }, 520)
-  shots.value.push({ id: createUuid(), url, blob, width: v.videoWidth, height: v.videoHeight, garments, pick: chosen, status: 'ready' })
+  const item: Shot = { id: createUuid(), owner: account, url, blob, width: v.videoWidth, height: v.videoHeight, garments, pick: chosen, status: 'ready', created: Date.now() }
+  shots.value.push(item); persist(item)
 }
 
+/* ---------- 本机保存 ---------- */
+const owner = () => closet.user?.username
+function persist(shot: Shot) {
+  const { url: _url, status, ...rest } = shot
+  void putShot({ ...rest, status: status === 'saving' ? 'ready' : status }).catch(() => message.error('本机空间不足，这张照片没有存下'))
+}
+async function restore(account?: string) {
+  for (const s of shots.value) URL.revokeObjectURL(s.url)
+  shots.value = []
+  if (!account) return
+  try { shots.value = (await loadShots(account)).map(s => ({ ...s, url: URL.createObjectURL(s.blob) })) } catch { /* 本机存储不可用时只在本页暂存 */ }
+}
+watch(() => closet.user?.username, account => { void restore(account) }, { immediate: true })
+
+function choose(shot: Shot, index: number) { if (shot.status !== 'ready' && shot.status !== 'error') return; shot.pick = index; persist(shot) }
+
 function remove(shot: Shot) {
-  URL.revokeObjectURL(shot.url); shots.value = shots.value.filter(s => s.id !== shot.id)
+  URL.revokeObjectURL(shot.url); shots.value = shots.value.filter(s => s.id !== shot.id); void deleteShots([shot.id])
   if (viewing.value?.id === shot.id) viewing.value = undefined
 }
 
@@ -192,7 +211,7 @@ function where(shot: Shot, g: ShotGarment) { return `左 ${pct(g.x / shot.width)
 const pickedLabel = (shot: Shot) => shot.pick >= 0 && shot.garments[shot.pick] ? kindLabel(shot.garments[shot.pick].cls) : '未指定'
 
 async function intakeAll() {
-  const account = closet.user?.username
+  const account = owner()
   if (!account || saving.value || !pending.value.length) return
   saving.value = true; let done = 0
   for (const shot of pending.value) {
@@ -200,25 +219,25 @@ async function intakeAll() {
     try {
       const g = shot.garments[shot.pick]
       await savePhoto(account, new File([shot.blob], `scan-${shot.id}.jpg`, { type: 'image/jpeg' }), 'BASE_READY', session, false, false, g ? toHint(g, shot.width, shot.height) : undefined)
-      shot.status = 'saved'; done++
+      shot.status = 'saved'; shot.error = undefined; done++
     } catch (cause) { shot.status = 'error'; shot.error = cause instanceof Error ? cause.message : '没有保存成功' }
+    persist(shot)
   }
   void pumpUploads(() => closet.user?.username)
   saving.value = false
   if (done) { playSound('success'); message.success(`${done} 件已交给快速添加，正在整理`) }
 }
 
-function clearSaved() { for (const s of shots.value.filter(s => s.status === 'saved')) URL.revokeObjectURL(s.url); shots.value = shots.value.filter(s => s.status !== 'saved') }
+function clearSaved() {
+  const saved = shots.value.filter(s => s.status === 'saved')
+  for (const s of saved) URL.revokeObjectURL(s.url)
+  shots.value = shots.value.filter(s => s.status !== 'saved'); void deleteShots(saved.map(s => s.id))
+}
 
 async function flip() {
   facing.value = facing.value === 'environment' ? 'user' : 'environment'
   try { await openCamera() } catch { message.error('切换镜头失败') }
 }
-
-onBeforeRouteLeave(() => {
-  if (!pending.value.length) return true
-  return new Promise<boolean>(resolve => Modal.confirm({ zIndex: 1100, title: `还有 ${pending.value.length} 张没收进衣柜`, content: '离开后这些照片会丢掉。', okText: '离开', cancelText: '留下', onOk: () => resolve(true), onCancel: () => resolve(false) }))
-})
 
 onMounted(async () => {
   const fail = (part: string, cause: unknown) => {
@@ -251,40 +270,46 @@ onBeforeUnmount(() => {
 
     <header class="scan-top">
       <a-button shape="round" @click="router.back()">返回</a-button>
-      <span class="scan-title">扫一扫收衣服 <em>实验</em></span>
-      <a-button shape="round" @click="flip">翻转镜头</a-button>
+      <span class="scan-title">扫一扫</span>
+      <div class="scan-top-actions">
+        <a-button shape="round" @click="flip">翻转</a-button>
+        <a-popover v-model:open="menu" trigger="click" placement="bottomRight" :z-index="1100">
+          <template #content>
+            <div class="scan-menu">
+              <label><span>握拳拍摄</span><a-switch v-model:checked="fistOn" size="small" /></label>
+              <label><span>骨骼线条</span><a-switch v-model:checked="skeleton" size="small" /></label>
+              <label><span>原始检测</span><a-switch v-model:checked="debug" size="small" /></label>
+              <p class="scan-muted">{{ info }}</p>
+              <p class="scan-muted">实验功能：框和品类由本机小模型给出，入柜后以识图结果为准。</p>
+            </div>
+          </template>
+          <a-button shape="round">更多</a-button>
+        </a-popover>
+      </div>
     </header>
-    <div class="scan-switches">
-      <label><a-switch v-model:checked="fistOn" size="small" /> 握拳拍摄</label>
-      <label><a-switch v-model:checked="skeleton" size="small" /> 骨骼线条</label>
-      <label><a-switch v-model:checked="debug" size="small" /> 原始检测</label>
-    </div>
 
     <footer class="scan-bottom">
-      <p class="scan-info">{{ info }}</p>
-      <p class="scan-tip">{{ fistOn ? '握一下拳、点框或按快门拍下' : '点框或按快门拍下' }}；照片先留在这里，点「收进衣柜」才入柜</p>
+      <p class="scan-tip">{{ fistOn ? '握拳、点框或按快门拍下' : '点框或按快门拍下' }}</p>
+      <div v-if="shots.length" class="scan-tray">
+        <button v-for="shot in shots" :key="shot.id" type="button" class="scan-thumb" :class="shot.status" @click="viewing = shot">
+          <img :src="shot.url" alt="拍下的照片" /><span>{{ shot.status === 'saved' ? '已入柜' : shot.status === 'saving' ? '入柜中' : shot.status === 'error' ? '没成功' : pickedLabel(shot) }}</span>
+        </button>
+      </div>
       <div class="scan-bar">
-        <div class="scan-tray">
-          <button v-for="shot in shots" :key="shot.id" type="button" class="scan-thumb" :class="shot.status" @click="viewing = shot">
-            <img :src="shot.url" alt="拍下的照片" /><span>{{ shot.status === 'saved' ? '已入柜' : shot.status === 'saving' ? '入柜中' : shot.status === 'error' ? '没成功' : pickedLabel(shot) }}</span>
-          </button>
-        </div>
+        <a-button v-if="shots.some(s => s.status === 'saved')" type="link" class="scan-link" @click="clearSaved">清掉已入柜</a-button><span v-else />
         <button type="button" class="scan-shutter" aria-label="拍下" :disabled="status !== 'ready'" @click="shoot()" />
-        <div class="scan-commit">
-          <a-button type="primary" shape="round" size="large" :disabled="!pending.length" :loading="saving" @click="intakeAll">收进衣柜{{ pending.length ? `（${pending.length}）` : '' }}</a-button>
-          <a-button v-if="shots.some(s => s.status === 'saved')" type="link" class="scan-link" @click="clearSaved">清掉已入柜</a-button>
-        </div>
+        <a-button type="primary" shape="round" size="large" class="scan-commit" :disabled="!pending.length" :loading="saving" @click="intakeAll">收进衣柜{{ pending.length ? ` ${pending.length}` : '' }}</a-button>
       </div>
     </footer>
 
-    <a-modal :open="Boolean(viewing)" title="这张照片" :footer="null" width="720px" :z-index="1100" @cancel="viewing = undefined">
+    <a-modal :open="Boolean(viewing)" title="这张照片" :footer="null" width="min(720px, calc(100vw - 16px))" :z-index="1100" class="scan-modal" @cancel="viewing = undefined">
       <template v-if="viewing">
-        <div class="scan-preview">
+        <div class="scan-preview"><div class="scan-preview-frame">
           <img :src="viewing.url" alt="拍下的照片" />
-          <button v-for="(g, i) in viewing.garments" :key="i" type="button" class="scan-preview-box" :class="{ picked: viewing.pick === i }" :style="boxStyle(viewing, g)" :disabled="viewing.status !== 'ready'" @click="viewing.pick = i"><span>{{ kindLabel(g.cls) }}</span></button>
-        </div>
+          <button v-for="(g, i) in viewing.garments" :key="i" type="button" class="scan-preview-box" :class="{ picked: viewing.pick === i }" :style="boxStyle(viewing, g)" :disabled="viewing.status === 'saving' || viewing.status === 'saved'" @click="choose(viewing, i)"><span>{{ kindLabel(g.cls) }}</span></button>
+        </div></div>
         <p v-if="!viewing.garments.length" class="scan-muted">这张没框出衣物，入柜时交给识图判断主体。</p>
-        <a-radio-group v-model:value="viewing.pick" class="scan-garments" :disabled="viewing.status !== 'ready'">
+        <a-radio-group :value="viewing.pick" class="scan-garments" :disabled="viewing.status === 'saving' || viewing.status === 'saved'" @change="(e: any) => choose(viewing!, e.target.value)">
           <a-radio v-for="(g, i) in viewing.garments" :key="i" :value="i" class="scan-garment">
             <strong>{{ NAMES[g.cls] }}</strong><span class="scan-muted"> · 把握 {{ pct(g.score) }}</span>
             <div class="scan-muted">可能是：{{ g.candidates.map(c => `${c.label} ${pct(c.share)}`).join(' · ') || NAMES[g.cls] }}</div>
@@ -315,27 +340,30 @@ onBeforeUnmount(() => {
 .scan-state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#ddd;padding:24px;text-align:center}
 .scan-fist{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#ef6e34 calc(var(--p)*360deg),#fff3 0);pointer-events:none}
 .scan-fist span{width:80px;height:80px;border-radius:50%;background:#000a;display:grid;place-items:center;font-size:13px}
-.scan-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:linear-gradient(#0008,#0000)}
-.scan-title{font-weight:600}
-.scan-title em{font-style:normal;font-size:12px;margin-left:6px;padding:1px 8px;border-radius:10px;background:#fff3;font-weight:400}
-.scan-switches{position:absolute;top:calc(64px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:13px}
-.scan-switches label{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:16px;background:#0006}
-.scan-bottom{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c 40%)}
-.scan-info{margin:0;font-size:12px;color:#ccc;text-align:center;font-variant-numeric:tabular-nums}
-.scan-tip{margin:4px 0 12px;font-size:13px;text-align:center}
-.scan-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px}
-.scan-tray{display:flex;gap:8px;overflow-x:auto;min-height:64px;align-items:center}
-.scan-thumb{position:relative;flex:none;width:56px;height:56px;padding:0;border:2px solid #fff;border-radius:12px;overflow:hidden;background:#222;cursor:pointer}
+.scan-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(12px + env(safe-area-inset-top)) 16px 24px;background:linear-gradient(#0009,#0000)}
+.scan-title{font-weight:600;font-size:16px}
+.scan-top-actions{display:flex;gap:8px}
+.scan-menu{display:flex;flex-direction:column;gap:12px;width:220px}
+.scan-menu label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.scan-menu p{margin:0;font-size:12px;line-height:1.5}
+.scan-bottom{position:absolute;left:0;right:0;bottom:0;padding:32px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b 45%)}
+.scan-tip{margin:0 0 12px;font-size:13px;text-align:center;color:#eee}
+.scan-tray{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.scan-tray::-webkit-scrollbar{display:none}
+.scan-thumb{position:relative;flex:none;width:60px;height:60px;padding:0;border:2px solid #fff;border-radius:12px;overflow:hidden;background:#222;cursor:pointer}
 .scan-thumb img{width:100%;height:100%;object-fit:cover}
 .scan-thumb span{position:absolute;left:0;right:0;bottom:0;font-size:10px;line-height:16px;background:#000a;color:#fff;text-align:center}
 .scan-thumb.saved{opacity:.55}.scan-thumb.error{border-color:#ff7875}
-.scan-shutter{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#fff3;box-shadow:inset 0 0 0 4px #0006;cursor:pointer}
-.scan-shutter:active{background:#fff}
+.scan-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;max-width:560px;margin:0 auto}
+.scan-bar>:first-child{justify-self:start}
+.scan-shutter{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#fff3;box-shadow:inset 0 0 0 4px #0006;cursor:pointer;touch-action:manipulation}
+.scan-shutter:active{background:#fff;transform:scale(.94)}
 .scan-shutter:disabled{opacity:.4}
-.scan-commit{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.scan-link{color:#ddd}
-.scan-preview{position:relative;line-height:0;margin-bottom:16px}
-.scan-preview img{width:100%;border-radius:12px}
+.scan-commit{justify-self:end;min-width:112px}
+.scan-link{color:#ddd;padding:0}
+.scan-preview{text-align:center;line-height:0;margin-bottom:16px}
+.scan-preview-frame{position:relative;display:inline-block;max-width:100%}
+.scan-preview-frame img{display:block;max-width:100%;max-height:52vh;border-radius:12px}
 .scan-preview-box{position:absolute;border:2px dashed #fff;background:#ffffff14;border-radius:6px;padding:0;cursor:pointer}
 .scan-preview-box.picked{border:3px solid #ef6e34;background:#ef6e3422}
 .scan-preview-box span{position:absolute;left:4px;top:4px;line-height:18px;font-size:12px;padding:0 8px;border-radius:9px;background:#fffe;color:#2b2724}
@@ -344,5 +372,5 @@ onBeforeUnmount(() => {
 .scan-muted{color:#8a8580;font-size:13px}
 .scan-error{color:#cf1322}
 .scan-modal-actions{display:flex;justify-content:space-between;margin-top:20px}
-@media (max-width:640px){.scan-bar{grid-template-columns:1fr auto;grid-template-areas:"tray tray" "shutter commit"}.scan-tray{grid-area:tray}.scan-shutter{grid-area:shutter;justify-self:center}.scan-commit{grid-area:commit}}
+@media (max-width:640px){.scan-top{padding-left:12px;padding-right:12px}.scan-shutter{width:68px;height:68px}.scan-commit{min-width:0}}
 </style>

@@ -47,8 +47,8 @@ test('守护：capacitor.config.ts 关闭 CapacitorHttp（助手流式回复依�
 })
 
 test('守护：所有直接发往后端的 fetch 都经 clientFetch（原生应用要带 X-Closet-Client）', () => {
-  // 允许直接 fetch 的只有 clientFetch、network 的默认实现和姿态模型的本地文件。
-  const allowed = new Set(['src/services/clientFetch.ts', 'src/domain/network.ts', 'src/tryon/pose/worker.ts'])
+  // 允许直接 fetch 的只有 clientFetch、network 的默认实现和姿态、手势模型的本地文件（扫一扫实验页）。
+  const allowed = new Set(['src/services/clientFetch.ts', 'src/domain/network.ts', 'src/tryon/pose/worker.ts', 'src/lab/scanVision.worker.ts'])
   const offenders = sourceFiles(join(root, 'src')).map(path => relative(root, path).split('\\').join('/'))
     .filter(path => !allowed.has(path) && /(?<![\w.])fetch\(|(?<![\w.])fetchWithRetry\(/.test(read(path)))
   assert.deepEqual(offenders, [])
