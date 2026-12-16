@@ -5,6 +5,8 @@
  */
 export const INPUT = 416
 export const NAMES = ['短袖上衣', '长袖上衣', '短袖外套', '长袖外套', '背心', '吊带', '短裤', '长裤', '半身裙', '短袖连衣裙', '长袖连衣裙', '背心裙', '吊带裙'] as const
+/** 合并用的大类：上衣、外套、下装、连衣裙。敞开的外套常被拆成几片“外套”，只在同一大类里合并。 */
+export const FAMILY = [0, 0, 1, 1, 0, 0, 2, 2, 2, 3, 3, 3, 3]
 export type Box = { x: number; y: number; w: number; h: number }
 export type Detection = Box & { cls: number; score: number }
 export type Track = Detection & { id: number; hits: number; missed: number; since: number; shown: Box }
@@ -46,7 +48,32 @@ export function decode(data: Float32Array | number[], stride: number, rows: numb
   found.sort((a, b) => b.score - a.score)
   const kept: Detection[] = []
   for (const d of found) if (kept.every(k => iou(k, d) < overlap)) kept.push(d)
-  return kept
+  return mergeParts(kept)
+}
+
+/**
+ * 同一大类里：小框大半落在大框里就去掉；上下范围大体重合、左右挨得近的几片合成一个框（敞开的外套、两片前襟加袖子）。
+ * 合并后的类别与分数取分最高的那片。不同大类（外套里面的 T 恤）不动。
+ */
+export function mergeParts(list: Detection[], gapRatio = 0.6, verticalRatio = 0.5): Detection[] {
+  const out = list.map(d => ({ ...d }))
+  let changed = true
+  while (changed) {
+    changed = false
+    outer: for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      const a = out[i], b = out[j]
+      if (FAMILY[a.cls] !== FAMILY[b.cls]) continue
+      const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)), iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+      const inside = ix * iy / Math.min(a.w * a.h, b.w * b.h)
+      const gap = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w)
+      const sideBySide = iy / Math.min(a.h, b.h) >= verticalRatio && gap <= gapRatio * Math.max(a.w, b.w)
+      if (inside < 0.6 && !sideBySide) continue
+      const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), top = a.score >= b.score ? a : b
+      out[i] = { x: x0, y: y0, w: Math.max(a.x + a.w, b.x + b.w) - x0, h: Math.max(a.y + a.h, b.y + b.h) - y0, cls: top.cls, score: top.score }
+      out.splice(j, 1); changed = true; break outer
+    }
+  }
+  return out
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))

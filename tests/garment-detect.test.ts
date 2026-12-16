@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Steady, Tracker, coverMap, decode, iou, letterbox, pick, toTensor } from '../src/lab/garmentDetect.ts'
+import { Steady, Tracker, coverMap, decode, iou, letterbox, mergeParts, pick, toTensor } from '../src/lab/garmentDetect.ts'
 
 test('letterbox keeps the aspect ratio and centres the frame', () => {
   const box = letterbox(1280, 720)
@@ -69,4 +69,25 @@ test('auto capture needs one big, steady box for the whole hold', () => {
   assert.equal(steady.progress([t(30)], 10000, 900), 0) // 动了，重新计时
   assert.equal(steady.progress([t(30), t(0, 2)], 10000, 2000), 0) // 两件不自动拍
   assert.equal(steady.progress([t(30)], 1000000, 3000), 0) // 太小
+})
+
+test('an open jacket reported as several pieces becomes one box; the tee inside and the trousers stay apart', () => {
+  const d = (x: number, y: number, w: number, h: number, cls: number, score: number) => ({ x, y, w, h, cls, score })
+  const merged = mergeParts([
+    d(100, 100, 80, 220, 3, 0.8), // 左前襟
+    d(240, 105, 80, 215, 3, 0.7), // 右前襟（中间隔着 T 恤）
+    d(60, 110, 50, 180, 3, 0.5), // 左袖，挨着左前襟
+    d(110, 120, 40, 60, 3, 0.4), // 前襟里的小块
+    d(180, 110, 60, 150, 0, 0.6), // 里面的 T 恤
+    d(120, 330, 180, 300, 7, 0.9), // 长裤
+  ])
+  assert.equal(merged.length, 3)
+  const jacket = merged.find(m => m.cls === 3)!
+  assert.deepEqual([jacket.x, jacket.y, jacket.x + jacket.w, jacket.y + jacket.h, jacket.score], [60, 100, 320, 320, 0.8])
+  assert.ok(merged.some(m => m.cls === 0) && merged.some(m => m.cls === 7))
+})
+
+test('two garments of one kind far apart are not merged', () => {
+  const merged = mergeParts([{ x: 0, y: 0, w: 100, h: 200, cls: 3, score: 0.9 }, { x: 400, y: 0, w: 100, h: 200, cls: 3, score: 0.9 }])
+  assert.equal(merged.length, 2)
 })
