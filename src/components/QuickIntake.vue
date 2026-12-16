@@ -10,6 +10,7 @@ import { useNotificationStore } from '../stores/notifications'
 import { thumbUrl } from '../services/urls'
 import { prefersNativeCamera } from '../services/camera'
 import { playSound } from '../services/sound'
+import { captureCountdown, setCaptureCountdown, type CountdownSeconds } from '../wardrobe/captureCountdown'
 import { track } from '../services/analytics'
 import { intakeCountBucket } from '../services/analyticsCore'
 import CameraCapture from './CameraCapture.vue'
@@ -74,7 +75,8 @@ function status(row: LocalPhoto) {
   if (base?.status === 'SKIPPED') return { title: wantedNow ? `原图已存为${wantedLabel.value}` : '原图已收进衣柜', detail: '去背景未完成，资料识别继续进行', tone: 'warning' }
   return { title: view.garment.status === 'ACTIVE' ? '原图已收进衣柜，透明图制作中' : wantedNow ? `原图已存为${wantedLabel.value}，透明图制作中` : '照片已保存，正在准备透明图', detail: base?.status === 'RUNNING' ? '正在去背景、加白边，做好后自动显示' : '已排队，无需再次提交', tone: base?.status === 'RUNNING' ? 'processing' : 'waiting' }
 }
-function takePhoto() { track('add_source', { source: 'quick' }); if (nativeCamera) nativeInput.value?.click(); else camera.value = true }
+const countdownOptions = [{ label: '关', value: 0 }, { label: '3 秒', value: 3 }, { label: '10 秒', value: 10 }]
+function takePhoto() { track('add_source', { source: 'quick' }); if (nativeCamera && captureCountdown.value === 0) nativeInput.value?.click(); else camera.value = true }
 function pickFiles() { track('add_source', { source: 'quick' }); input.value?.click() }
 /** 一次入柜动作成功保存了 n 张照片（行为分析只报分档，不报内容）。识别走服务端，所以是 online。 */
 function submitted(count: number) { track('intake_submit', { count: intakeCountBucket(count), recognize: 'online', wanted: ownership.value === 'WANTED' }) }
@@ -259,6 +261,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
         <a-button size="large" class="capture-soft" :disabled="saving || Boolean(uploadError)" @click="ownership === 'WANTED' ? takePhoto() : pickFiles()"><template v-if="ownership === 'WANTED'"><CameraOutlined />拍照</template><template v-else><PictureOutlined />相册</template></a-button>
       </div>
       <p class="capture-hint">{{ compact ? '可多选，不用等上一件' : '可多选、拖入或粘贴，不用等上一件' }}</p>
+      <a-button type="link" size="small" class="side-link" @click="router.push('/add?mode=multiple')">一张照片里有好几件？分开整理</a-button>
       <Transition name="note">
         <div v-if="saving || sessionRows.length" class="capture-receipt" role="status" aria-live="polite" aria-atomic="true">
           <template v-if="saving"><LoadingOutlined spin /><span>正在保存…</span></template>
@@ -272,7 +275,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
     </div>
     <input ref="input" type="file" class="hidden-file-input" multiple accept="image/jpeg,image/png" tabindex="-1" @change="selected" />
     <input ref="nativeInput" type="file" class="hidden-file-input" accept="image/*" capture="environment" tabindex="-1" @change="selected" />
-    <CameraCapture v-if="camera" continuous :count="sessionRows.length" :disabled="saving || Boolean(uploadError)" @close="camera = false" @capture="captureShot" />
+    <CameraCapture v-if="camera" continuous countdown :count="sessionRows.length" :disabled="saving || Boolean(uploadError)" @close="camera = false" @capture="captureShot" />
     <TargetMarker v-if="marker" :key="marker.id" :blob="marker.blob!" @finish="marked" @close="marker = undefined" />
     <Transition name="celebrate">
       <section v-if="celebration" class="celebration" role="status" aria-live="polite">
@@ -321,10 +324,10 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
       <a-button v-if="rows.length > 6" type="text" block class="show-more" @click="expanded = !expanded">{{ expanded ? '收起' : `还有 ${rows.length - 6} 张` }}</a-button>
     </section>
     <a-modal v-if="!compact" v-model:open="settings" title="录入设置" :footer="null" width="480px" centered>
-      <div class="quick-settings"><h3>什么时候收进衣柜</h3><a-radio-group v-model:value="mode"><a-radio value="BASE_READY"><strong>透明图做好后收进衣柜</strong><small>推荐 · 去背景、加白边后即可查看使用</small></a-radio><a-radio value="UPLOAD_READY"><strong>原图保存后立即收进衣柜</strong><small>先用原图，透明图做好后自动更新</small></a-radio></a-radio-group><div class="marker-setting"><div><h3>拍摄后指定主视衣物</h3><p>照片里有多件衣物时，点选或框选目标。</p></div><a-switch v-model:checked="markerMode" aria-label="拍摄后指定主视衣物" /></div><p class="storage-note">照片先存在本机，上传完成前请保持网页打开。“{{ wantedLabel }}”的叫法可以在「我的 → 外观」里改。</p><a-button type="primary" block size="large" @click="settings = false">完成</a-button></div>
+      <div class="quick-settings"><h3>什么时候收进衣柜</h3><a-radio-group v-model:value="mode"><a-radio value="BASE_READY"><strong>透明图做好后收进衣柜</strong><small>推荐 · 去背景、加白边后即可查看使用</small></a-radio><a-radio value="UPLOAD_READY"><strong>原图保存后立即收进衣柜</strong><small>先用原图，透明图做好后自动更新</small></a-radio></a-radio-group><div class="marker-setting"><div><h3>拍摄后指定主视衣物</h3><p>照片里有多件衣物时，点选或框选目标。</p></div><a-switch v-model:checked="markerMode" aria-label="拍摄后指定主视衣物" /></div><div class="countdown-setting"><div><h3>拍照倒计时</h3><p>开启后手机会用页面内的相机拍，画质可能比系统相机略低。</p></div><a-segmented :value="captureCountdown" :options="countdownOptions" aria-label="拍照倒计时" @change="(v: string | number) => setCaptureCountdown(v as CountdownSeconds)" /></div><p class="storage-note">照片先存在本机，上传完成前请保持网页打开。“{{ wantedLabel }}”的叫法可以在「我的 → 外观」里改。</p><div class="other-ways"><h3>其他处理方式</h3><a-button type="link" class="side-link" @click="settings = false; router.push('/add?mode=single')">单件处理：自己选怎么处理，可以只识别信息，或只在本机去背景（不占次数）</a-button></div><a-button type="primary" block size="large" @click="settings = false">完成</a-button></div>
     </a-modal>
     <a-drawer v-else v-model:open="settings" title="录入设置" placement="bottom" height="auto" root-class-name="quick-settings-drawer">
-      <div class="quick-settings"><h3>什么时候收进衣柜</h3><a-radio-group v-model:value="mode"><a-radio value="BASE_READY"><strong>透明图做好后收进衣柜</strong><small>推荐 · 去背景、加白边后即可查看使用</small></a-radio><a-radio value="UPLOAD_READY"><strong>原图保存后立即收进衣柜</strong><small>先用原图，透明图做好后自动更新</small></a-radio></a-radio-group><div class="marker-setting"><div><h3>拍摄后指定主视衣物</h3><p>照片里有多件衣物时，点选或框选目标。</p></div><a-switch v-model:checked="markerMode" aria-label="拍摄后指定主视衣物" /></div><p class="storage-note">照片先存在本机，上传完成前请保持网页打开。“{{ wantedLabel }}”的叫法可以在「我的 → 外观」里改。</p><a-button type="primary" block size="large" @click="settings = false">完成</a-button></div>
+      <div class="quick-settings"><h3>什么时候收进衣柜</h3><a-radio-group v-model:value="mode"><a-radio value="BASE_READY"><strong>透明图做好后收进衣柜</strong><small>推荐 · 去背景、加白边后即可查看使用</small></a-radio><a-radio value="UPLOAD_READY"><strong>原图保存后立即收进衣柜</strong><small>先用原图，透明图做好后自动更新</small></a-radio></a-radio-group><div class="marker-setting"><div><h3>拍摄后指定主视衣物</h3><p>照片里有多件衣物时，点选或框选目标。</p></div><a-switch v-model:checked="markerMode" aria-label="拍摄后指定主视衣物" /></div><div class="countdown-setting"><div><h3>拍照倒计时</h3><p>开启后手机会用页面内的相机拍，画质可能比系统相机略低。</p></div><a-segmented :value="captureCountdown" :options="countdownOptions" aria-label="拍照倒计时" @change="(v: string | number) => setCaptureCountdown(v as CountdownSeconds)" /></div><p class="storage-note">照片先存在本机，上传完成前请保持网页打开。“{{ wantedLabel }}”的叫法可以在「我的 → 外观」里改。</p><div class="other-ways"><h3>其他处理方式</h3><a-button type="link" class="side-link" @click="settings = false; router.push('/add?mode=single')">单件处理：自己选怎么处理，可以只识别信息，或只在本机去背景（不占次数）</a-button></div><a-button type="primary" block size="large" @click="settings = false">完成</a-button></div>
     </a-drawer>
   </section>
 </template>
@@ -388,6 +391,9 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
 .tile-more.ant-btn{flex:none;color:var(--muted)}
 .show-more.ant-btn{margin-top:20px;color:var(--muted)}
 .quick-settings{max-width:600px;margin:auto;padding-bottom:env(safe-area-inset-bottom)}
+.side-link.ant-btn{height:auto;padding:4px 0;white-space:normal;text-align:left;line-height:1.5;font-size:13px}.capture-hint+.side-link.ant-btn{display:block;margin:2px auto 0;text-align:center;font-size:12px}
+.countdown-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}.countdown-setting h3{margin:0}.countdown-setting p{margin:4px 0 0;font-size:12px;color:var(--muted)}.countdown-setting>:first-child{min-width:0;flex:1}
+.other-ways{margin:20px 0 16px;padding-top:16px;border-top:1px solid var(--line)}.other-ways h3{margin:0 0 4px}
 .quick-settings h3{font-size:15px;margin:0 0 12px}
 .quick-settings :deep(.ant-radio-group){display:grid;gap:12px}
 .quick-settings :deep(.ant-radio-wrapper){align-items:flex-start;min-height:54px}

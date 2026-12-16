@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { CameraOutlined, SwapOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { CameraOutlined, SwapOutlined, ReloadOutlined, FieldTimeOutlined, CloseOutlined } from '@ant-design/icons-vue'
 import { cameraError } from '../services/camera'
+import { playSound } from '../services/sound'
+import { captureCountdown, createCountdownRunner, nextCountdown, setCaptureCountdown } from '../wardrobe/captureCountdown'
 
-const props = defineProps<{ continuous?: boolean; disabled?: boolean; count?: number; guidance?: string }>()
+const props = defineProps<{ continuous?: boolean; disabled?: boolean; count?: number; guidance?: string; countdown?: boolean }>()
 const flash = ref(false)
 const capturing = ref(false)
 const emit = defineEmits<{ close: []; capture: [file: File, specify?: boolean] }>()
@@ -16,10 +18,14 @@ let stream: MediaStream | undefined
 let epoch = 0
 let closed = false
 function release() { stream?.getTracks().forEach(track => track.stop()); stream = undefined; ready.value = false }
-function close() { closed = true; epoch++; release(); emit('close') }
+const remaining = ref(0)
+const runner = createCountdownRunner()
+function cancelCountdown() { runner.cancel(); remaining.value = 0 }
+function close() { closed = true; epoch++; cancelCountdown(); release(); emit('close') }
+function hidden() { if (document.visibilityState === 'hidden') cancelCountdown() }
 async function start() {
   const attempt = ++epoch
-  release(); loading.value = true; error.value = ''
+  cancelCountdown(); release(); loading.value = true; error.value = ''
   try {
     const next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing.value } }, audio: false })
     if (closed || attempt !== epoch) { next.getTracks().forEach(track => track.stop()); return }
@@ -32,6 +38,12 @@ async function start() {
   finally { if (!closed && attempt === epoch) loading.value = false }
 }
 function switchCamera() { facing.value = facing.value === 'environment' ? 'user' : 'environment'; void start() }
+function shutter(specify = false) {
+  if (!props.countdown || captureCountdown.value === 0) { takePhoto(specify); return }
+  const source = video.value
+  if (!source || !ready.value || closed || capturing.value || props.disabled) return
+  runner.start(captureCountdown.value, left => { remaining.value = left; playSound('tick') }, () => { remaining.value = 0; playSound('pop'); takePhoto(specify) })
+}
 function takePhoto(specify = false) {
   const source = video.value
   if (!source || !ready.value || !source.videoWidth || closed || capturing.value || props.disabled) return
@@ -49,21 +61,23 @@ function takePhoto(specify = false) {
     if (!props.continuous) close()
   }, 'image/jpeg', .92)
 }
-onMounted(start)
-onBeforeUnmount(() => { closed = true; epoch++; release() })
+onMounted(() => { document.addEventListener('visibilitychange', hidden); void start() })
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', hidden); closed = true; epoch++; cancelCountdown(); release() })
 </script>
 
 <template>
   <a-modal :open="true" :title="continuous ? '连续拍摄衣物' : '拍一张衣物照片'" :footer="null" :width="640" @cancel="close">
     <p class="camera-guidance">{{ guidance || '让想录入的衣物尽量完整地出现在画面里，不用露脸也可以。' }}</p>
-    <div class="camera-preview"><video ref="video" autoplay muted playsinline aria-label="摄像头预览" @loadeddata="ready = true" /><a-spin v-if="loading" class="camera-loading" /><span v-if="flash" class="camera-flash" aria-hidden="true"></span><span v-if="continuous && count" :key="count" class="camera-count" role="status">已收 {{ count }} 件</span></div>
+    <div class="camera-preview"><video ref="video" autoplay muted playsinline aria-label="摄像头预览" @loadeddata="ready = true" /><a-spin v-if="loading" class="camera-loading" /><span v-if="flash" class="camera-flash" aria-hidden="true"></span><span v-if="remaining" :key="remaining" class="camera-countdown" role="status" aria-live="assertive">{{ remaining }}</span><span v-if="continuous && count" :key="count" class="camera-count" role="status">已收 {{ count }} 件</span></div>
     <a-alert v-if="error" type="warning" :message="error" show-icon />
     <div class="camera-actions">
       <a-button @click="close">返回选择照片</a-button>
       <a-button v-if="error" :loading="loading" @click="start"><ReloadOutlined /> 重试</a-button>
       <a-button v-else :disabled="loading" @click="switchCamera"><SwapOutlined /> 切换摄像头</a-button>
-      <a-button type="primary" :disabled="!ready || loading || capturing || disabled" @click="takePhoto()"><CameraOutlined /> {{ continuous ? '拍下即上传' : '使用这张照片' }}</a-button>
-      <a-button v-if="continuous" :disabled="!ready || loading || capturing || disabled" @click="takePhoto(true)">拍摄并指定目标</a-button>
+      <a-button v-if="countdown" :disabled="loading || Boolean(remaining)" :aria-label="captureCountdown ? `拍照倒计时 ${captureCountdown} 秒，点按切换` : '拍照倒计时已关闭，点按切换'" @click="setCaptureCountdown(nextCountdown(captureCountdown))"><FieldTimeOutlined /> {{ captureCountdown ? `${captureCountdown} 秒` : '倒计时' }}</a-button>
+      <a-button v-if="remaining" type="primary" @click="cancelCountdown"><CloseOutlined /> 取消</a-button>
+      <a-button v-else type="primary" :disabled="!ready || loading || capturing || disabled" @click="shutter()"><CameraOutlined /> {{ continuous ? '拍下即上传' : '使用这张照片' }}</a-button>
+      <a-button v-if="continuous" :disabled="!ready || loading || capturing || disabled || Boolean(remaining)" @click="shutter(true)">拍摄并指定目标</a-button>
     </div>
   </a-modal>
 </template>
@@ -71,7 +85,9 @@ onBeforeUnmount(() => { closed = true; epoch++; release() })
 <style scoped>
 .camera-flash { position: absolute; inset: 0; background: #fff; pointer-events: none; animation: camera-flash .38s ease-out forwards; }
 .camera-count { position: absolute; top: 12px; left: 12px; padding: 4px 10px; border-radius: 999px; background: #000000a0; color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; animation: count-bump .35s cubic-bezier(.34, 1.56, .64, 1); }
+.camera-countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 96px; font-weight: 600; color: #fff; text-shadow: 0 2px 16px #000000a0; pointer-events: none; font-variant-numeric: tabular-nums; animation: countdown-pop .6s ease-out; }
+@keyframes countdown-pop { from { transform: scale(1.5); opacity: .4; } }
 @keyframes camera-flash { from { opacity: .75; } to { opacity: 0; } }
 @keyframes count-bump { from { transform: scale(1.25); } }
-@media (prefers-reduced-motion: reduce) { .camera-flash { animation-duration: .01ms; opacity: 0; } .camera-count { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .camera-flash { animation-duration: .01ms; opacity: 0; } .camera-count { animation: none; } .camera-countdown { animation: none; } }
 </style>

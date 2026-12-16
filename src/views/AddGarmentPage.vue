@@ -11,15 +11,16 @@ import GarmentEdgeHelp from '../components/GarmentEdgeHelp.vue'
 import { useProcessingStore } from '../stores/processing'
 import { takeTryOnIntake } from '../tryon/intake'
 import { track } from '../services/analytics'
-const intake = ref(useRoute().query.mode === 'multiple')
-const preferQuick = useRoute().query.mode !== 'multiple' && useRoute().query.mode !== 'single' && useRoute().query.from !== 'tryon'
-const quick = ref(false); const quickEnabled = ref(false)
-const entryMode = computed({ get: () => quick.value ? 'quick' : intake.value ? 'multiple' : 'single', set: (value: string) => { quick.value = value === 'quick'; intake.value = value === 'multiple' } })
-const entryOptions = computed(() => [...(quickEnabled.value ? [{ label: '快速添加', value: 'quick' }] : []), { label: '单件处理', value: 'single' }, { label: '多件整理', value: 'multiple' }])
+import { addView } from '../wardrobe/addView'
 import { hasCamera, prefersNativeCamera } from '../services/camera'
 import { closetApi, request, usingMocks, type ClosetTask, type ProcessingChoice } from '../services/api'
 
 const router = useRouter()
+const route = useRoute()
+const quickEnabled = ref<boolean>()
+const view = computed(() => addView({ mode: route.query.mode, from: route.query.from, quickEnabled: quickEnabled.value }))
+const hint = computed(() => view.value === 'multiple' ? '多张单件照、多件同框或自拍，分开整理后逐件核对。' : view.value === 'single' ? '一次处理一张，自己选处理方式。' : '一张照片一件衣服，拍完就能拍下一件。网上看中、还没买的可以切到种草。')
+function back() { if (view.value === 'quick' || (view.value === 'single' && quickEnabled.value === false)) goBack(router, '/wardrobe'); else void router.push({ path: '/add', query: route.query.wanted ? { wanted: route.query.wanted } : {} }) }
 const file = ref<File>()
 const preview = ref('')
 const mode = ref<Exclude<ClosetTask['mode'], '图片整理'>>('识别并整理')
@@ -65,7 +66,7 @@ function openCamera() { track('add_source', { source: 'camera' }); cameraOpen.va
 function chooseCamera({ key }: { key: string | number }) { track('add_source', { source: 'camera' }); (key === 'selfie' ? selfieInput.value : rearInput.value)?.click() }
 onMounted(async () => {
   const fromTryOn = takeTryOnIntake(); if (fromTryOn) setFile(fromTryOn)
-  void request<{quickIntake:boolean}>('/api/processing/capabilities').then(flags => { if(alive){quickEnabled.value=flags.quickIntake;quick.value=flags.quickIntake && preferQuick} }).catch(() => {})
+  void request<{quickIntake:boolean}>('/api/processing/capabilities').then(flags => { if (alive) quickEnabled.value = flags.quickIntake }).catch(() => { if (alive) quickEnabled.value = false })
   mobileCamera.value = prefersNativeCamera()
   void detectCamera()
   navigator.mediaDevices?.addEventListener('devicechange', detectCamera)
@@ -114,11 +115,12 @@ async function submit() {
     <input ref="selfieInput" class="hidden-file-input" type="file" accept="image/jpeg,image/png" capture="user" tabindex="-1" :disabled="busy" @change="handleFileChange" />
     <CameraCapture v-if="cameraOpen" @close="cameraOpen = false" @capture="setFile" />
     <!-- 清新改版 §4.3：标题进顶栏，说明收进“？”；录入方式用胶囊分段，和快速入柜面板同宽。 -->
-    <PageTitle title="添加衣物" :hint="quick ? '一张照片一件衣物，拍完就能继续下一件；网上看中、还没买的衣服可以切到“种草”。' : intake ? '多张单件照、多件同框或自拍，分开整理后逐件核对。' : '一件衣物，用单件工具更直接；多件照片，再选择批量整理。'" />
-    <div class="entry-bar"><a-button type="text" class="back-link" aria-label="返回" @click="goBack(router, '/wardrobe')"><ArrowLeftOutlined /></a-button><a-segmented v-model:value="entryMode" :options="entryOptions" :disabled="busy" class="entry-switch" aria-label="录入方式" /></div>
-    <QuickIntake v-if="quick" />
-    <KeepAlive><BatchIntake v-if="!quick && intake" embedded /></KeepAlive>
-    <template v-if="!quick && !intake">
+    <PageTitle title="添加衣物" :hint="hint" />
+    <div class="entry-bar"><a-button type="text" class="back-link" aria-label="返回" :disabled="view === 'single' && busy" @click="back"><ArrowLeftOutlined /></a-button></div>
+    <a-skeleton v-if="view === 'loading'" active :paragraph="{ rows: 6 }" class="add-skeleton" />
+    <QuickIntake v-else-if="view === 'quick'" />
+    <KeepAlive><BatchIntake v-if="view === 'multiple'" embedded /></KeepAlive>
+    <template v-if="view === 'single'">
     <div class="add-layout">
       <section class="upload-panel" @dragover.prevent @drop="drop">
         <div class="panel-heading"><h2>衣物照片</h2><span>每次一张 · 一件衣物</span></div>
@@ -165,7 +167,7 @@ async function submit() {
         <p class="privacy-note">{{ isAI ? '照片将发送到已配置的模型服务。处理时长由模型决定，结果返回后请检查衣物细节。' : '照片由你的衣柜服务本地处理，不发送到云端模型。衣物信息可以稍后慢慢填写。' }}</p>
     </section>
     </template>
-    <GarmentEdgeHelp v-if="!quick" />
+    <GarmentEdgeHelp v-if="view !== 'quick' && view !== 'loading'" />
   </div>
 </template>
 
@@ -185,9 +187,6 @@ async function submit() {
 <style scoped>
 .entry-bar{display:flex;align-items:center;gap:8px;max-width:900px;margin:4px auto 20px}
 .entry-bar .back-link.ant-btn{flex:none;width:44px;height:44px;margin:0;border-radius:50%;color:var(--muted-strong);background:var(--surface-alt)}
-.entry-switch.ant-segmented{flex:1;padding:4px;border:0;background:var(--surface-alt)}
-.entry-switch :deep(.ant-segmented-group){width:100%}.entry-switch :deep(.ant-segmented-item){flex:1}
-.entry-switch :deep(.ant-segmented-item-label){min-height:40px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;padding:0 12px}
-.entry-switch :deep(.ant-segmented-item-selected),.entry-switch :deep(.ant-segmented-thumb){background:var(--surface);color:var(--ink);box-shadow:0 4px 12px -6px #00000030}
-@media(max-width:767px){.entry-bar{margin-bottom:16px}.entry-switch :deep(.ant-segmented-item-label){font-size:14px;padding:0 8px}}
+.add-skeleton{max-width:900px;margin:0 auto}
+@media(max-width:767px){.entry-bar{margin-bottom:16px}}
 </style>
