@@ -235,3 +235,58 @@ onBeforeUnmount(()=>{clearInterval(waitingClock);alive=false;if(timer)clearTimeo
 <style scoped>
 .result-summary{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:14px}.result-summary span{color:var(--muted);font-size:13px}.compact-results{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.compact-results .target-body{padding:20px;gap:12px;min-height:140px;display:flex;flex-direction:column;height:100%}.compact-results .target-identity{margin:0;min-width:0}.target-identity>div{min-width:0}.compact-results h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.compact-results .muted{margin:6px 0 0}.result-thumb{width:64px;height:64px;object-fit:contain;background:var(--surface-alt);border-radius:var(--radius-sm);flex:none}.result-actions{margin-top:auto;display:flex;gap:8px;justify-content:flex-end;align-items:center}.result-actions :deep(.ant-btn){min-width:36px}.result-actions :deep(.ant-btn-text){min-width:36px;padding:0}.compact-results .target{border-radius:var(--radius-md)}@media(max-width:640px){.compact-results{grid-template-columns:1fr;gap:12px}.compact-results .target-body{padding:16px}.result-summary{gap:6px}.compact-results .target-identity{gap:12px}.compact-results h3{font-size:14px}}
 </style>
+
+<style scoped>
+/* 嵌在添加页时：一栏 760px，选照片阶段与快速添加同款大卡片、胶囊按钮，整理方式单栏在卡片下方。 */
+.embedded-intake{max-width:760px;margin:0 auto;width:100%}
+.embedded-intake .batch-upload-layout{grid-template-columns:minmax(0,1fr);gap:32px}
+.embedded-intake .upload-area{position:relative;overflow:hidden;isolation:isolate;align-content:start;justify-items:center;gap:20px;min-height:0;padding:56px 32px 44px;border:0;border-radius:36px;background:var(--surface-alt);text-align:center}
+.embedded-intake .upload-area::before,.embedded-intake .upload-area::after{content:'';position:absolute;z-index:-1;border-radius:50%;pointer-events:none}
+.embedded-intake .upload-area::before{top:-140px;right:-100px;width:360px;height:360px;background:radial-gradient(circle,var(--accent-soft) 0,transparent 70%)}
+.embedded-intake .upload-area::after{bottom:-160px;left:-120px;width:320px;height:320px;background:radial-gradient(circle,color-mix(in srgb,var(--accent-soft) 70%,transparent) 0,transparent 70%)}
+.embedded-intake .upload-heading{justify-items:center;gap:0}
+.embedded-intake .upload-heading>:deep(.anticon){display:none}
+.embedded-intake .upload-heading h2{margin:0;font-size:28px;line-height:1.3;font-weight:600;letter-spacing:-.5px;color:var(--ink)}
+.embedded-intake .upload-heading p{margin:12px 0 0;font-size:14px;line-height:1.7;color:var(--muted)}
+.embedded-intake .batch-actions{display:flex;flex-wrap:nowrap;justify-content:center;gap:12px;width:100%;max-width:440px;margin-top:20px}
+.embedded-intake .batch-actions :deep(.ant-btn){flex:1;min-width:0;height:60px;padding:0 12px;border-radius:999px;font-size:17px;font-weight:600;gap:8px;border:0}
+.embedded-intake .batch-actions :deep(.ant-btn:not(.ant-btn-primary)){background:var(--surface);color:var(--ink)}
+.embedded-intake .batch-actions :deep(.ant-btn .anticon){font-size:21px}
+.embedded-intake .batch-actions :deep(.ant-btn:not(.ant-btn-primary):not(:disabled):hover){color:var(--accent-strong);background:var(--accent-soft)}
+.embedded-intake .batch-actions :deep(.ant-btn-primary){flex:1.3;box-shadow:0 16px 30px -18px var(--accent)}
+.embedded-intake .batch-actions :deep(.ant-btn:disabled){box-shadow:none;color:var(--muted-subtle)}
+.embedded-intake .upload-area>.muted{margin:0;font-size:12px;line-height:1.7;color:var(--muted-subtle)}
+.embedded-intake .upload-area:not(.has-photos)>p.muted{margin-top:0}
+.embedded-intake .photo-grid{width:100%;margin-top:8px;text-align:left}
+.embedded-intake .photo-grid img{border-radius:20px;background:var(--surface)}
+.embedded-intake .batch-preferences-panel{padding:0 4px;border:0;border-radius:0;background:none;gap:12px}
+.embedded-intake .batch-preferences-panel h2{margin:0;font-size:15px;font-weight:600}
+.embedded-intake .preference-title :deep(.ant-btn){min-height:0;color:var(--muted)}
+.embedded-intake .processing-modes{gap:12px}
+.embedded-intake .processing-modes :deep(.ant-radio-wrapper){min-height:54px;padding:12px 16px;border-radius:var(--radius-md);background:var(--surface)}
+.embedded-intake .processing-modes :deep(.ant-radio-wrapper-checked){background:var(--selection-bg)}
+.embedded-intake .processing-modes strong{font-size:14px;font-weight:500}
+.embedded-intake .processing-modes small{margin-top:6px;font-size:12px;line-height:1.6}
+.embedded-intake .preferences{margin-top:12px;border-top:1px solid var(--line);border-radius:0;background:none}
+.embedded-intake .preferences :deep(.ant-collapse-header){padding:20px 0 12px!important;font-size:15px;font-weight:600}
+.embedded-intake .batch-upload-layout>.submit-area{grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;padding:0 4px;text-align:center}
+.embedded-intake .batch-upload-layout>.submit-area>p.muted{margin:0;font-size:12px;line-height:1.7;color:var(--muted-subtle)}
+.embedded-intake .batch-upload-layout>.submit-area>.ant-btn{grid-column:1;grid-row:auto;justify-self:stretch;width:100%;min-width:0;height:60px;border-radius:999px;font-size:17px;font-weight:600;box-shadow:0 16px 30px -18px var(--accent)}
+.embedded-intake .batch-upload-layout>.submit-area>.ant-btn:disabled{box-shadow:none}
+.embedded-intake .quota-line{text-align:center;font-size:12px;color:var(--muted-subtle)}
+/* 开始整理之后的结果页：同一栏，圆角与间距跟随快速添加。 */
+.embedded-intake .processing-state{padding:56px 24px;border:0;border-radius:30px;background:var(--surface-alt)}
+.embedded-intake .continue-area{border-radius:24px}
+.embedded-intake .compact-results .target{border-radius:24px}
+@media(max-width:767px){
+  .embedded-intake .batch-upload-layout{gap:24px}
+  .embedded-intake .upload-area{padding:44px 20px 32px;border-radius:30px}
+  .embedded-intake .upload-area::before{width:240px;height:240px;top:-100px;right:-80px}
+  .embedded-intake .upload-area::after{width:220px;height:220px;bottom:-120px;left:-90px}
+  .embedded-intake .upload-heading h2{font-size:23px}
+  .embedded-intake .batch-actions{display:flex;margin-top:12px;gap:10px}
+  .embedded-intake .batch-actions :deep(.ant-btn){height:56px;font-size:16px}
+  .embedded-intake .batch-preferences-panel,.embedded-intake .batch-upload-layout>.submit-area{padding:0}
+  .embedded-intake .processing-state{padding:44px 16px}
+}
+</style>

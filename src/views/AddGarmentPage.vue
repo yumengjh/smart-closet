@@ -121,30 +121,37 @@ async function submit() {
     <QuickIntake v-else-if="view === 'quick'" />
     <KeepAlive><BatchIntake v-if="view === 'multiple'" embedded /></KeepAlive>
     <template v-if="view === 'single'">
-    <div class="add-layout">
-      <section class="upload-panel" @dragover.prevent @drop="drop">
-        <div class="panel-heading"><h2>衣物照片</h2><span>每次一张 · 一件衣物</span></div>
-        <div v-if="!file" class="drop-zone">
-          <div class="upload-icon"><PictureOutlined /></div><h2>选一张想收进衣柜的照片</h2><p>平铺、悬挂或自拍都可以，让想录入的衣物完整入镜</p>
-          <div class="upload-actions">
-            <a-button type="primary" size="large" @click="pickAlbum()"><PictureOutlined /> 选择照片</a-button>
-            <a-dropdown v-if="mobileCamera" :trigger="['click']"><a-button size="large"><CameraOutlined /> 拍一张照片</a-button><template #overlay><a-menu @click="chooseCamera"><a-menu-item key="rear">拍衣物（后置摄像头）</a-menu-item><a-menu-item key="selfie">自拍（前置摄像头）</a-menu-item></a-menu></template></a-dropdown>
-            <a-button v-else-if="cameraAvailable" size="large" @click="openCamera()"><CameraOutlined /> 拍一张照片</a-button>
-          </div><span class="upload-limits">也可将照片拖到这里 · JPEG / PNG · 最大 50 MB</span>
-        </div>
-        <div v-else class="upload-preview"><img :src="preview" alt="上传原图预览" :style="{ transform: `rotate(${rotationDegrees}deg)` }" /><div class="preview-toolbar"><a-button :disabled="busy" @click="fileInput?.click()"><PictureOutlined /> 更换照片</a-button><a-button :disabled="busy" @click="rotationDegrees = (rotationDegrees + 90) % 360"><RotateRightOutlined /> 旋转</a-button></div><div class="preview-file"><PictureOutlined /><span>{{ file.name }}</span><small>{{ (file.size / 1024 / 1024).toFixed(1) }} MB</small></div></div>
-        <p class="single-supported">T恤、衬衫、外套、裤裙、鞋帽包及配饰均可录入。</p>
-      </section>
-      <section class="process-panel">
-        <div class="panel-heading"><h2>处理方式</h2><a-popover :trigger="['hover','click']" title="怎么选择处理方式"><template #content><div class="mode-help"><p v-for="option in modes" :key="option.value"><strong>{{option.title}}</strong><br />{{option.suitable}}<br />{{option.cost}}</p></div></template><a-button type="text" aria-label="了解单件处理方式"><InfoCircleOutlined /></a-button></a-popover></div>
+    <section class="single-intake">
+      <!-- 与快速添加同款大卡片：居中标题、胶囊按钮、底部小字。 -->
+      <div class="capture-panel" @dragover.prevent @drop="drop">
+        <template v-if="!file">
+          <h2 class="capture-title">选一张想收进衣柜的照片</h2>
+          <p class="capture-lead">平铺、悬挂或自拍都可以，让想录入的衣物完整入镜</p>
+          <div class="capture-actions">
+            <a-button type="primary" size="large" class="capture-main" @click="pickAlbum()"><PictureOutlined /> 选择照片</a-button>
+            <a-dropdown v-if="mobileCamera" :trigger="['click']"><a-button size="large" class="capture-soft"><CameraOutlined /> 拍一张照片</a-button><template #overlay><a-menu @click="chooseCamera"><a-menu-item key="rear">拍衣物（后置摄像头）</a-menu-item><a-menu-item key="selfie">自拍（前置摄像头）</a-menu-item></a-menu></template></a-dropdown>
+            <a-button v-else-if="cameraAvailable" size="large" class="capture-soft" @click="openCamera()"><CameraOutlined /> 拍一张照片</a-button>
+          </div>
+        </template>
+        <template v-else>
+          <h2 class="capture-title">照片已选好</h2>
+          <div class="single-preview"><img :src="preview" alt="上传原图预览" :style="{ transform: `rotate(${rotationDegrees}deg)` }" /></div>
+          <div class="preview-file"><PictureOutlined /><span>{{ file.name }}</span><small>{{ (file.size / 1024 / 1024).toFixed(1) }} MB</small></div>
+          <div class="capture-actions">
+            <a-button size="large" class="capture-soft" :disabled="busy" @click="fileInput?.click()"><PictureOutlined /> 更换照片</a-button>
+            <a-button size="large" class="capture-soft" :disabled="busy" @click="rotationDegrees = (rotationDegrees + 90) % 360"><RotateRightOutlined /> 旋转</a-button>
+          </div>
+        </template>
+        <p class="capture-hint">{{ file ? 'T恤、衬衫、外套、裤裙、鞋帽包及配饰均可录入' : '也可将照片拖到这里 · JPEG / PNG · 最大 50 MB' }}</p>
+      </div>
+      <!-- 处理方式：单栏，沿用快速添加录入设置的标题、说明与单选卡片。 -->
+      <section class="single-options" aria-label="处理方式">
+        <div class="options-heading"><h3>处理方式</h3><a-popover :trigger="['hover','click']" title="怎么选择处理方式"><template #content><div class="mode-help"><p v-for="option in modes" :key="option.value"><strong>{{option.title}}</strong><br />{{option.suitable}}<br />{{option.cost}}</p></div></template><a-button type="text" shape="circle" aria-label="了解单件处理方式"><InfoCircleOutlined /></a-button></a-popover></div>
         <a-radio-group v-model:value="mode" :disabled="busy" class="single-mode-list" aria-label="单件处理方式">
           <a-radio v-for="option in modes" :key="option.value" :value="option.value" class="single-mode-card" :class="{ selected: mode === option.value }">
             <span class="mode-copy"><strong>{{ option.title }}</strong><small>{{ option.body }}</small></span>
           </a-radio>
         </a-radio-group>
-      </section>
-    </div>
-    <section class="single-submit-section">
         <a-collapse class="add-advanced" ghost><a-collapse-panel key="options" header="按自己的习惯调整" :disabled="busy">
           <p class="advanced-intro">默认已经替你选好，想调整时再打开就好。</p>
           <div class="advanced-choices">
@@ -161,10 +168,10 @@ async function submit() {
         <a-alert v-if="usingMocks" type="warning" message="演示模式禁止提交 AI 任务。请连接真实后端使用。" show-icon class="form-alert" />
         <a-alert v-if="isAI && (configError || quotaError || !configured)" type="warning" :message="configError || quotaError || '当前模式需要的模型未配置。你可以先使用本地去背景，或联系管理员。'" show-icon class="form-alert" />
         <a-alert v-if="error" type="error" :message="error" show-icon class="form-alert" />
-        <div class="single-submit-row"><div class="cost-note"><p>当前：{{ selectedMode.title }} · {{ isAI ? '1 次 AI 任务额度' : '0 次' }}<small v-if="isAI">今日剩余 {{ quotaLeft === null ? '—' : quotaLeft }} / {{ quotaLimit ?? '—' }} 次</small></p></div>
-        <a-button type="primary" block :loading="busy" :disabled="!file || usingMocks || !configured || isAI && (Boolean(configError || quotaError) || quotaLeft === null || quotaLeft === 0)" class="submit-garment" @click="submit">{{ busy ? '正在上传并提交…' : isAI && quotaLeft === 0 ? '今日 次数已用完' : !file ? '选择照片后开始处理' : mode === '仅识别' ? '开始识别衣物信息' : mode === '本地透明图' ? '开始本地去背景' : '识别并整理' }}<ArrowRightOutlined v-if="!busy" /></a-button>
-        </div>
+        <p class="cost-line">当前：{{ selectedMode.title }} · {{ isAI ? '1 次 AI 任务额度' : '0 次' }}<small v-if="isAI">今日剩余 {{ quotaLeft === null ? '—' : quotaLeft }} / {{ quotaLimit ?? '—' }} 次</small></p>
+        <a-button type="primary" block size="large" :loading="busy" :disabled="!file || usingMocks || !configured || isAI && (Boolean(configError || quotaError) || quotaLeft === null || quotaLeft === 0)" class="submit-garment" @click="submit">{{ busy ? '正在上传并提交…' : isAI && quotaLeft === 0 ? '今日 次数已用完' : !file ? '选择照片后开始处理' : mode === '仅识别' ? '开始识别衣物信息' : mode === '本地透明图' ? '开始本地去背景' : '识别并整理' }}<ArrowRightOutlined v-if="!busy" /></a-button>
         <p class="privacy-note">{{ isAI ? '照片将发送到已配置的模型服务。处理时长由模型决定，结果返回后请检查衣物细节。' : '照片由你的衣柜服务本地处理，不发送到云端模型。衣物信息可以稍后慢慢填写。' }}</p>
+      </section>
     </section>
     </template>
     <GarmentEdgeHelp v-if="view !== 'quick' && view !== 'loading'" />
@@ -172,21 +179,71 @@ async function submit() {
 </template>
 
 <style scoped>
-.redesigned-intake .intake-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;margin-bottom:24px;background:var(--surface-alt);border-radius:var(--radius-lg)}.intake-switch :deep(.ant-radio-button-wrapper){height:auto;min-height:88px;display:flex;align-items:center;padding:14px 20px;border:1px solid transparent!important;border-radius:var(--radius-sm)!important;color:var(--muted);background:transparent;box-shadow:none!important;white-space:normal}.intake-switch :deep(.ant-radio-button-wrapper:before){display:none}.intake-switch :deep(.ant-radio-button-wrapper-checked){background:var(--surface);border-color:var(--line)!important;color:var(--ink)}.intake-switch strong{display:block;font-size:18px;line-height:28px}.intake-switch small{display:block;margin-top:6px;font-size:13px;line-height:20px;font-weight:400;color:var(--muted)}.redesigned-intake .add-layout{grid-template-columns:minmax(0,1.4fr) minmax(360px,1fr)}.redesigned-intake .upload-panel,.redesigned-intake .process-panel{border-radius:var(--radius-lg)}.redesigned-intake .upload-panel>.panel-heading{border:0;align-items:flex-start;flex-direction:column;gap:8px;padding:24px 24px 0}.redesigned-intake .drop-zone{min-height:350px;padding:32px 24px}.redesigned-intake .upload-icon{background:transparent;border-radius:0;margin-bottom:22px;font-size:42px;height:52px;width:52px}.redesigned-intake .drop-zone h2{font-size:20px}.redesigned-intake .upload-actions .ant-btn{min-width:150px;display:inline-flex;align-items:center;justify-content:center;gap:8px}.redesigned-intake :deep(.ant-btn-primary:disabled){color:var(--muted-subtle);background:var(--surface-alt);border-color:var(--line)}.single-supported{padding:12px 24px 24px;color:var(--muted);font-size:13px;line-height:1.7}.single-mode-list{display:grid;gap:12px;margin-top:20px;width:100%}.single-mode-card{display:flex;align-items:flex-start;gap:10px;width:100%;margin:0;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface)}.single-mode-card.selected{background:var(--selection-bg);border-color:var(--ink)}.single-mode-card :deep(.ant-radio){top:4px;align-self:flex-start}.single-mode-card :deep(.ant-radio+span){padding:0;min-width:0;flex:1}.single-mode-card :deep(.ant-radio-checked .ant-radio-inner){border-color:var(--accent);background:var(--accent)}.single-mode-card .mode-copy{gap:2px}.single-mode-card strong{font-size:16px;line-height:24px;font-weight:600;color:var(--ink)}.single-mode-card.selected strong{color:var(--ink)}.single-mode-card small{font-size:12px;line-height:20px}.single-mode-card small:first-of-type{font-size:13px;margin-top:0}.single-mode-card small:last-of-type{margin-top:4px}.single-mode-card .local-cost{color:var(--success)}.single-submit-section{margin-top:16px}.single-submit-section :deep(.ant-collapse-header){padding-left:0!important}.single-submit-row{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:18px}.single-submit-row .cost-note{background:none;padding:0;margin:0}.single-submit-row .cost-note p{font-weight:600;color:var(--ink)}.single-submit-row .cost-note small{font-weight:400}.single-submit-row .submit-garment{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:auto;min-width:264px;height:44px}.single-submit-section .privacy-note{margin-top:10px}.single-submit-section .form-alert{margin:12px 0}.redesigned-intake .upload-preview{min-height:370px}.redesigned-intake .upload-preview>img{height:320px}.redesigned-intake .preview-toolbar{position:static;padding:12px 20px;justify-content:flex-start;box-shadow:none}.redesigned-intake .preview-file{padding:0 24px 12px}
-@media(max-width:767px){.redesigned-intake .add-layout{grid-template-columns:1fr;gap:20px}.redesigned-intake .process-panel{padding:20px}.intake-switch :deep(.ant-radio-button-wrapper){justify-content:center;text-align:center;min-height:44px;padding:8px 12px}.intake-switch strong{font-size:14px;line-height:22px}.intake-switch small{display:none}.redesigned-intake .intake-switch{gap:4px;padding:4px}.redesigned-intake .drop-zone{min-height:220px;padding:24px 20px}.redesigned-intake .upload-panel>.panel-heading{padding:20px 20px 0}.redesigned-intake .drop-zone h2{font-size:18px}.redesigned-intake .upload-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.redesigned-intake .upload-actions .ant-btn{min-width:0;padding:0 10px;font-size:13px}.single-mode-card{padding:14px 16px}.single-supported{padding:0 20px 20px;font-size:12px}.single-submit-row{align-items:stretch;flex-direction:column;gap:16px}.single-submit-row .submit-garment{width:100%;min-width:0}.redesigned-intake .upload-preview>img{height:280px}}
-</style>
-<style scoped>
-.redesigned-intake .upload-preview{height:auto;min-height:0;padding-top:16px}.redesigned-intake .upload-preview>img{padding:16px 24px;height:320px;min-height:0}.redesigned-intake .preview-file{position:static;margin:0 20px 16px;padding:0;border:0;background:none}.redesigned-intake .preview-toolbar{padding:12px 20px}.redesigned-intake .upload-panel>.panel-heading span{font-size:13px;color:var(--muted)}
-@media(max-width:767px){.redesigned-intake .upload-preview{height:auto;min-height:0}.redesigned-intake .upload-preview>img{height:280px;min-height:0}}
-</style>
-
-<style scoped>
-.mode-help{max-width:320px;line-height:1.8;font-size:13px}.mode-help p+p{margin-top:16px}.single-mode-card{min-height:88px;align-items:center}.single-mode-card :deep(.ant-radio){top:0;align-self:center}.redesigned-intake .process-panel>.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.redesigned-intake .process-panel>.panel-heading :deep(.ant-btn){min-height:36px}.single-mode-card .mode-copy{gap:4px}
-</style>
-
-<style scoped>
-.entry-bar{display:flex;align-items:center;gap:8px;max-width:900px;margin:4px auto 20px}
+/* 与快速添加（QuickIntake.vue 的 .capture-panel）同款：一栏 760px、浅底大圆角、柔光、胶囊按钮。 */
+.redesigned-intake{max-width:760px}
+.entry-bar{display:flex;align-items:center;gap:8px;margin:4px 0 20px}
 .entry-bar .back-link.ant-btn{flex:none;width:44px;height:44px;margin:0;border-radius:50%;color:var(--muted-strong);background:var(--surface-alt)}
-.add-skeleton{max-width:900px;margin:0 auto}
-@media(max-width:767px){.entry-bar{margin-bottom:16px}}
+.add-skeleton{margin:0}
+.hidden-file-input{display:none}
+.single-intake{display:block}
+.capture-panel{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:56px 32px 44px;border-radius:36px;background:var(--surface-alt);text-align:center;isolation:isolate}
+.capture-panel::before,.capture-panel::after{content:'';position:absolute;z-index:-1;border-radius:50%;pointer-events:none}
+.capture-panel::before{top:-140px;right:-100px;width:360px;height:360px;background:radial-gradient(circle,var(--accent-soft) 0,transparent 70%)}
+.capture-panel::after{bottom:-160px;left:-120px;width:320px;height:320px;background:radial-gradient(circle,color-mix(in srgb,var(--accent-soft) 70%,transparent) 0,transparent 70%)}
+.capture-title{margin:0;font-size:28px;line-height:1.3;font-weight:600;letter-spacing:-.5px;color:var(--ink)}
+.capture-lead{margin:12px 0 0;font-size:14px;line-height:1.7;color:var(--muted)}
+.capture-actions{display:flex;justify-content:center;gap:12px;width:100%;max-width:440px;margin-top:40px}
+.capture-actions .ant-btn{flex:1;height:60px;border-radius:999px;font-size:17px;font-weight:600;display:flex;justify-content:center;align-items:center;gap:8px}
+.capture-actions .capture-main{flex:1.3}
+.capture-actions .anticon{font-size:21px}
+.capture-main.ant-btn{box-shadow:0 16px 30px -18px var(--accent)}
+.capture-main.ant-btn:disabled{box-shadow:none}
+.capture-soft.ant-btn{border:0;background:var(--surface);color:var(--ink)}
+.capture-soft.ant-btn:not(:disabled):hover{color:var(--accent-strong);background:var(--accent-soft)}
+.capture-hint{margin:14px 0 0;font-size:12px;color:var(--muted-subtle)}
+.single-preview{width:100%;max-width:440px;margin-top:28px;border-radius:28px;background:var(--surface);overflow:hidden}
+.single-preview img{display:block;width:100%;height:300px;object-fit:contain;padding:16px;transition:transform .3s ease}
+.preview-file{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;margin-top:14px;font-size:13px;color:var(--muted-strong)}
+.preview-file span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview-file small{flex:none;color:var(--muted)}
+.preview-file+.capture-actions{margin-top:24px}
+.single-options{margin-top:32px;padding:0 4px}
+.options-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.options-heading h3{margin:0;font-size:15px}
+.options-heading :deep(.ant-btn){color:var(--muted)}
+.mode-help{max-width:320px;line-height:1.8;font-size:13px}.mode-help p+p{margin-top:16px}
+.single-mode-list{display:grid;gap:12px;width:100%}
+.single-mode-card.ant-radio-wrapper{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:0;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
+.single-mode-card.selected{background:var(--selection-bg);border-color:var(--ink)}
+.single-mode-card :deep(.ant-radio+span){padding:0;min-width:0;flex:1}
+.single-mode-card :deep(.ant-radio-checked .ant-radio-inner){border-color:var(--accent);background:var(--accent)}
+.single-mode-card .mode-copy{display:block}
+.single-mode-card strong{display:block;font-size:14px;font-weight:500;color:var(--ink)}
+.single-mode-card small{display:block;margin-top:6px;font-size:12px;line-height:1.6;color:var(--muted)}
+.single-options :deep(.add-advanced.ant-collapse){margin-top:24px;border-top:1px solid var(--line);border-radius:0}
+.single-options :deep(.add-advanced>.ant-collapse-item>.ant-collapse-header){padding:20px 0 12px;font-size:15px;font-weight:600}
+.advanced-intro{margin:0 0 4px;font-size:12px;color:var(--muted)}
+.advanced-choices{display:grid}
+.choice-line{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0}
+.choice-line+.choice-line{border-top:1px solid var(--line)}
+.choice-line>span{min-width:0;font-size:14px}
+.choice-line small{display:block;margin-top:4px;font-size:12px;line-height:1.6;color:var(--muted)}
+.form-alert{margin:16px 0 0}
+.cost-line{margin:24px 0 12px;text-align:center;font-size:14px;font-weight:600;color:var(--ink)}
+.cost-line small{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--muted)}
+.submit-garment.ant-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:60px;border-radius:999px;font-size:17px;font-weight:600;box-shadow:0 16px 30px -18px var(--accent)}
+.submit-garment.ant-btn:disabled{box-shadow:none;color:var(--muted-subtle);background:var(--surface-alt);border-color:transparent}
+.privacy-note{margin:14px 0 0;text-align:center;font-size:12px;line-height:1.7;color:var(--muted-subtle)}
+@media(max-width:767px){
+  .entry-bar{margin-bottom:16px}
+  .capture-panel{padding:44px 20px 32px;border-radius:30px}
+  .capture-panel::before{width:240px;height:240px;top:-100px;right:-80px}
+  .capture-panel::after{width:220px;height:220px;bottom:-120px;left:-90px}
+  .capture-title{font-size:23px}
+  .capture-actions{margin-top:32px;gap:10px}
+  .capture-actions .ant-btn{height:56px;font-size:16px}
+  .single-preview img{height:260px}
+  .single-options{margin-top:24px;padding:0}
+}
+@media(prefers-reduced-motion:reduce){.single-preview img{transition:none}}
 </style>

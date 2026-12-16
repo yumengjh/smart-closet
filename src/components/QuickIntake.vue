@@ -392,8 +392,10 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
 .show-more.ant-btn{margin-top:20px;color:var(--muted)}
 .quick-settings{max-width:600px;margin:auto;padding-bottom:env(safe-area-inset-bottom)}
 .side-link.ant-btn{height:auto;padding:4px 0;white-space:normal;text-align:left;line-height:1.5;font-size:13px}.capture-hint+.side-link.ant-btn{display:block;margin:2px auto 0;text-align:center;font-size:12px}
-.countdown-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}.countdown-setting h3{margin:0}.countdown-setting p{margin:4px 0 0;font-size:12px;color:var(--muted)}.countdown-setting>:first-child{min-width:0;flex:1}
-.other-ways{margin:20px 0 16px;padding-top:16px;border-top:1px solid var(--line)}.other-ways h3{margin:0 0 4px}
+.countdown-setting{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.countdown-setting h3{margin:0}.countdown-setting p{margin:6px 0 0;font-size:12px;line-height:1.8;color:var(--muted)}.countdown-setting>:first-child{min-width:0;flex:1}.countdown-setting :deep(.ant-segmented){flex:none;margin-left:auto}
+.other-ways{margin:24px 0 16px;padding-top:20px;border-top:1px solid var(--line)}.other-ways h3{margin:0 0 6px}.other-ways .side-link.ant-btn{display:block;max-width:100%;padding:0;line-height:1.8;font-size:12px;color:var(--accent-strong)}
+.capture-hint+.side-link.ant-btn{max-width:100%}
+@media(max-width:1023px){.countdown-setting{gap:12px}.countdown-setting :deep(.ant-segmented-item-label){min-width:0;padding:0 10px}}
 .quick-settings h3{font-size:15px;margin:0 0 12px}
 .quick-settings :deep(.ant-radio-group){display:grid;gap:12px}
 .quick-settings :deep(.ant-radio-wrapper){align-items:flex-start;min-height:54px}
