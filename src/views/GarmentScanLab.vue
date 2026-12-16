@@ -15,6 +15,7 @@ import { playSound } from '../services/sound'
 import { INPUT, NAMES, Tracker, coverMap, decode, kindLabel, letterbox, pick, toTensor, type Box, type Detection, type Track } from '../lab/garmentDetect'
 import { FistTrigger, HAND_LINES, POSE_LINES, candidates, primaryIndex, toHint, type Hand, type ShotGarment } from '../lab/scanShots'
 import { deleteShots, loadShots, putShot, type StoredShot } from '../lab/scanStore'
+import { SCAN_ASSETS, download, megabytes } from '../lab/scanAssets'
 
 type Shot = Omit<StoredShot, 'status'> & { url: string; status: StoredShot['status'] | 'saving' }
 
@@ -22,6 +23,31 @@ const router = useRouter(), closet = useClosetStore()
 const stage = ref<HTMLElement>(), video = ref<HTMLVideoElement>(), overlay = ref<HTMLCanvasElement>()
 const status = ref<'loading' | 'ready' | 'error'>('loading'), problem = ref(''), backend = ref(''), inferMs = ref(0), fps = ref(0)
 const handState = ref(''), handMs = ref(0), fistProgress = ref(0)
+/* 加载时把每一步摆出来，不让人干等：镜头先开，能拍；模型边下边显示进度。 */
+type Step = { key: 'camera' | 'runtime' | 'model' | 'gesture' | 'start'; label: string; state: 'wait' | 'load' | 'done' | 'fail'; loaded: number; total: number; note?: string }
+const steps = ref<Step[]>([
+  { key: 'camera', label: '打开镜头', state: 'load', loaded: 0, total: 0 },
+  { key: 'runtime', label: SCAN_ASSETS.runtime.label, state: 'wait', loaded: 0, total: SCAN_ASSETS.runtime.bytes },
+  { key: 'model', label: SCAN_ASSETS.model.label, state: 'wait', loaded: 0, total: SCAN_ASSETS.model.bytes },
+  { key: 'gesture', label: SCAN_ASSETS.gesture.label, state: 'wait', loaded: 0, total: SCAN_ASSETS.gesture.bytes },
+  { key: 'start', label: '启动识别', state: 'wait', loaded: 0, total: 0 },
+])
+const step = (key: Step['key']) => steps.value.find(s => s.key === key)!
+const showLoading = ref(true)
+const loadingPercent = computed(() => {
+  const files = steps.value.filter(s => s.total), total = files.reduce((n, s) => n + s.total, 0)
+  const loaded = files.reduce((n, s) => n + (s.state === 'done' ? s.total : Math.min(s.loaded, s.total)), 0)
+  const started = step('start').state === 'done' ? 1 : 0
+  return Math.round((loaded / total) * 95 + started * 5)
+})
+const loadingTitle = computed(() => steps.value.some(s => s.state === 'fail') ? '有一部分没准备好' : steps.value.every(s => s.state === 'done') ? '准备好了' : '正在准备本机识别…')
+function stepText(s: Step) {
+  if (s.state === 'wait') return '等待'
+  if (s.state === 'done') return s.note || '好了'
+  if (s.state === 'fail') return s.note || '没成功'
+  return s.total && s.loaded ? `${megabytes(s.loaded)} / ${megabytes(s.total)}` : s.note || '进行中'
+}
+function settleLoading() { if (steps.value.every(s => s.state === 'done')) setTimeout(() => { showLoading.value = false }, 800) }
 const facing = ref<'environment' | 'user'>('environment'), mirror = ref(false)
 const fistOn = ref(true), skeleton = ref(false), debug = ref(false), menu = ref(false)
 const shots = ref<Shot[]>([]), viewing = ref<Shot>(), flash = ref(false), flyer = ref(''), saving = ref(false)
@@ -32,31 +58,48 @@ const prep = document.createElement('canvas'); prep.width = prep.height = INPUT
 const prepCtx = prep.getContext('2d', { willReadFrequently: true })!
 
 const info = computed(() => status.value === 'ready'
-  ? `衣物 ${backend.value} ${Math.round(inferMs.value)} ms · ${fps.value} 帧/秒${handState.value ? ` · 手势 ${handState.value}${handMs.value ? ` ${Math.round(handMs.value)} ms` : ''}` : ''}`
-  : status.value === 'loading' ? '正在加载模型…' : problem.value)
+  ? !model ? '衣物识别加载中' : `衣物 ${backend.value} ${Math.round(inferMs.value)} ms · ${fps.value} 帧/秒${handState.value ? ` · 手势 ${handState.value}${handMs.value ? ` ${Math.round(handMs.value)} ms` : ''}` : ''}`
+  : status.value === 'loading' ? '正在打开镜头…' : problem.value)
 const pending = computed(() => shots.value.filter(s => s.status === 'ready' || s.status === 'error'))
 
 /* ---------- 模型与镜头 ---------- */
 async function loadModel() {
+  const runtime = step('runtime'), weights = step('model'), start = step('start')
+  runtime.state = weights.state = 'load'
+  const [wasm, onnx] = await Promise.all([
+    download(SCAN_ASSETS.runtime.url, SCAN_ASSETS.runtime.bytes, (loaded, total) => { runtime.loaded = loaded; runtime.total = total }).then(b => { runtime.state = 'done'; return b }),
+    download(SCAN_ASSETS.model.url, SCAN_ASSETS.model.bytes, (loaded, total) => { weights.loaded = loaded; weights.total = total }).then(b => { weights.state = 'done'; return b }),
+  ])
+  start.state = 'load'; start.note = '载入模型'
   ort = await import('onnxruntime-web/webgpu')
-  // 只指定 .wasm：胶水脚本已打进 onnxruntime-web/webgpu 的 bundle 里；给前缀字符串会让它去 import public 里的 .mjs，Vite 开发服务器会拒绝。
-  ort.env.wasm.wasmPaths = { wasm: '/lab-scan/ort/ort-wasm-simd-threaded.asyncify.wasm' }
+  // 运行库已经带进度下好了，直接交给 onnxruntime，不让它再自己去取（也就不会去 import public 里的 .mjs）。
+  ort.env.wasm.wasmBinary = wasm
+  ort.env.wasm.wasmPaths = { wasm: SCAN_ASSETS.runtime.url }
   ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1
-  const url = '/lab-scan/yolo-df2.onnx'
+  let session: any
   if ('gpu' in navigator) {
-    try { model = await ort.InferenceSession.create(url, { executionProviders: ['webgpu'] }); backend.value = 'WebGPU'; return } catch { /* 回落到 WASM */ }
+    try { start.note = '用显卡（WebGPU）启动'; session = await ort.InferenceSession.create(onnx, { executionProviders: ['webgpu'] }); backend.value = 'WebGPU' } catch { /* 回落到 WASM */ }
   }
-  model = await ort.InferenceSession.create(url, { executionProviders: ['wasm'] }); backend.value = 'WASM'
+  if (!session) { start.note = '用处理器（WASM）启动'; session = await ort.InferenceSession.create(onnx, { executionProviders: ['wasm'] }); backend.value = 'WASM' }
+  // 先空跑一帧：第一帧要编译显卡程序，最慢，放在加载阶段而不是让框迟迟不出来。
+  start.note = '预热'
+  const warm = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', new Float32Array(3 * INPUT * INPUT), [1, 3, INPUT, INPUT]) })
+  for (const name of session.outputNames) warm[name].dispose?.()
+  model = session; start.state = 'done'; start.note = backend.value
+  settleLoading()
 }
 
 function startHands() {
   try { worker = new Worker(new URL('../lab/scanVision.worker.ts', import.meta.url), { type: 'module' }) } catch { handState.value = '不可用'; return }
   handState.value = '加载中'
+  const gesture = step('gesture'); gesture.state = 'load'
   worker.onmessage = (event: MessageEvent) => {
     const m = event.data
-    if (m.type === 'READY') handState.value = m.delegate
+    if (m.type === 'PROGRESS') { gesture.loaded = m.loaded; if (m.total) gesture.total = m.total }
+    else if (m.type === 'STAGE') { gesture.loaded = 0; gesture.note = '启动中' }
+    else if (m.type === 'READY') { handState.value = m.delegate; gesture.state = 'done'; gesture.note = m.delegate === 'GPU' ? '显卡' : '处理器'; settleLoading() }
     else if (m.type === 'RESULT') { hands = m.hands || []; pose = m.pose || []; handMs.value = handMs.value ? handMs.value * 0.8 + m.ms * 0.2 : m.ms; handBusy = false; onHands() }
-    else if (m.type === 'ERROR') { handBusy = false; if (handState.value === '加载中') handState.value = '不可用'; console.warn('scan hands', m.message) }
+    else if (m.type === 'ERROR') { handBusy = false; if (handState.value === '加载中') { handState.value = '不可用'; gesture.state = 'fail'; gesture.note = '握拳拍摄不可用' }; console.warn('scan hands', m.message) }
   }
   worker.postMessage({ type: 'INIT' })
 }
@@ -96,6 +139,7 @@ async function loop() {
         createImageBitmap(v).then(bitmap => worker!.postMessage({ type: 'FRAME', bitmap, timestamp: performance.now(), pose: skeleton.value }, [bitmap])).catch(() => { handBusy = false })
       }
       const t0 = performance.now()
+      if (!model) { await new Promise(r => requestAnimationFrame(r)); continue }
       try { tracker.update(await detect(), t0) } catch (cause) { console.warn('scan', cause) }
       inferMs.value = inferMs.value ? inferMs.value * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0
       count++
@@ -240,16 +284,23 @@ async function flip() {
 }
 
 onMounted(async () => {
-  const fail = (part: string, cause: unknown) => {
-    status.value = 'error'; console.warn('scan', part, cause)
-    const detail = cause instanceof Error ? `${cause.name}: ${cause.message}`.slice(0, 160) : String(cause)
-    problem.value = part === '摄像头' && cause instanceof DOMException && cause.name === 'NotAllowedError' ? '没有拿到摄像头权限' : part === '摄像头' && !window.isSecureContext ? '摄像头需要 HTTPS 或 localhost 打开' : `${part}没加载成功：${detail}`
-  }
   startHands()
-  const [camera, loaded] = await Promise.allSettled([openCamera(), loadModel()])
-  if (camera.status === 'rejected') return fail('摄像头', camera.reason)
-  if (loaded.status === 'rejected') return fail('模型', loaded.reason)
-  status.value = 'ready'; running = true; void loop(); frame = requestAnimationFrame(draw)
+  const loading = loadModel().catch(cause => {
+    const weights = step('model'), runtime = step('runtime'), start = step('start')
+    for (const s of [runtime, weights, start]) if (s.state !== 'done') { s.state = 'fail'; s.note = '没成功' }
+    start.note = `衣物识别不可用：${cause instanceof Error ? cause.message : String(cause)}`.slice(0, 80)
+    console.warn('scan model', cause)
+  })
+  const camera = step('camera')
+  try {
+    await openCamera()
+    camera.state = 'done'; status.value = 'ready'; running = true; void loop(); frame = requestAnimationFrame(draw)
+  } catch (cause) {
+    camera.state = 'fail'; status.value = 'error'; console.warn('scan camera', cause)
+    problem.value = cause instanceof DOMException && cause.name === 'NotAllowedError' ? '没有拿到摄像头权限，请在浏览器地址栏允许使用摄像头' : !window.isSecureContext ? '摄像头需要 HTTPS 或 localhost 打开' : `镜头没打开：${cause instanceof Error ? cause.message : String(cause)}`.slice(0, 120)
+    camera.note = '没打开'
+  }
+  await loading
 })
 onBeforeUnmount(() => {
   running = false; cancelAnimationFrame(frame); stream?.getTracks().forEach(t => t.stop()); void model?.release?.()
@@ -263,7 +314,7 @@ onBeforeUnmount(() => {
       <video ref="video" :class="{ mirror }" playsinline muted />
       <canvas ref="overlay" />
       <div v-if="flash" class="scan-flash" />
-      <div v-if="status !== 'ready'" class="scan-state"><a-spin v-if="status === 'loading'" /><span>{{ info }}</span></div>
+      <div v-if="status === 'error'" class="scan-state"><span>{{ problem }}</span></div>
       <div v-if="fistProgress > 0" class="scan-fist" :style="{ '--p': fistProgress }"><span>握住拍摄</span></div>
     </div>
     <img v-if="flyer" :src="flyer" class="scan-flyer" alt="" />
@@ -287,6 +338,18 @@ onBeforeUnmount(() => {
         </a-popover>
       </div>
     </header>
+
+    <Transition name="scan-fade">
+      <div v-if="showLoading" class="scan-loading" role="status" aria-live="polite">
+        <div class="scan-loading-head"><strong>{{ loadingTitle }}</strong><span>{{ loadingPercent }}%</span></div>
+        <a-progress :percent="loadingPercent" :show-info="false" size="small" stroke-color="#ef6e34" :status="steps.some(s => s.state === 'fail') ? 'exception' : 'active'" />
+        <ul>
+          <li v-for="s in steps" :key="s.key" :class="s.state"><span>{{ s.label }}</span><span>{{ stepText(s) }}</span></li>
+        </ul>
+        <p>第一次要下载约 46 MB，之后从浏览器缓存读取会快很多。{{ step('camera').state === 'done' ? '镜头已经能拍了，框会在识别准备好后出现。' : '' }}</p>
+        <a-button v-if="steps.some(s => s.state === 'fail') || steps.every(s => s.state === 'done')" size="small" shape="round" @click="showLoading = false">知道了</a-button>
+      </div>
+    </Transition>
 
     <footer class="scan-bottom">
       <p class="scan-tip">{{ fistOn ? '握拳、点框或按快门拍下' : '点框或按快门拍下' }}</p>
@@ -337,6 +400,15 @@ onBeforeUnmount(() => {
 @keyframes scan-flash{to{opacity:0}}
 .scan-flyer{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:1002;pointer-events:none;transform-origin:16px calc(100% - 40px);animation:scan-fly .5s cubic-bezier(.4,0,.2,1) forwards;box-shadow:0 8px 30px #0008}
 @keyframes scan-fly{0%{transform:scale(1);border-radius:0}100%{transform:scale(.1);border-radius:60px;opacity:.6}}
+.scan-loading{position:absolute;left:50%;top:calc(72px + env(safe-area-inset-top));transform:translateX(-50%);width:min(360px,calc(100vw - 24px));padding:14px 16px;border-radius:16px;background:#1b1918e8;backdrop-filter:blur(8px);color:#f3efe9;z-index:2;box-shadow:0 8px 24px #0006}
+.scan-loading-head{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}
+.scan-loading-head span{font-variant-numeric:tabular-nums;color:#cfc8bf}
+.scan-loading ul{list-style:none;margin:8px 0;padding:0;font-size:13px}
+.scan-loading li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;color:#cfc8bf;font-variant-numeric:tabular-nums}
+.scan-loading li.load{color:#fff}.scan-loading li.done span:last-child{color:#7ee7b3}.scan-loading li.fail span:last-child{color:#ff9c8a}
+.scan-loading p{margin:0 0 8px;font-size:12px;line-height:1.5;color:#a9a29a}
+.scan-loading :deep(.ant-progress){margin:6px 0 0}
+.scan-fade-leave-active{transition:opacity .3s}.scan-fade-leave-to{opacity:0}
 .scan-state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#ddd;padding:24px;text-align:center}
 .scan-fist{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#ef6e34 calc(var(--p)*360deg),#fff3 0);pointer-events:none}
 .scan-fist span{width:80px;height:80px;border-radius:50%;background:#000a;display:grid;place-items:center;font-size:13px}

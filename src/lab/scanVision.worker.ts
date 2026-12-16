@@ -9,15 +9,32 @@ let instance = 0
 ;(self as typeof self & { import: (url: string) => Promise<unknown> }).import = url =>
   import(/* @vite-ignore */ `${url}${url.includes('?') ? '&' : '?'}instance=${++instance}`)
 
-async function bytes(url: string) {
+/** 读模型文件；带 name 的会把下载进度报给页面（加载时不让用户干等）。 */
+async function bytes(url: string, name?: string) {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`${url} 读取失败（${response.status}）`)
-  return new Uint8Array(await response.arrayBuffer())
+  const total = Number(response.headers.get('content-length')) || 0
+  if (!name || !response.body) return new Uint8Array(await response.arrayBuffer())
+  const reader = response.body.getReader(), parts: Uint8Array[] = []
+  let loaded = 0, last = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    parts.push(value); loaded += value.length
+    if (performance.now() - last > 100) { last = performance.now(); self.postMessage({ type: 'PROGRESS', name, loaded, total }) }
+  }
+  const out = new Uint8Array(loaded); let offset = 0
+  for (const part of parts) { out.set(part, offset); offset += part.length }
+  self.postMessage({ type: 'PROGRESS', name, loaded, total: loaded })
+  return out
 }
 const fileset = () => FilesetResolver.forVisionTasks(`${ORIGIN}/tryon-pose/wasm`, true)
 
+let gestureBytes: Uint8Array | undefined
 async function createGesture(use: 'GPU' | 'CPU') {
-  return GestureRecognizer.createFromOptions(await fileset(), { baseOptions: { modelAssetBuffer: await bytes(`${ORIGIN}/lab-scan/gesture_recognizer.task`), delegate: use }, runningMode: 'VIDEO', numHands: 2 })
+  gestureBytes ||= await bytes(`${ORIGIN}/lab-scan/gesture_recognizer.task`, 'gesture')
+  self.postMessage({ type: 'STAGE', stage: 'starting' })
+  return GestureRecognizer.createFromOptions(await fileset(), { baseOptions: { modelAssetBuffer: gestureBytes, delegate: use }, runningMode: 'VIDEO', numHands: 2 })
 }
 async function createPose(use: 'GPU' | 'CPU') {
   return PoseLandmarker.createFromOptions(await fileset(), { baseOptions: { modelAssetBuffer: await bytes(`${ORIGIN}/tryon-pose/pose_landmarker_lite.task`), delegate: use }, runningMode: 'VIDEO', numPoses: 1 })
