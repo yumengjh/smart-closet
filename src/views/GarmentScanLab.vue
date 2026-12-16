@@ -135,14 +135,15 @@ async function flip() {
 }
 
 onMounted(async () => {
-  try {
-    await Promise.all([loadModel(), openCamera()])
-    status.value = 'ready'; running = true; void loop(); frame = requestAnimationFrame(draw)
-  } catch (cause) {
-    status.value = 'error'
-    problem.value = cause instanceof DOMException && cause.name === 'NotAllowedError' ? '没有拿到摄像头权限' : !window.isSecureContext ? '摄像头需要 HTTPS 或 localhost 打开' : '模型或摄像头没加载成功（先运行 npm run setup:scan）'
-    console.warn('scan', cause)
+  const fail = (part: string, cause: unknown) => {
+    status.value = 'error'; console.warn('scan', part, cause)
+    const detail = cause instanceof Error ? `${cause.name}: ${cause.message}`.slice(0, 160) : String(cause)
+    problem.value = part === '摄像头' && cause instanceof DOMException && cause.name === 'NotAllowedError' ? '没有拿到摄像头权限' : part === '摄像头' && !window.isSecureContext ? '摄像头需要 HTTPS 或 localhost 打开' : `${part}没加载成功：${detail}`
   }
+  const [camera, loaded] = await Promise.allSettled([openCamera(), loadModel()])
+  if (camera.status === 'rejected') return fail('摄像头', camera.reason)
+  if (loaded.status === 'rejected') return fail('模型', loaded.reason)
+  status.value = 'ready'; running = true; void loop(); frame = requestAnimationFrame(draw)
 })
 onBeforeUnmount(() => { running = false; cancelAnimationFrame(frame); stream?.getTracks().forEach(t => t.stop()); void model?.release?.() })
 </script>
