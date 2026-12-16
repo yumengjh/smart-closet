@@ -45,6 +45,8 @@ export const router = createRouter({
     { path: '/admin/templates', component: () => import('./views/AdminTemplatesPage.vue') },
     { path: '/admin/ootd-samples', component: () => import('./views/AdminOotdSamplesPage.vue') },
     { path: '/add', component: () => import('./views/AddGarmentPage.vue') },
+    // 实验：扫一扫收衣服（不挂入口，见 views/GarmentScanLab.vue）。
+    { path: '/lab/scan', component: () => import('./views/GarmentScanLab.vue') },
     { path: '/garment/:id', component: () => import('./views/GarmentPage.vue') },
     { path: '/trash', component: () => import('./views/TrashPage.vue') },
     { path: '/inspirations', component: () => import('./views/InspirationsPage.vue') },

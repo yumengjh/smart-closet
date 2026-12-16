@@ -55,3 +55,6 @@ xcuserdata/
 /android/.idea/
 *.keystore
 *.jks
+
+# 实验页 /lab/scan 的模型与运行时（许可不清，只本地演示），npm run setup:scan 生成。
+/public/lab-scan/

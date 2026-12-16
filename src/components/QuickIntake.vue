@@ -17,6 +17,7 @@ import CameraCapture from './CameraCapture.vue'
 import TargetMarker from './TargetMarker.vue'
 import { haptic } from '../services/native'
 import { loadWantedLabel, wantedLabel } from '../wardrobe/wanted'
+import { scanAvailable } from '../lab/scanAssets'
 import { savePhoto, setPhotoWanted, checkLocalStorage, updateSavedResult, refreshUploads, pumpUploads, uploadRows, uploadError, markPhoto, retryPhoto, removePhoto, removePhotos, quickApi, type LocalPhoto, type Hint } from '../services/quickIntake'
 
 const notifications = useNotificationStore()
@@ -242,7 +243,9 @@ watch(rows, list => {
 })
 watch(() => owner(), () => { marker.value = undefined; received.value = ''; uploadRows.value = []; void refreshUploads(owner() || '') })
 function screenChanged() { compact.value = window.matchMedia('(max-width: 1023px)').matches }
-onMounted(() => { void refresh(); window.addEventListener('resize', screenChanged); window.addEventListener('paste', pasted) })
+// 扫一扫（实验，server#318）：只在部署了本机识别模型的环境显示入口。
+const scanReady = ref(false)
+onMounted(() => { void refresh(); window.addEventListener('resize', screenChanged); window.addEventListener('paste', pasted); void scanAvailable().then(ok => { scanReady.value = ok }) })
 onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of thumbnails.values()) URL.revokeObjectURL(url); window.removeEventListener('resize', screenChanged); window.removeEventListener('paste', pasted) })
 </script>
 
@@ -262,6 +265,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
       </div>
       <p class="capture-hint">{{ compact ? '可多选，不用等上一件' : '可多选、拖入或粘贴，不用等上一件' }}</p>
       <a-button type="link" size="small" class="side-link" @click="router.push('/add?mode=multiple')">一张照片里有好几件？分开整理</a-button>
+      <a-button v-if="scanReady && ownership === 'OWNED'" type="link" size="small" class="side-link scan-entry" @click="router.push('/lab/scan')">扫一扫：镜头里框出衣服，握拳就拍（实验）</a-button>
       <Transition name="note">
         <div v-if="saving || sessionRows.length" class="capture-receipt" role="status" aria-live="polite" aria-atomic="true">
           <template v-if="saving"><LoadingOutlined spin /><span>正在保存…</span></template>
@@ -395,6 +399,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); for (const url of th
 .countdown-setting{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.countdown-setting h3{margin:0}.countdown-setting p{margin:6px 0 0;font-size:12px;line-height:1.8;color:var(--muted)}.countdown-setting>:first-child{min-width:0;flex:1}.countdown-setting :deep(.ant-segmented){flex:none;margin-left:auto}
 .other-ways{margin:24px 0 16px;padding-top:20px;border-top:1px solid var(--line)}.other-ways h3{margin:0 0 6px}.other-ways .side-link.ant-btn{display:block;max-width:100%;padding:0;line-height:1.8;font-size:12px;color:var(--accent-strong)}
 .capture-hint+.side-link.ant-btn{max-width:100%}
+.side-link.scan-entry.ant-btn{display:block;margin:0 auto;text-align:center;max-width:100%}
 @media(max-width:1023px){.countdown-setting{gap:12px}.countdown-setting :deep(.ant-segmented-item-label){min-width:0;padding:0 10px}}
 .quick-settings h3{font-size:15px;margin:0 0 12px}
 .quick-settings :deep(.ant-radio-group){display:grid;gap:12px}
