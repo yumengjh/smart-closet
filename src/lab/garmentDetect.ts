@@ -9,7 +9,10 @@ export const NAMES = ['短袖上衣', '长袖上衣', '短袖外套', '长袖外
 export const FAMILY = [0, 0, 1, 1, 0, 0, 2, 2, 2, 3, 3, 3, 3]
 export type Box = { x: number; y: number; w: number; h: number }
 export type Detection = Box & { cls: number; score: number }
-export type Track = Detection & { id: number; hits: number; missed: number; since: number; shown: Box }
+export type Track = Detection & { id: number; hits: number; missed: number; since: number; shown: Box; votes: number[] }
+/** 屏幕上只写大类：长短袖、上衣与背心这些细分在相邻帧里来回跳，大类稳得多；细分留给识图。 */
+const KIND = ['上衣', '上衣', '外套', '外套', '上衣', '上衣', '裤子', '裤子', '半身裙', '连衣裙', '连衣裙', '连衣裙', '连衣裙']
+export const kindLabel = (cls: number) => KIND[cls] ?? '衣物'
 export type Letterbox = { scale: number; padX: number; padY: number; width: number; height: number }
 
 /** 等比缩到 416 内并居中补灰边，与训练时一致。 */
@@ -35,7 +38,7 @@ export function iou(a: Box, b: Box) {
  * 输出每行 [x0,y0,x1,y1,score,cls,...32 个掩码系数]（416 坐标），换回原帧像素坐标。
  * 同一处常同时报“长袖上衣”和“长袖外套”，不分类别再去一次重，留分高的。
  */
-export function decode(data: Float32Array | number[], stride: number, rows: number, box: Letterbox, minScore = 0.35, overlap = 0.6): Detection[] {
+export function decode(data: Float32Array | number[], stride: number, rows: number, box: Letterbox, minScore = 0.35, overlap = 0.6, merge = true): Detection[] {
   const found: Detection[] = []
   for (let r = 0; r < rows; r++) {
     const o = r * stride, score = data[o + 4]
@@ -47,6 +50,7 @@ export function decode(data: Float32Array | number[], stride: number, rows: numb
   }
   found.sort((a, b) => b.score - a.score)
   const kept: Detection[] = []
+  if (!merge) return found
   for (const d of found) if (kept.every(k => iou(k, d) < overlap)) kept.push(d)
   return mergeParts(kept)
 }
@@ -97,9 +101,12 @@ export class Tracker {
       if (best) {
         free.delete(best)
         Object.assign(best, lerpBox(best, d, this.smooth))
-        if (d.score >= best.score * 0.8 || d.cls === best.cls) { best.cls = d.cls }
+        // 类别投票：旧票每帧打八折，新的一帧按分数加票；新类要比当前类多出三成票才换，避免来回跳。
+        best.votes = best.votes.map(v => v * 0.8); best.votes[d.cls] += d.score
+        const lead = best.votes.indexOf(Math.max(...best.votes))
+        if (lead !== best.cls && best.votes[lead] > best.votes[best.cls] * 1.3) best.cls = lead
         best.score = lerp(best.score, d.score, 0.5); best.hits++; best.missed = 0
-      } else this.tracks.push({ ...d, id: this.next++, hits: 1, missed: 0, since: now, shown: { x: d.x, y: d.y, w: d.w, h: d.h } })
+      } else { const votes = new Array(NAMES.length).fill(0); votes[d.cls] = d.score; this.tracks.push({ ...d, id: this.next++, hits: 1, missed: 0, since: now, shown: { x: d.x, y: d.y, w: d.w, h: d.h }, votes }) }
     }
     for (const t of free) t.missed++
     this.tracks = this.tracks.filter(t => t.missed <= this.keep)

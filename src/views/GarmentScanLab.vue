@@ -10,14 +10,14 @@ import { useClosetStore } from '../stores/closet'
 import { createUuid } from '../domain/id'
 import { savePhoto, pumpUploads } from '../services/quickIntake'
 import { playSound } from '../services/sound'
-import { INPUT, NAMES, Steady, Tracker, coverMap, decode, letterbox, pick, toTensor, type Track } from '../lab/garmentDetect'
+import { INPUT, NAMES, Steady, Tracker, coverMap, decode, kindLabel, letterbox, pick, toTensor, type Detection, type Track } from '../lab/garmentDetect'
 
 const router = useRouter(), closet = useClosetStore()
 const stage = ref<HTMLElement>(), video = ref<HTMLVideoElement>(), overlay = ref<HTMLCanvasElement>()
 const status = ref<'loading' | 'ready' | 'error'>('loading'), problem = ref(''), backend = ref(''), inferMs = ref(0), fps = ref(0)
-const facing = ref<'environment' | 'user'>('environment'), mirror = ref(false), auto = ref(false), taken = ref(0), flash = ref(false), busy = ref(false)
+const facing = ref<'environment' | 'user'>('environment'), mirror = ref(false), auto = ref(false), debug = ref(false), taken = ref(0), flash = ref(false), busy = ref(false)
 const session = createUuid(), tracker = new Tracker(), steady = new Steady()
-let stream: MediaStream | undefined, model: any, ort: any, running = false, frame = 0, progress = 0, cooldownUntil = 0
+let raw: Detection[] = [], stream: MediaStream | undefined, model: any, ort: any, running = false, frame = 0, progress = 0, cooldownUntil = 0
 const prep = document.createElement('canvas'); prep.width = prep.height = INPUT
 const prepCtx = prep.getContext('2d', { willReadFrequently: true })!
 
@@ -53,6 +53,8 @@ async function detect() {
   const first = out[model.outputNames[0]], [, rows, stride] = first.dims as number[]
   const data = await first.getData?.() ?? first.data
   for (const name of model.outputNames) out[name].dispose?.()
+  // 调试：把模型原始的每一条（分数 ≥ 0.1，不去重不合并）也画出来，看它到底有没有看到内搭。
+  raw = debug.value ? decode(data, stride, rows, box, 0.1, 1, false) : []
   return decode(data, stride, rows, box)
 }
 
@@ -82,6 +84,7 @@ function draw() {
     const ctx = canvas.getContext('2d')!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h)
     tracker.ease()
     const map = coverMap(v.videoWidth, v.videoHeight, w, h, mirror.value)
+    if (debug.value) for (const d of raw) paintRaw(ctx, map.toView(d), d)
     for (const track of tracker.visible()) paint(ctx, map.toView(track.shown), track)
   }
   frame = requestAnimationFrame(draw)
@@ -94,11 +97,16 @@ function paint(ctx: CanvasRenderingContext2D, b: { x: number; y: number; w: numb
   for (const [x, y, dx, dy] of [[b.x, b.y, 1, 1], [b.x + b.w, b.y, -1, 1], [b.x, b.y + b.h, 1, -1], [b.x + b.w, b.y + b.h, -1, -1]]) { ctx.moveTo(x + dx * corner, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * corner) }
   ctx.stroke()
   if (progress > 0 && tracker.visible().length === 1) { ctx.strokeStyle = '#ef6e34'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x, b.y + b.h + 8); ctx.lineTo(b.x + b.w * progress, b.y + b.h + 8); ctx.stroke() }
-  const text = `${NAMES[track.cls] ?? '衣物'} ${Math.round(track.score * 100)}%`
+  const text = debug.value ? `${NAMES[track.cls] ?? '衣物'} ${Math.round(track.score * 100)}%` : kindLabel(track.cls)
   ctx.font = '600 14px system-ui, -apple-system, "PingFang SC", sans-serif'
   const tw = ctx.measureText(text).width + 20, ty = b.y >= 34 ? b.y - 32 : b.y + 6
   ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.roundRect(b.x, ty, tw, 26, 13); ctx.fill()
   ctx.fillStyle = '#2b2724'; ctx.fillText(text, b.x + 10, ty + 18)
+}
+
+function paintRaw(ctx: CanvasRenderingContext2D, b: { x: number; y: number; w: number; h: number }, d: Detection) {
+  ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = d.score >= 0.35 ? '#7fd1ff' : '#ffd37f'; ctx.strokeRect(b.x, b.y, b.w, b.h)
+  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = ctx.strokeStyle; ctx.fillText(`${NAMES[d.cls] ?? ''} ${Math.round(d.score * 100)}`, b.x + 3, b.y + b.h - 4); ctx.restore()
 }
 
 function tap(event: PointerEvent) {
@@ -167,6 +175,7 @@ onBeforeUnmount(() => { running = false; cancelAnimationFrame(frame); stream?.ge
       <p class="scan-tip">点一下框住的衣服就收这一件{{ auto ? '；只有一件时对准不动会自动收' : '' }}</p>
       <div class="scan-actions">
         <label class="scan-auto"><a-switch v-model:checked="auto" size="small" /> 对准自动收</label>
+        <label class="scan-auto"><a-switch v-model:checked="debug" size="small" /> 显示原始检测</label>
         <RouterLink v-if="taken" to="/add" class="scan-count">本次收了 {{ taken }} 件，去看看</RouterLink>
       </div>
     </footer>

@@ -54,7 +54,7 @@ test('coverMap round-trips view taps to frame pixels, mirrored for the front cam
 })
 
 test('pick takes the innermost box under the finger', () => {
-  const outer = { x: 0, y: 0, w: 100, h: 100, cls: 3, score: 1, id: 1, hits: 2, missed: 0, since: 0, shown: { x: 0, y: 0, w: 100, h: 100 } }
+  const outer = { x: 0, y: 0, w: 100, h: 100, cls: 3, score: 1, id: 1, hits: 2, missed: 0, since: 0, shown: { x: 0, y: 0, w: 100, h: 100 }, votes: [] }
   const inner = { ...outer, id: 2, x: 20, y: 20, w: 30, h: 30 }
   assert.equal(pick([outer, inner], 30, 30)?.id, 2)
   assert.equal(pick([outer, inner], 90, 90)?.id, 1)
@@ -63,7 +63,7 @@ test('pick takes the innermost box under the finger', () => {
 
 test('auto capture needs one big, steady box for the whole hold', () => {
   const steady = new Steady(1000, 0.06)
-  const t = (x: number, id = 1) => ({ x, y: 0, w: 50, h: 50, cls: 1, score: 1, id, hits: 3, missed: 0, since: 0, shown: { x, y: 0, w: 50, h: 50 } })
+  const t = (x: number, id = 1) => ({ x, y: 0, w: 50, h: 50, cls: 1, score: 1, id, hits: 3, missed: 0, since: 0, shown: { x, y: 0, w: 50, h: 50 }, votes: [] })
   assert.equal(steady.progress([t(0)], 10000, 0), 0)
   assert.equal(steady.progress([t(1)], 10000, 500), 0.5)
   assert.equal(steady.progress([t(30)], 10000, 900), 0) // 动了，重新计时
@@ -90,4 +90,14 @@ test('an open jacket reported as several pieces becomes one box; the tee inside 
 test('two garments of one kind far apart are not merged', () => {
   const merged = mergeParts([{ x: 0, y: 0, w: 100, h: 200, cls: 3, score: 0.9 }, { x: 400, y: 0, w: 100, h: 200, cls: 3, score: 0.9 }])
   assert.equal(merged.length, 2)
+})
+
+test('one stray frame of another class does not flip the label; a steady change does', () => {
+  const tracker = new Tracker(0.5, 6)
+  const at = (cls: number, score = 0.8) => [{ x: 0, y: 0, w: 100, h: 100, cls, score }]
+  for (let i = 0; i < 4; i++) tracker.update(at(3), i) // 长袖外套
+  tracker.update(at(1, 0.9), 4) // 一帧长袖上衣
+  assert.equal(tracker.tracks[0].cls, 3)
+  for (let i = 5; i < 10; i++) tracker.update(at(1), i)
+  assert.equal(tracker.tracks[0].cls, 1)
 })
