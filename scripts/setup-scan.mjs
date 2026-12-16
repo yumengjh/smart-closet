@@ -8,10 +8,10 @@ const model = process.env.CLOSET_SCAN_MODEL || new URL('../../../smart-closet-se
 await mkdir(new URL('ort/', root), { recursive: true })
 await stat(model).catch(() => { throw new Error(`找不到模型 ${model}，用 CLOSET_SCAN_MODEL 指定 best.onnx 的路径`) })
 await copyFile(model, new URL('yolo-df2.onnx', root))
-// 只带 onnxruntime-web/webgpu 实际加载的那一套（1.31 起是 asyncify 版，WebGPU 与 WASM 共用）；名字从包里读，换版本不会拷错。
+// 只带 onnxruntime-web/webgpu 实际加载的 .wasm（1.31 起是 asyncify 版，WebGPU 与 WASM 共用；胶水脚本已在 bundle 里）。名字从包里读，换版本不会拷错；页面里的文件名要同步。
 const ort = new URL('../node_modules/onnxruntime-web/dist/', import.meta.url)
 const bundle = await readFile(new URL('ort.webgpu.bundle.min.mjs', ort), 'utf8')
-const files = [...new Set(bundle.match(/ort-wasm-simd-threaded[a-z.]*\.(?:wasm|mjs)/g) || [])]
+const files = [...new Set(bundle.match(/ort-wasm-simd-threaded[a-z.]*\.wasm/g) || [])]
 if (!files.length) throw new Error('onnxruntime-web 里找不到运行时文件名')
 await rm(new URL('ort/', root), { recursive: true, force: true }); await mkdir(new URL('ort/', root), { recursive: true })
 for (const file of files) await copyFile(new URL(file, ort), new URL(`ort/${file}`, root))

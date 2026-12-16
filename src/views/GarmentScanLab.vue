@@ -25,7 +25,8 @@ const info = computed(() => status.value === 'ready' ? `${backend.value} · 每�
 
 async function loadModel() {
   ort = await import('onnxruntime-web/webgpu')
-  ort.env.wasm.wasmPaths = '/lab-scan/ort/'
+  // 只指定 .wasm：胶水脚本已打进 onnxruntime-web/webgpu 的 bundle 里；给前缀字符串会让它去 import public 里的 .mjs，Vite 开发服务器会拒绝。
+  ort.env.wasm.wasmPaths = { wasm: '/lab-scan/ort/ort-wasm-simd-threaded.asyncify.wasm' }
   ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1
   const url = '/lab-scan/yolo-df2.onnx'
   if ('gpu' in navigator) {
