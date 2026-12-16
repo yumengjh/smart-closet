@@ -21,6 +21,23 @@ function buildInfo(env: Record<string, string>) {
  * NATIVE_BUILD 为 false 的死分支里，永远不会执行，但 Vite 开发模式的 import 分析仍会解析它们。这样网页版不需要安装
  * Capacitor 依赖，产物里也不会混入插件代码（设计“原生应用：Capacitor 双端设计”N5）。原生构建照常解析真实的包。
  */
+/**
+ * 扫一扫实验页（server#318）：onnxruntime-web 的 bundle 里写着 new URL("ort-wasm-…wasm", import.meta.url)，
+ * 构建时 Vite 会把 28 MB 的运行库复制进产物。页面已自己带进度下载运行库并交给 onnxruntime（env.wasm.wasmBinary），
+ * 这个地址用不到；改成本站 /lab-scan/ 下的绝对地址，产物里就不带它（部署了模型的环境由 npm run setup:scan 放好）。
+ */
+function ortWasmExternal(): Plugin {
+  return {
+    name: 'closet-ort-wasm-external',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.includes('onnxruntime-web')) return null
+      const next = code.replace(/new URL\((["'])(ort-wasm-simd-threaded[a-z.]*\.wasm)\1,\s*import\.meta\.url\)/g, (_m, _q, file) => `new URL("/lab-scan/ort/${file}",self.location.href)`)
+      return next === code ? null : { code: next, map: null }
+    },
+  }
+}
+
 function nativeStub(native: boolean): Plugin {
   const stub = '\0capacitor-web-stub'
   return {
@@ -46,7 +63,7 @@ export default defineConfig(({ mode }) => {
   }
   const build = buildInfo(env)
   return {
-  plugins: [vue(), nativeStub(native)],
+  plugins: [vue(), nativeStub(native), ortWasmExternal()],
   define: {
     __APP_VERSION__: JSON.stringify(build.version),
     __APP_COMMIT__: JSON.stringify(build.commit),
@@ -69,6 +86,8 @@ export default defineConfig(({ mode }) => {
           if (id.includes('/trtc-sdk-v5/')) return 'tryon-trtc'
           if (id.includes('/cos-js-sdk-v5/') || id.includes('/fast-xml-parser/') || id.includes('/strnum/')) return 'tryon-storage'
           // ToC 改版 P2：庆祝与弹簧动画只在“今天”页等处用到，单独成块，不进每页都加载的 vendor。
+          // 扫一扫实验页（server#318）的识别运行时只在 /lab/scan 动态加载，不进每页都加载的 vendor。
+          if (id.includes('/onnxruntime-web/') || id.includes('/onnxruntime-common/')) return 'lab-scan-ort'
           if (id.includes('/canvas-confetti/')) return 'delight-confetti'
           if (/node_modules\/(motion|motion-dom|motion-utils|framer-motion)\//.test(id)) return 'delight-motion'
           if (id.includes('ant-design-vue') || id.includes('@ant-design/icons-vue')) return 'ui-kit'
