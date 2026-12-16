@@ -1,0 +1,38 @@
+{
+  "_comment": "扫一扫（server#318）的本机识别资源。部署时由服务器自己下载到站点的 lab-scan/（GitHub 到主机的链路太慢，不随网页上传），本机由 npm run setup:scan 准备。先试 url，再依次试 mirrors；SHA256 不一致即拒用。模型地址固定在仓库的提交上。改 onnxruntime-web 版本时同步 runtime 的 url 与 sha256。",
+  "dir": "lab-scan",
+  "files": [
+    {
+      "key": "runtime",
+      "file": "ort/ort-wasm-simd-threaded.asyncify.wasm",
+      "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.wasm",
+      "mirrors": [
+        "https://registry.npmmirror.com/onnxruntime-web/1.31.1/files/dist/ort-wasm-simd-threaded.asyncify.wasm",
+        "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.wasm"
+      ],
+      "local": "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm",
+      "bytes": 28747738,
+      "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec",
+      "license": "MIT（onnxruntime-web 1.31.1）"
+    },
+    {
+      "key": "model",
+      "file": "yolo-df2.onnx",
+      "url": "https://huggingface.co/HasanKabir23/Yolov26s-DeepFashion2/resolve/670bd8b4a9a94c687c85df0b1376497c40a3759b/best.onnx",
+      "mirrors": [
+        "https://hf-mirror.com/HasanKabir23/Yolov26s-DeepFashion2/resolve/670bd8b4a9a94c687c85df0b1376497c40a3759b/best.onnx"
+      ],
+      "bytes": 10994299,
+      "sha256": "485bc106721febbd82fe24297e12a9fb49a435a552afff1e6b76308716555f76",
+      "license": "不清：上游 Ultralytics AGPL-3.0，DeepFashion2 数据集仅限非商用研究；只作实验，正式转正前须换模型"
+    },
+    {
+      "key": "gesture",
+      "file": "gesture_recognizer.task",
+      "url": "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+      "bytes": 8373440,
+      "sha256": "97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482",
+      "license": "Apache-2.0（MediaPipe）"
+    }
+  ]
+}

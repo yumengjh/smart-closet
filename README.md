@@ -116,6 +116,7 @@ flowchart LR
 | `npm test` | 单元测试（Node 内置测试运行器） |
 | `npm run deploy:local` | 本机一键构建并重启后端 |
 | `npm run setup:pose` | 下载实时试穿取景检查用的 MediaPipe 姿态模型与运行库到 `public/tryon-pose/` 并做 SHA256 校验；三个构建命令会自动先执行，资源不进 Git |
+| `npm run setup:scan` | 按 `scripts/scan-assets.json` 准备扫一扫（实验）的识别运行库、衣物识别模型与手势模型到 `public/lab-scan/`，校验 SHA256，优先复制本机已有的副本；不挂在构建上，资源不进 Git |
 
 **同源发布**（本机或局域网使用）：
 
@@ -168,6 +169,8 @@ npm run build
 ```
 
 日常检查与版本部署由 [GitHub Actions](.github/workflows/frontend.yml) 处理。`main` 推送、PR、版本标签或手动触发可执行依赖审计、测试、类型检查和真实 API 构建。通过检查的 `v*` 标签发布静态站点，经 rsync 增量同步、刷新 CDN 并回查线上。发版标签打在不含 `[skip ci]` 的提交上。
+
+扫一扫（实验，server#318）的识别模型与运行库约 46 MB，不随网页上传：部署时由主机按 `scripts/scan-assets.json` 自己下载到站点的 `lab-scan/`（校验 SHA256，已有即跳过），两次同步都排除这个目录。本机用 `npm run setup:scan` 准备同一批文件。
 
 `Deploy frontend` 保留手动入口，`validate_only=true` 只检查部署配置。CircleCI 保留手动备用流程，Semaphore 的自动检查和部署保持停用。同一版本使用一条部署链路。
 

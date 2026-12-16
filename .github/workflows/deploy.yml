@@ -157,7 +157,7 @@ jobs:
             deadline=$((SECONDS + 1500)); attempt=0
             while [ $SECONDS -lt $deadline ]; do
               attempt=$((attempt + 1)); start=$SECONDS
-              timeout $((deadline - SECONDS)) rsync -rlcz --partial --delete --timeout=60 --stats -e ~/rsh dist/ "$SSH_USER@$SSH_HOST:$stage/" > rsync.log 2>&1
+              timeout $((deadline - SECONDS)) rsync -rlcz --partial --delete --exclude /lab-scan/ --timeout=60 --stats -e ~/rsh dist/ "$SSH_USER@$SSH_HOST:$stage/" > rsync.log 2>&1
               code=$?
               grep -E "Number of regular files transferred|Total transferred file size|Total bytes sent" rsync.log
               if [ "$code" = 0 ]; then echo "第 $attempt 次同步完成（$((SECONDS - start)) 秒）"; exit 0; fi
@@ -210,17 +210,53 @@ jobs:
           [ -s "$stage/index.html" ] || { [ "$mode" = archive ] && "${SUDO[@]}" rm -rf "$stage"; echo "上传的内容里没有 index.html"; exit 1; }
           # Keep the previous version for a manual rollback.
           "${SUDO[@]}" tar -czf "$(dirname "$target")/.index-previous.tar.gz" -C "$target" . 2>/dev/null || true
-          # Full overwrite: every old file goes, except 1Panel's protected .user.ini (chattr +i on PHP sites).
+          # Full overwrite: every old file goes, except 1Panel's protected .user.ini (chattr +i on PHP sites) and lab-scan/,
+          # which the host downloads itself (next step).
           if command -v rsync >/dev/null; then
-            "${SUDO[@]}" rsync -rlc --delete --exclude .user.ini "$stage/" "$target/"
+            "${SUDO[@]}" rsync -rlc --delete --exclude .user.ini --exclude /lab-scan/ "$stage/" "$target/"
           else
-            "${SUDO[@]}" find "$target" -mindepth 1 -maxdepth 1 ! -name .user.ini -exec rm -rf {} +
+            "${SUDO[@]}" find "$target" -mindepth 1 -maxdepth 1 ! -name .user.ini ! -name lab-scan -exec rm -rf {} +
             "${SUDO[@]}" cp -R "$stage/." "$target/"
           fi
           "${SUDO[@]}" chown -R "$owner" "$target"
           [ "$mode" = archive ] && "${SUDO[@]}" rm -rf "$stage"
           echo "已覆盖 $target：$(find "$target" -type f | wc -l) 个文件；上一版备份在 $(dirname "$target")/.index-previous.tar.gz"
           REMOTE
+
+      # 扫一扫（server#318）的本机识别资源约 46 MB，GitHub 到主机的链路传不动：由主机按 scripts/scan-assets.json 自己下载到
+      # 站点的 lab-scan/（url 不通再依次试 mirrors），SHA256 一致就跳过，所以只有第一次和清单变了才真正下载。上面两次同步都
+      # 排除了 lab-scan/，部署不会删掉它们。失败只提醒、不挡发版：缺文件时快速添加里的入口自动隐藏。须在刷新 CDN 之前。
+      - name: Fetch scan models on host
+        run: |
+          set -uo pipefail
+          list=$(node -e 'for (const f of require("./scripts/scan-assets.json").files) console.log([f.file, f.sha256, f.url, ...(f.mirrors || [])].join(" "))')
+          if ! { printf 'list=%q\n' "$list"; cat <<'REMOTE'
+          set -uo pipefail
+          target=$1; dir="$target/lab-scan"; failed=0
+          SUDO=(); [ -w "$target" ] || SUDO=(sudo -n)
+          owner=$(stat -c '%u:%g' "$target")
+          tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+          while read -r file want urls; do
+            [ -n "$file" ] || continue
+            dest="$dir/$file"
+            if [ "$("${SUDO[@]}" sha256sum "$dest" 2>/dev/null | cut -d' ' -f1)" = "$want" ]; then echo "$file：已是最新"; continue; fi
+            done_one=0
+            for url in $urls; do
+              if curl -fsSL --retry 2 --connect-timeout 20 --max-time 600 -o "$tmp/part" "$url" && [ "$(sha256sum "$tmp/part" | cut -d' ' -f1)" = "$want" ]; then
+                "${SUDO[@]}" mkdir -p "$(dirname "$dest")"
+                "${SUDO[@]}" install -m 644 "$tmp/part" "$dest.part" && "${SUDO[@]}" mv -f "$dest.part" "$dest"
+                echo "$file：已下载 $(stat -c %s "$tmp/part") 字节（$url）"; done_one=1; rm -f "$tmp/part"; break
+              fi
+              echo "$file：$url 下载或校验失败，换下一个来源"; rm -f "$tmp/part"
+            done
+            [ "$done_one" = 1 ] || failed=1
+          done <<< "$list"
+          [ -d "$dir" ] && "${SUDO[@]}" chown -R "$owner" "$dir"
+          exit $failed
+          REMOTE
+          } | timeout 1200 ~/remote "bash -s -- $(printf %q "$DEPLOY_PATH")"; then
+            echo "::warning::扫一扫的识别资源没有全部就绪，快速添加里的入口会隐藏；下次部署会再试"
+          fi
 
       # Tencent Cloud CDN in front of the site: flush what changed at the origin (index.html, unhashed static files).
       # Needs secrets TENCENTCLOUD_SECRET_ID / TENCENTCLOUD_SECRET_KEY (CAM user with policy yuda-cdn-purge); skipped without them.

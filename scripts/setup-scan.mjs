@@ -1,32 +1,48 @@
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 
-// 实验页 /lab/scan 的本地准备（不进 prebuild、不进正式包），文件都放在被忽略的 public/lab-scan/：
-// - yolo-df2.onnx：许可不清（Ultralytics AGPL + DeepFashion2 非商用），只做比赛演示与效果实验。
-//   路径用 CLOSET_SCAN_MODEL 指定，默认取后端仓库的分割实验目录；不联网下载。
-// - ort/：onnxruntime-web/webgpu 实际加载的 .wasm（胶水脚本在 bundle 里）。
-// - gesture_recognizer.task：MediaPipe 手势模型（Apache-2.0），握拳拍摄与手部骨骼；缺了才下载一次。
-// - 身体骨骼复用实时试穿的 public/tryon-pose（npm run setup:pose）。
-const root = new URL('../public/lab-scan/', import.meta.url)
+// 扫一扫（server#318）本机准备：按 scripts/scan-assets.json 把识别资源放进被忽略的 public/lab-scan/。
+// 线上不走这里：部署时由服务器按同一份清单自己下载（.github/workflows/deploy.yml「Fetch scan models on host」）。
+// 每个文件都校验 SHA256；已有且一致就跳过。来源依次是：本机已有的副本（onnxruntime 的 node_modules、
+// 后端仓库分割实验目录里的模型，可用 CLOSET_SCAN_MODEL 指定），最后才联网下载。CLOSET_POSE_OFFLINE=1 时禁止下载。
+// 身体骨骼复用实时试穿的 public/tryon-pose（npm run setup:pose）。不挂在 prebuild 上，正式构建不带这些文件。
+const repo = new URL('../', import.meta.url)
+const manifest = JSON.parse(await readFile(new URL('scripts/scan-assets.json', repo), 'utf8'))
+const root = new URL(`public/${manifest.dir}/`, repo)
+const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+const read = path => readFile(path).catch(() => null)
+
 const experiment = 'smart-closet-server/.local/seg-exp-20261216/models/yolo/best.onnx'
-// 默认找后端仓库的实验目录：主目录时与前端仓库同级，工作树（wt/xxx）时再上一级。
-const guesses = [`../../${experiment}`, `../../../${experiment}`].map(path => new URL(path, import.meta.url).pathname)
-const model = process.env.CLOSET_SCAN_MODEL || (await Promise.all(guesses.map(path => stat(path).then(() => path, () => null)))).find(Boolean) || guesses[0]
-await mkdir(root, { recursive: true })
-await stat(model).catch(() => { throw new Error(`找不到模型 ${model}，用 CLOSET_SCAN_MODEL 指定 best.onnx 的路径`) })
-await copyFile(model, new URL('yolo-df2.onnx', root))
-
-const ort = new URL('../node_modules/onnxruntime-web/dist/', import.meta.url)
-const bundle = await readFile(new URL('ort.webgpu.bundle.min.mjs', ort), 'utf8')
-const files = [...new Set(bundle.match(/ort-wasm-simd-threaded[a-z.]*\.wasm/g) || [])]
-if (!files.length) throw new Error('onnxruntime-web 里找不到运行时文件名')
-await rm(new URL('ort/', root), { recursive: true, force: true }); await mkdir(new URL('ort/', root), { recursive: true })
-for (const file of files) await copyFile(new URL(file, ort), new URL(`ort/${file}`, root))
-
-const gesture = new URL('gesture_recognizer.task', root)
-if (!(await stat(gesture).catch(() => null))) {
-  if (process.env.CLOSET_POSE_OFFLINE === '1') throw new Error('gesture_recognizer.task 缺失且禁止下载')
-  const response = await fetch('https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task')
-  if (!response.ok) throw new Error(`手势模型下载失败：${response.status}`)
-  await writeFile(gesture, Buffer.from(await response.arrayBuffer()))
+const localCopies = {
+  model: [process.env.CLOSET_SCAN_MODEL, `../../${experiment}`, `../../../${experiment}`].filter(Boolean).map(p => p.startsWith('/') ? p : new URL(p, import.meta.url).pathname),
 }
-console.log('lab-scan ready: yolo-df2.onnx, ort/, gesture_recognizer.task')
+
+for (const asset of manifest.files) {
+  const target = new URL(asset.file, root)
+  await mkdir(new URL('.', target), { recursive: true })
+  if (sha((await read(target)) || Buffer.alloc(0)) === asset.sha256) { console.log(`${asset.file}: present, SHA256 verified`); continue }
+  let bytes = null, from = ''
+  for (const path of [...(asset.local ? [new URL(asset.local, repo).pathname] : []), ...(localCopies[asset.key] || [])]) {
+    const found = await read(path)
+    if (found && sha(found) === asset.sha256) { bytes = found; from = path; break }
+    if (found && asset.local && path.endsWith(asset.local)) throw new Error(`${asset.local} 的 SHA256 与 scan-assets.json 不一致：升级 onnxruntime-web 后要同步清单里的 url 与 sha256`)
+  }
+  if (!bytes) {
+    if (process.env.CLOSET_POSE_OFFLINE === '1') throw new Error(`${asset.file} 缺失且禁止下载`)
+    for (const url of [asset.url, ...(asset.mirrors || [])]) {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(600_000) })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        const got = Buffer.from(await response.arrayBuffer())
+        if (sha(got) !== asset.sha256) throw new Error('SHA256 不一致')
+        bytes = got; from = url; break
+      } catch (cause) { console.warn(`${asset.file}：${url} 不可用（${cause instanceof Error ? cause.message : cause}），换下一个来源`) }
+    }
+    if (!bytes) throw new Error(`${asset.file} 所有来源都下载失败`)
+  }
+  const temp = new URL(`${asset.file}.part`, root)
+  await writeFile(temp, bytes); await rename(temp, target)
+  console.log(`${asset.file}: ${bytes.length} bytes from ${from}`)
+}
+await stat(new URL('public/tryon-pose/pose_landmarker_lite.task', repo)).catch(() => console.warn('身体骨骼需要 public/tryon-pose（npm run setup:pose）'))
+console.log('lab-scan ready')
