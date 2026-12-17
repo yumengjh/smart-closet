@@ -9,7 +9,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 import {
   LockOutlined, ThunderboltOutlined, LinkOutlined, RobotOutlined, UserOutlined, DashboardOutlined, RightOutlined,
-  DeleteOutlined, CompassOutlined, BgColorsOutlined, ArrowLeftOutlined, DownloadOutlined, SkinOutlined, AuditOutlined, CameraOutlined, CopyOutlined, AppstoreAddOutlined, SafetyCertificateOutlined, QuestionCircleOutlined, LogoutOutlined, MessageOutlined, HddOutlined,
+  DeleteOutlined, CompassOutlined, BgColorsOutlined, ArrowLeftOutlined, DownloadOutlined, SkinOutlined, AuditOutlined, CameraOutlined, CopyOutlined, AppstoreAddOutlined, SafetyCertificateOutlined, QuestionCircleOutlined, LogoutOutlined, MessageOutlined, HddOutlined, NotificationOutlined,
 } from '@ant-design/icons-vue'
 import { useClosetStore } from '../stores/closet'
 import { useThemeStore } from '../stores/theme'
@@ -18,8 +18,9 @@ import { inspirationApi } from '../services/inspirations'
 import { formatBuildTime, formatVersion, type ServerInfo } from '../domain/app-version'
 import { serverBuild, webBuild } from '../services/version'
 import { isNative } from '../services/native'
+import { useAnnouncementStore } from '../announcements/store'
 
-const closet = useClosetStore(); const appearance = useThemeStore()
+const closet = useClosetStore(); const appearance = useThemeStore(); const announcements = useAnnouncementStore()
 const route = useRoute(); const router = useRouter()
 
 const webVersion = formatVersion(webBuild)
@@ -37,7 +38,7 @@ const inApp = isNative()
 type Group = 'style' | 'closet' | 'account' | 'more' | 'admin'
 interface Section { key: string; label: string; description: string; icon: unknown; group: Group; hidden?: () => boolean; component: ReturnType<typeof defineAsyncComponent>; value?: () => string }
 /** Rows that open another page instead of a section. */
-interface LinkRow { key: string; label: string; icon: unknown; group: Group; to?: string; action?: () => void }
+interface LinkRow { key: string; label: string; icon: unknown; group: Group; to?: string; action?: () => void; hidden?: () => boolean; value?: () => string | undefined }
 
 const sections: Section[] = [
   { key: 'style', group: 'style', label: '我的风格', description: '推荐参考的偏好和依据，可以随时调整。', icon: SkinOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsStyleSection.vue')) },
@@ -62,6 +63,8 @@ const links: LinkRow[] = [
   { key: 'trash', group: 'closet', label: '回收站', icon: DeleteOutlined, to: '/trash' },
   { key: 'guide', group: 'more', label: '新手指引', icon: CompassOutlined, action: replayGuide },
   { key: 'help', group: 'more', label: '帮助', icon: QuestionCircleOutlined, to: '/help' },
+  // 公告（server#321）：总开关关闭时服务端 404，前端当作没有公告，这一行也不显示。
+  { key: 'notices', group: 'more', label: '公告', icon: NotificationOutlined, to: '/notices', hidden: () => !announcements.enabled, value: () => announcements.unread ? `${announcements.unread} 条未读` : undefined },
   { key: 'feedback', group: 'more', label: '意见反馈', icon: MessageOutlined, to: '/feedback?from=/settings' },
   { key: 'admin', group: 'more', label: '管理后台', icon: DashboardOutlined, to: '/admin' },
 ]
@@ -71,7 +74,7 @@ const visible = computed(() => sections.filter(s => !s.hidden?.() && (adminMode.
 type Row = { key: string; label: string; icon: unknown; value?: string; section?: Section; link?: LinkRow }
 const grouped = computed(() => GROUPS.map(g => ({ ...g, rows: [
   ...visible.value.filter(s => s.group === g.key).map<Row>(s => ({ key: s.key, label: s.label, icon: s.icon, value: s.value?.(), section: s })),
-  ...(firstLogin.value || adminMode.value ? [] : links.filter(l => l.group === g.key && (l.key !== 'admin' || (isAdmin.value && !inApp))).map<Row>(l => ({ key: l.key, label: l.label, icon: l.icon, link: l }))),
+  ...(firstLogin.value || adminMode.value ? [] : links.filter(l => l.group === g.key && !l.hidden?.() && (l.key !== 'admin' || (isAdmin.value && !inApp))).map<Row>(l => ({ key: l.key, label: l.label, icon: l.icon, value: l.value?.(), link: l }))),
 ] })).filter(g => g.rows.length))
 
 // 电脑两栏；手机单栏（先列表，?section= 时显示子页面）。

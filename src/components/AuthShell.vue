@@ -4,6 +4,8 @@ import { CameraOutlined, SkinOutlined, ThunderboltOutlined } from '@ant-design/i
 import { useThemeStore } from '../stores/theme'
 import ThemeToggle from './ThemeToggle.vue'
 import AuthShowcases from './AuthShowcases.vue'
+import LoginNotice from '../announcements/LoginNotice.vue'
+import { useRoute } from 'vue-router'
 
 /**
  * 登录、注册与注册后问询共用的外框 (issue #82)，手机优先：手机上是顶部品牌区 + 底部表单卡片，
@@ -11,6 +13,9 @@ import AuthShowcases from './AuthShowcases.vue'
  */
 defineProps<{ eyebrow?: string; title: string; intro?: string; compactArt?: boolean; showcase?: boolean }>()
 const hasShowcase = ref(false)
+// 公告（server#321）：只在登录、注册、找回密码页的表单下方显示。
+const route = useRoute()
+const showsNotice = computed(() => ['/login', '/register', '/forgot'].includes(route.path))
 const appearance = useThemeStore()
 const illustration = computed(() => appearance.isDark ? '/illustrations/yuda-login-dark.svg' : '/illustrations/yuda-login-light.svg')
 const features = [
@@ -42,6 +47,7 @@ const features = [
         <p v-if="intro" class="auth-intro">{{ intro }}</p>
         <slot />
         <div v-if="$slots.footer" class="auth-footer"><slot name="footer" /></div>
+        <LoginNotice v-if="showsNotice" />
       </div>
     </main>
   </div>

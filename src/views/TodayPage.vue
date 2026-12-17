@@ -25,6 +25,7 @@ import { celebrate, originOf } from '../services/celebrate'
 import { appendUnique, coverTint, FIRST_BATCH, MORE_BATCH, REFILL_AT, scenePieces, TODAY_OCCASIONS } from '../today/deck'
 import { readWorn, saveWorn, type WornToday } from '../today/worn'
 import { rejectsDeck, settleRestored } from '../today/coldStart'
+import NoticeBanner from '../announcements/NoticeBanner.vue'
 
 const router = useRouter(); const closet = useClosetStore(); const { message } = App.useApp()
 const intent = ref<IntentInput>({ occasion: 'DAILY' })
@@ -276,6 +277,7 @@ onUnmounted(() => { requests.next(); clearTimeout(switchTimer); clearTimeout(und
     <h1 class="page-title-sr">今天</h1>
     <section class="today-main">
       <header class="today-hello"><h2>{{ greeting }}<template v-if="name">，{{ name }}</template></h2><p>{{ dateLine }}<template v-if="weather"> · {{ weather }}</template></p></header>
+      <NoticeBanner slot-key="TODAY_BANNER" />
       <div class="today-occasions" role="radiogroup" aria-label="今天的场合">
         <a-button v-for="o in TODAY_OCCASIONS" :key="o.value" shape="round" class="today-chip" :class="{ on: occasion === o.value }" role="radio" :aria-checked="occasion === o.value" @click="chooseOccasion(o.value)">{{ o.label }}</a-button>
         <a-button @click="openConditions">更多条件</a-button>
