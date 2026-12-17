@@ -36,10 +36,16 @@ import { APP_UPDATE_REQUIRED_EVENT, isAppUpdateRequired } from '../services/clie
 import NoticeTicker from '../announcements/NoticeTicker.vue'
 import NoticeDetail from '../announcements/NoticeDetail.vue'
 import { useAnnouncementStore } from '../announcements/store'
+import GuestFrame from '../guest/GuestFrame.vue'
+import TransferModal from '../guest/TransferModal.vue'
+import { useGuestStore } from '../guest/store'
 
 const route = useRoute()
 const router = useRouter()
 const closet = useClosetStore()
+// 游客体验（鱼搭 #322）：没登录且游客体验开启时显示游客外壳；已登录的外壳与行为不变。
+const guest = useGuestStore()
+const guestShown = computed(() => !closet.isSignedIn && guest.active)
 const billing = useBillingStore()
 watch(() => closet.user && !closet.user.mustChangePassword ? closet.user.username : '', name => { billing.reset(); if (name) void billing.refresh() }, { immediate: true })
 const refreshBilling = () => { if (closet.user && !closet.user.mustChangePassword && !document.hidden) void billing.refresh() }
@@ -82,7 +88,7 @@ const isLogin = computed(() => ['/login', '/register', '/forgot'].includes(route
 const isOutfitEditor = computed(() => route.path.startsWith('/outfits/'))
 // 等初始路由和对应界面挂载后再收起静态遮罩，避免会话先返回、页面组件还没到时露出空壳。
 const showsApp = computed(() => closet.isSignedIn && (!closet.user?.mustChangePassword || route.path === '/settings'))
-watch(() => route.matched.length > 0 && (isLogin.value || showsApp.value), ready => {
+watch(() => route.matched.length > 0 && (isLogin.value || showsApp.value || guestShown.value), ready => {
   if (ready) dismissBootSplash()
 }, { flush: 'post' })
 const tryonMediaQuery = window.matchMedia(CAMERA_LAYOUT_QUERY)
@@ -192,7 +198,8 @@ watch(() => [closet.user?.username, closet.user?.mustChangePassword], (_user, _p
   onCleanup(() => { current = false })
   void router.isReady().then(() => { if (current && route.path !== '/wardrobe') void closet.refreshCounts() })
 }, { immediate: true })
-function sessionExpired() { closet.user = null; closet.taskCount = 0; closet.pendingCount = 0; void router.replace('/login') }
+// 游客页面遇到 401 不跳转登录页（游客没有会话可言）。
+function sessionExpired() { if (guest.active) return; closet.user = null; closet.taskCount = 0; closet.pendingCount = 0; void router.replace('/login') }
 function passwordRequired() { if (closet.user) closet.user.mustChangePassword = true; closet.taskCount = 0; closet.pendingCount = 0; void router.replace('/settings?firstLogin=1') }
 // Another tab signed in as someone else (smart-closet-server#160): this page still shows the previous account, so it stops
 // polling, forgets what it fetched and asks for a reload instead of letting later clicks run as the new account.
@@ -243,7 +250,9 @@ async function signOut() {
         <template #footer><a-button type="primary" @click="updateRequired = false">知道了</a-button></template>
       </a-modal>
       <div class="route-progress" :class="{ active: showProgress }" role="progressbar" aria-label="页面加载中" :aria-hidden="!showProgress"><span></span></div>
+      <TransferModal />
       <div v-if="isLogin" class="login-frame"><RouterView /></div>
+      <GuestFrame v-else-if="guestShown" />
       <div v-else-if="showsApp" class="app-frame" :class="{ 'outfit-editing': isOutfitEditor, 'tryon-camera-mode': tryonRoute }" :style="frameStyle">
         <main class="main-area">
           <div v-if="usingMocks" class="mock-banner"><span class="mock-pulse"></span><span>界面演示 · 示例数据不是 AI 结果，演示模式禁止提交模型任务</span><span class="mock-banner-end">{{ closet.user?.displayName || closet.user?.username }} 的衣橱</span></div>
