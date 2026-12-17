@@ -41,7 +41,9 @@ export function referrerHost(referrer: string, ownHost: string): string | null {
 export class GuestBatcher {
   private items: WireGuestEvent[] = []
   private meta: { referrer: string | null; landing: string | null } | null = null
-  constructor(private readonly send: (batch: GuestBatch) => void | Promise<unknown>, private readonly now: () => number = Date.now) {}
+  private readonly send: (batch: GuestBatch) => void | Promise<unknown>
+  private readonly now: () => number
+  constructor(send: (batch: GuestBatch) => void | Promise<unknown>, now: () => number = Date.now) { this.send = send; this.now = now }
   get size() { return this.items.length }
   /** 第一次打开时的来源与落地页，随下一批一起发，只发一次。 */
   setLanding(referrer: string | null, landing: string | null) { this.meta ??= { referrer, landing } }

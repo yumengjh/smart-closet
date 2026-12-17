@@ -138,7 +138,7 @@ function back() { if (step.value > 0) step.value-- }
 
     <section v-else class="gs-body">
       <h1>可以这样穿</h1>
-      <a-segmented class="gs-occasions" :value="occasion" :options="TODAY_OCCASIONS.map(o => ({ value: o.value, label: o.label }))" block @change="v => run(v as GuestOccasion)" />
+      <a-segmented class="gs-occasions" :value="occasion" :options="TODAY_OCCASIONS.map(o => ({ value: o.value, label: o.label }))" block @change="(v: unknown) => run(v as GuestOccasion)" />
       <a-skeleton v-if="busy" active :paragraph="{ rows: 6 }" />
       <a-alert v-else-if="failed" type="info" show-icon :message="failed" />
       <a-empty v-else-if="!outfits.length" description="这几件搭不出这个场合的整套，多挑几件或换个场合试试。" />

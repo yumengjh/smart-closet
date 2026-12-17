@@ -26,7 +26,7 @@ onMounted(() => { void guest.ensureSnapshot() })
     <div class="gt-actions">
       <a-button type="primary" size="large" @click="guest.openAuth('RENDER', 'card')">做张图</a-button>
       <a-button size="large" @click="guest.openAuth('LIVE', 'card')">镜头试穿</a-button>
-      <a-segmented v-if="guest.variants.length > 1" :value="guest.variant" :options="guest.variants.map(v => ({ value: v, label: VARIANT_LABEL[v] }))" @change="v => guest.setVariant(v as GuestVariant)" />
+      <a-segmented v-if="guest.variants.length > 1" :value="guest.variant" :options="guest.variants.map(v => ({ value: v, label: VARIANT_LABEL[v] }))" @change="(v: unknown) => guest.setVariant(v as GuestVariant)" />
     </div>
     <a-skeleton v-if="guest.snapshotLoading && !guest.showcase" active :paragraph="{ rows: 8 }" />
     <a-empty v-else-if="!sections.length" :description="guest.snapshotError || '示例图还在准备中。'" />

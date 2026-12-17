@@ -35,14 +35,14 @@ const detailRows = (g: SnapshotGarment) => [['品类', g.category], ['颜色', g
   <PageTitle title="衣柜" :count="garments.length || null" unit="件" />
   <div class="gw">
     <div class="gw-bar">
-      <a-segmented :value="tab" :options="[{ value: 'garments', label: '衣服' }, { value: 'outfits', label: '搭配' }]" @change="v => tab = v as 'garments' | 'outfits'" />
-      <a-segmented v-if="guest.variants.length > 1" :value="guest.variant" :options="guest.variants.map(v => ({ value: v, label: VARIANT_LABEL[v] }))" @change="v => guest.setVariant(v as GuestVariant)" />
+      <a-segmented :value="tab" :options="[{ value: 'garments', label: '衣服' }, { value: 'outfits', label: '搭配' }]" @change="(v: unknown) => tab = v as 'garments' | 'outfits'" />
+      <a-segmented v-if="guest.variants.length > 1" :value="guest.variant" :options="guest.variants.map(v => ({ value: v, label: VARIANT_LABEL[v] }))" @change="(v: unknown) => guest.setVariant(v as GuestVariant)" />
     </div>
     <a-input class="gw-search" placeholder="在衣柜里找" readonly aria-label="搜索衣柜" @focus="guest.openAuth('SEARCH', 'card')" @click="guest.openAuth('SEARCH', 'card')"><template #prefix><SearchOutlined /></template></a-input>
     <a-skeleton v-if="guest.snapshotLoading && !guest.showcase" active :paragraph="{ rows: 8 }" />
     <a-empty v-else-if="!garments.length" :description="guest.snapshotError || '示例衣柜里暂时没有衣服。'" />
     <template v-else-if="tab === 'garments'">
-      <a-segmented class="gw-view" :value="view" :options="[{ value: 'hanger', label: '衣架' }, { value: 'flat', label: '平铺' }]" @change="v => guest.setPrefs({ rackView: v as 'hanger' | 'flat' })" />
+      <a-segmented class="gw-view" :value="view" :options="[{ value: 'hanger', label: '衣架' }, { value: 'flat', label: '平铺' }]" @change="(v: unknown) => guest.setPrefs({ rackView: v as 'hanger' | 'flat' })" />
       <section v-if="view === 'hanger'" class="gw-bays">
         <div v-for="bay in bays" :key="bay.label" class="gw-bay">
           <h3>{{ bay.label }} <small>{{ bay.items.length }}</small></h3>

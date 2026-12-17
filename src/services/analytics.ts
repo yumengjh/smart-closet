@@ -113,6 +113,7 @@ let guestRoute = '/today'
 export function setGuestMode(on: boolean) {
   if (guestMode === on) return
   guestMode = on
+  if (on) listenGuest()
   if (on) { queue.clear(); waiting = []; clearTimer() } else { guestBatcher.clear(); if (guestTimer !== undefined) { clearTimeout(guestTimer); guestTimer = undefined } }
 }
 export const isGuestMode = () => guestMode
@@ -120,7 +121,10 @@ function guestFlush() {
   if (guestTimer !== undefined) { clearTimeout(guestTimer); guestTimer = undefined }
   void guestBatcher.flush()
 }
-if (typeof document !== 'undefined') {
+let guestListening = false
+function listenGuest() {
+  if (guestListening || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+  guestListening = true
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && guestMode) guestFlush() })
   window.addEventListener('pagehide', () => { if (guestMode) guestFlush() })
 }

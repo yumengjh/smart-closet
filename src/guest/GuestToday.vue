@@ -41,8 +41,8 @@ function tryIt() { trackGuest('try_open', { step: 'sex' }); void router.push('/s
   <PageTitle title="今天" />
   <div class="guest-today">
     <button v-if="guest.entries.try" type="button" class="guest-banner" @click="tryIt"><span>这是示例衣柜搭的，换成你的衣服试试 →</span><RightOutlined /></button>
-    <a-segmented v-if="guest.variants.length > 1" class="guest-variants" :value="guest.variant" :options="guest.variants.map(v => ({ value: v, label: VARIANT_LABEL[v] }))" @change="v => chooseVariant(v as GuestVariant)" />
-    <a-segmented class="guest-occasions" :value="occasion" :options="TODAY_OCCASIONS.map(o => ({ value: o.value, label: o.label }))" block @change="v => chooseOccasion(v as GuestOccasion)" />
+    <a-segmented v-if="guest.variants.length > 1" class="guest-variants" :value="guest.variant" :options="guest.variants.map(v => ({ value: v, label: VARIANT_LABEL[v] }))" @change="(v: unknown) => chooseVariant(v as GuestVariant)" />
+    <a-segmented class="guest-occasions" :value="occasion" :options="TODAY_OCCASIONS.map(o => ({ value: o.value, label: o.label }))" block @change="(v: unknown) => chooseOccasion(v as GuestOccasion)" />
     <a-skeleton v-if="guest.snapshotLoading && !guest.showcase" active :paragraph="{ rows: 8 }" />
     <a-empty v-else-if="!outfits.length" :description="guest.snapshotError || '这个场合暂时没有示例搭配，换个场合看看。'" />
     <CoverDeck v-else guest :outfits="outfits" :index="index" @skip="skip" @wear="(o, _el, via) => want(o, via)" @save="o => want(o, 'save')" @open="() => {}" />
