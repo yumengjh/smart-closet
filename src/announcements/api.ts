@@ -49,22 +49,23 @@ export const announcementApi = {
     const result = await orDisabled(() => request<{ items?: unknown[] }>(`/api/announcements/public?slot=LOGIN&${query(platform)}`), { items: [] })
     return (Array.isArray(result.items) ? result.items : []).map(raw => toNotice(raw, 'LOGIN')).filter((n): n is Notice => n !== null).map(withUrls).slice(0, 1)
   },
-  list: async (page = 1, size = 20): Promise<InboxPage> => {
+  /** 平台与版本随请求带上：带平台或版本条件的公告，服务端靠它们判断列表与详情里能不能看到。 */
+  list: async (platform: NoticePlatform, page = 1, size = 20): Promise<InboxPage> => {
     if (usingMocks) { const items = demoInbox(); return { items, page: 1, size, total: items.length, unread: items.filter(n => !n.read).length } }
-    const result = await orDisabled(() => request<Partial<InboxPage>>(`/api/announcements?page=${page}&size=${size}`), { items: [], page, size, total: 0, unread: 0 })
+    const result = await orDisabled(() => request<Partial<InboxPage>>(`/api/announcements?page=${page}&size=${size}&${query(platform)}`), { items: [], page, size, total: 0, unread: 0 })
     const items = (Array.isArray(result.items) ? result.items : []).map(toInboxNotice).filter((n): n is InboxNotice => n !== null).map(withUrls)
     return { items, page: result.page ?? page, size: result.size ?? size, total: result.total ?? items.length, unread: Math.max(0, Number(result.unread) || 0) }
   },
   /** 对本人不可见时服务端 404 ANNOUNCEMENT_NOT_FOUND（总开关关闭也是 404），这里都返回 null。 */
-  get: async (id: string): Promise<InboxNotice | null> => {
+  get: async (platform: NoticePlatform, id: string): Promise<InboxNotice | null> => {
     if (usingMocks) return demoInbox().find(n => n.id === id) ?? null
-    const raw = await orDisabled(() => request<unknown>(`/api/announcements/${encodeURIComponent(id)}`), null)
+    const raw = await orDisabled(() => request<unknown>(`/api/announcements/${encodeURIComponent(id)}?${query(platform)}`), null)
     const n = raw === null ? null : toInboxNotice(raw)
     return n ? withUrls(n) : null
   },
   /** 上报行为；服务端返回 204。keepalive 用于页面隐藏时补发。 */
   sendEvents: async (platform: NoticePlatform, events: NoticeEvent[], keepalive = false): Promise<void> => {
     if (usingMocks || !events.length) return
-    await orDisabled(() => request<void>('/api/announcements/events', { method: 'POST', body: JSON.stringify({ platform, events }), keepalive }), undefined)
+    await orDisabled(() => request<void>('/api/announcements/events', { method: 'POST', body: JSON.stringify({ platform, webVersion: webBuild.version, events }), keepalive }), undefined)
   },
 }

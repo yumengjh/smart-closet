@@ -9,6 +9,7 @@ import NoticeActionButton from './NoticeActionButton.vue'
 import NoticeBody from './NoticeBody.vue'
 import NoticeTag from './NoticeTag.vue'
 import { announcementApi } from './api'
+import { currentPlatform } from './runtime'
 import { useAnnouncementStore } from './store'
 import { actionTarget, noticeSummary, type InboxNotice } from './slots'
 
@@ -24,7 +25,7 @@ async function loadMore(first = false) {
   if (first) { page = 0; items.value = []; loading.value = true } else loadingMore.value = true
   failed.value = false
   try {
-    const result = await announcementApi.list(page + 1, SIZE)
+    const result = await announcementApi.list(currentPlatform(), page + 1, SIZE)
     page = result.page; total.value = result.total
     items.value = [...items.value, ...result.items.filter(n => !items.value.some(m => m.id === n.id))]
   } catch { failed.value = true }
@@ -38,7 +39,7 @@ async function loadDetail() {
   const asked = id.value
   detailState.value = 'loading'
   try {
-    const found = await announcementApi.get(asked)
+    const found = await announcementApi.get(currentPlatform(), asked)
     if (asked !== id.value) return
     detail.value = found
     detailState.value = found ? 'ok' : 'missing'
