@@ -20,12 +20,10 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   const popped = ref(new Set<string>())
   /** 详情（手机底部抽屉、电脑居中弹窗）正在看的公告。 */
   const detail = ref<{ notice: Notice; slot: NoticeSlot } | null>(null)
-  /** 处理中心“公告”分组用：未读在前。打开面板时才拉。 */
-  const inbox = ref<InboxNotice[]>([])
   let generation = 0
   let inflight: Promise<void> | null = null
 
-  const visibleFor = (slot: ActiveSlot): Notice[] => visibleIn(slots.value, slot, hidden.value)
+  const visibleFor = (slot: ActiveSlot): Notice[] => visibleIn(slots.value, slot, hidden.value, popped.value)
   const popup = computed(() => visibleFor('POPUP').find(n => !popped.value.has(n.id)) ?? null)
 
   function apply(active: ActiveNotices) { enabled.value = active.enabled; slots.value = active.slots; unread.value = active.unread; loadedAt.value = Date.now() }
@@ -44,27 +42,21 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   function stop() {
     generation++; inflight = null; tracker.reset()
     apply({ ...DISABLED, slots: emptySlots() }); loadedAt.value = 0
-    hidden.value = new Set(); popped.value = new Set(); detail.value = null; inbox.value = []
+    hidden.value = new Set(); popped.value = new Set(); detail.value = null
   }
   /** 回到前台时调用：标签页被切回、窗口重新获得焦点。 */
   function wake() { if (document.visibilityState === 'visible' && mayPoll() && loadedAt.value) void refresh() }
 
-  async function loadInbox(size = 10) {
-    const mine = generation
-    try {
-      const page: InboxPage = await announcementApi.list(1, size)
-      if (mine !== generation) return
-      inbox.value = [...page.items.filter(n => !n.read), ...page.items.filter(n => n.read)]
-      unread.value = page.unread
-    } catch { /* 面板里这一组不显示就是了 */ }
-  }
+  /** 处理中心“公告”分组：直接用 /active 的 INBOX 与 read，未读在前。 */
+  const inbox = computed(() => [...slots.value.INBOX.filter(n => !n.read), ...slots.value.INBOX.filter(n => n.read)])
 
-  function markRead(id: string) {
+  /** wasUnread：列表里没有这条时（/notices 页点开）由调用方告知它原来是否未读。 */
+  function markRead(id: string, wasUnread?: boolean) {
     markDemoRead(id)
-    const item = inbox.value.find(n => n.id === id)
-    const wasUnread = item ? !item.read : slots.value.INBOX.some(n => n.id === id)
+    const item = slots.value.INBOX.find(n => n.id === id)
+    const unreadBefore = item ? item.read === false : wasUnread === true
     if (item) item.read = true
-    if (wasUnread) unread.value = Math.max(0, unread.value - 1)
+    if (unreadBefore) unread.value = Math.max(0, unread.value - 1)
   }
   /** 打开详情：上报一次“阅读”（会话内去重），本地先把红点减掉。 */
   function openDetail(notice: Notice, slot: NoticeSlot) {
@@ -74,7 +66,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   function closeDetail() { detail.value = null }
   function reportRead(notice: Notice, slot: NoticeSlot) {
     tracker.track({ id: notice.id, contentVersion: notice.contentVersion, slot, type: 'READ' })
-    markRead(notice.id)
+    markRead(notice.id, (notice as { read?: boolean }).read === false)
   }
   function impression(notice: Notice, slot: NoticeSlot) { tracker.track({ id: notice.id, contentVersion: notice.contentVersion, slot, type: 'IMPRESSION' }) }
   function click(notice: Notice, slot: NoticeSlot) { tracker.track({ id: notice.id, contentVersion: notice.contentVersion, slot, type: 'CLICK' }) }
@@ -85,5 +77,5 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   }
   function markPopped(notice: Notice) { popped.value = new Set(popped.value).add(notice.id) }
 
-  return { enabled, slots, unread, hidden, detail, inbox, popup, visibleFor, refresh, start, stop, wake, loadInbox, markRead, openDetail, closeDetail, reportRead, impression, click, dismiss, markPopped }
+  return { enabled, slots, unread, hidden, detail, inbox, popup, visibleFor, refresh, start, stop, wake, markRead, openDetail, closeDetail, reportRead, impression, click, dismiss, markPopped }
 })

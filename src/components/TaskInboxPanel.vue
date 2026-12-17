@@ -19,10 +19,9 @@ const emit = defineEmits<{ visit: [entry: WaitingEntry]; go: [path: string]; not
 // Notifications (likely duplicates, scan results): unread first, a few recent read ones after.
 const notices = useNotificationStore()
 const shownNotices = computed(() => [...notices.unreadItems, ...notices.items.filter(item => item.read).slice(0, Math.max(0, 3 - notices.unreadItems.length))].slice(0, 8))
-// 公告（server#321）：最多 3 条，未读在前，底部“全部公告”进 /notices；打开面板时才拉一次。
+// 公告（server#321）：最多 3 条，未读在前（/active 的 INBOX 与 read），底部“全部公告”进 /notices。
 const announcements = useAnnouncementStore()
 const shownAnnouncements = computed(() => announcements.enabled ? announcements.inbox.slice(0, 3) : [])
-watch(() => props.open, visible => { if (visible && announcements.enabled) void announcements.loadInbox() })
 const noticeIcon = (item: ClosetNotification) => item.kind.startsWith('DUPLICATE') ? CopyOutlined : BellOutlined
 // Server-side history, so the panel also replaces the old standalone task-record link.
 const history = ref<ClosetTask[] | null>(null), historyError = ref(false)

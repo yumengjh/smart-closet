@@ -8,7 +8,7 @@ import {
 import { createTracker, dedupeKey } from '../src/announcements/tracker.ts'
 
 const notice = (id: string, slot: Notice['slot'] = 'TODAY_BANNER', extra: Partial<Notice> = {}): Notice => ({
-  id, contentVersion: 1, level: 'INFO', title: `标题${id}`, summary: null, body: null, imageUrl: null, thumbUrl: null, action: null, closable: true, slot, startsAtMs: 0, endsAtMs: 0, ...extra,
+  id, contentVersion: 1, level: 'INFO', title: `标题${id}`, summary: null, body: null, imageUrl: null, thumbUrl: null, action: null, closable: true, slot, frequency: null, startsAtMs: 0, endsAtMs: 0, ...extra,
 })
 const memory = () => { const map = new Map<string, string>(); return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v) } } }
 
@@ -75,19 +75,46 @@ test('取数节奏：10 分钟内不重拉', () => {
   assert.equal(shouldRefresh(REFRESH_MS + 5, 5), true)
 })
 
-test('同一屏不重复：弹窗 > 顶部条 > 横幅，消息中心不参与', () => {
+test('同一屏不重复：只有弹窗真的弹出过的才让位；顶部条 > 横幅；消息中心不参与', () => {
   const slots = emptySlots()
   slots.POPUP = [notice('p', 'POPUP')]
   slots.TOP_BAR = [notice('p', 'TOP_BAR'), notice('b', 'TOP_BAR')]
   slots.TODAY_BANNER = [notice('p'), notice('b'), notice('t')]
   slots.TRY_BANNER = [notice('b', 'TRY_BANNER'), notice('u', 'TRY_BANNER')]
   slots.INBOX = [notice('p', 'INBOX'), notice('b', 'INBOX')]
-  const out = dedupeSlots(slots)
-  assert.deepEqual(out.POPUP.map(n => n.id), ['p'])
+  // 弹窗没弹出（比如被新手指引挡了）：p 在顶部条照常显示，并且仍让横幅里的 p 让位给顶部条
+  const skipped = dedupeSlots(slots)
+  assert.deepEqual(skipped.POPUP.map(n => n.id), ['p'])
+  assert.deepEqual(skipped.TOP_BAR.map(n => n.id), ['p', 'b'])
+  assert.deepEqual(skipped.TODAY_BANNER.map(n => n.id), ['t'])
+  assert.deepEqual(skipped.TRY_BANNER.map(n => n.id), ['u'])
+  // 弹窗真的弹出了 p：顶部条和横幅都不再出现 p
+  const out = dedupeSlots(slots, new Set(['p']))
   assert.deepEqual(out.TOP_BAR.map(n => n.id), ['b'])
   assert.deepEqual(out.TODAY_BANNER.map(n => n.id), ['t'])
-  assert.deepEqual(out.TRY_BANNER.map(n => n.id), ['u'])
   assert.deepEqual(out.INBOX.map(n => n.id), ['p', 'b'])
+  assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set(), new Set(['p'])).map(n => n.id), ['b'])
+  assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set()).map(n => n.id), ['p'])
+})
+
+test('契约增补：公告项带 frequency，INBOX 项带 read', () => {
+  const a = normalizeActive({ enabled: true, slots: { POPUP: [{ ...notice('a', 'POPUP'), frequency: 'ONCE' }], TODAY_BANNER: [{ ...notice('b'), frequency: 'BAD' }], INBOX: [{ ...notice('c', 'INBOX'), frequency: null, read: false }, { ...notice('d', 'INBOX'), read: true }] }, unread: 1 })
+  assert.equal(a.slots.POPUP[0].frequency, 'ONCE')
+  assert.equal(a.slots.TODAY_BANNER[0].frequency, null, '不认识的频率当没给')
+  assert.deepEqual(a.slots.INBOX.map(n => n.read), [false, true])
+  assert.equal(a.slots.POPUP[0].read, undefined)
+})
+
+test('登录页按公告自带的 frequency 在本机判断，缺省每次打开', () => {
+  const now = Date.UTC(2026, 11, 17, 3), today = { day: shanghaiDay(now) }
+  const mem = (n: Notice, r: object) => ({ [`${n.id}:${n.contentVersion}`]: r })
+  const once = notice('o', 'LOGIN', { frequency: 'ONCE' }), daily = notice('d', 'LOGIN', { frequency: 'DAILY' }), until = notice('u', 'LOGIN', { frequency: 'UNTIL_CLOSED' }), every = notice('e', 'LOGIN', { frequency: 'EVERY_OPEN' })
+  assert.equal(loginVisible(once, mem(once, today), now), false)
+  assert.equal(loginVisible(daily, mem(daily, today), now), false)
+  assert.equal(loginVisible(daily, mem(daily, today), now + 86_400_000), true)
+  assert.equal(loginVisible(until, mem(until, { dismissed: true }), now), false)
+  assert.equal(loginVisible(every, mem(every, { ...today, dismissed: true }), now), true)
+  assert.equal(loginVisible(notice('n', 'LOGIN'), mem(notice('n', 'LOGIN'), { ...today, dismissed: true }), now), true, '缺省每次打开')
 })
 
 test('位置里显示哪些：关掉的不再出现、弹窗与顶部条只 1 条、横幅最多 3 条，服务端排序不动', () => {

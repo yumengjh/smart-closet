@@ -24,17 +24,23 @@ export type Notice = {
   action: NoticeAction | null
   closable: boolean
   slot: NoticeSlot
+  /** 该位置的生效频率；INBOX 为 null。服务端没给时按 EVERY_OPEN。 */
+  frequency: NoticeFrequency | null
+  /** 只有消息中心（INBOX）的项带：是否已读。 */
+  read?: boolean
   startsAtMs: number
   endsAtMs: number
 }
 /** 消息中心列表与详情多出的两个字段。 */
 export type InboxNotice = Notice & { read: boolean; ended: boolean }
+/** /active 的 INBOX 项带 read。 */
 export type ActiveNotices = { enabled: boolean; slots: Record<ActiveSlot, Notice[]>; unread: number; popupToday: boolean }
 export type NoticeEvent = { id: string; contentVersion: number; slot: NoticeSlot; type: NoticeEventType }
 
 export const emptySlots = (): Record<ActiveSlot, Notice[]> => ({ POPUP: [], TOP_BAR: [], TODAY_BANNER: [], TRY_BANNER: [], INBOX: [] })
 export const DISABLED: ActiveNotices = { enabled: false, slots: emptySlots(), unread: 0, popupToday: false }
 
+const FREQUENCIES: readonly string[] = ['ONCE', 'DAILY', 'EVERY_OPEN', 'UNTIL_CLOSED']
 const LEVELS: readonly string[] = ['INFO', 'FEATURE', 'EVENT', 'IMPORTANT']
 const LEVEL_LABEL: Record<NoticeLevel, string> = { INFO: '', FEATURE: '新功能', EVENT: '活动', IMPORTANT: '重要' }
 /** 小标签文字；一般公告不显示标签。 */
@@ -50,7 +56,8 @@ function asNotice(raw: unknown, slot: NoticeSlot): Notice | null {
   return {
     id: r.id, contentVersion: Number(r.contentVersion) || 1, level: LEVELS.includes(String(r.level)) ? r.level as NoticeLevel : 'INFO',
     title: r.title, summary: r.summary || null, body: r.body || null, imageUrl: r.imageUrl || null, thumbUrl: r.thumbUrl || null,
-    action, closable: r.closable !== false, slot, startsAtMs: Number(r.startsAtMs) || 0, endsAtMs: Number(r.endsAtMs) || 0,
+    action, closable: r.closable !== false, slot, frequency: FREQUENCIES.includes(String(r.frequency)) ? r.frequency as NoticeFrequency : null,
+    ...(slot === 'INBOX' && typeof r.read === 'boolean' ? { read: r.read } : {}), startsAtMs: Number(r.startsAtMs) || 0, endsAtMs: Number(r.endsAtMs) || 0,
   }
 }
 export function toNotice(raw: unknown, slot: NoticeSlot = 'INBOX'): Notice | null { return asNotice(raw, (raw as Notice | null)?.slot ?? slot) }
@@ -124,28 +131,29 @@ export const shouldRefresh = (now: number, loadedAt: number, ttl = REFRESH_MS): 
 export const hiddenKey = (slot: NoticeSlot, id: string, version: number) => `${slot}|${id}|${version}`
 
 /**
- * 同一屏不重复（4.3）：一条公告投了多个位置时，只在优先的位置出现——弹窗 > 顶部条 > 横幅；消息中心不参与。
+ * 同一屏不重复（4.3）：一条公告投了多个位置时，只在优先的位置出现——弹窗（真的弹出过）> 顶部条 > 横幅；消息中心不参与。
  * 只在当前页面会话内去重，下次打开照服务端的频率规则。
  */
-export function dedupeSlots(slots: Record<ActiveSlot, Notice[]>): Record<ActiveSlot, Notice[]> {
-  const taken = new Set<string>()
+export function dedupeSlots(slots: Record<ActiveSlot, Notice[]>, popped: ReadonlySet<string> = new Set()): Record<ActiveSlot, Notice[]> {
+  // 只有弹窗真的弹出过的公告才让位；因 A9 被跳过、没弹出的，顶部条和横幅照常显示。
+  const taken = new Set<string>(popped)
   const keep = (items: Notice[]) => items.filter(n => !taken.has(n.id))
   const claim = (items: Notice[]) => { for (const n of items) taken.add(n.id) }
-  const popup = slots.POPUP; claim(popup)
+  const popup = slots.POPUP
   const bar = keep(slots.TOP_BAR); claim(bar)
   const today = keep(slots.TODAY_BANNER), tryHub = keep(slots.TRY_BANNER)
   return { POPUP: popup, TOP_BAR: bar, TODAY_BANNER: today, TRY_BANNER: tryHub, INBOX: slots.INBOX }
 }
 /** 去掉这次会话里已经点 × 关掉的；再按位置上限截断（横幅最多 3，弹窗与顶部条 1）。 */
-export function visibleIn(slots: Record<ActiveSlot, Notice[]>, slot: ActiveSlot, hidden: ReadonlySet<string>): Notice[] {
-  const items = dedupeSlots(slots)[slot].filter(n => !hidden.has(hiddenKey(slot, n.id, n.contentVersion)))
+export function visibleIn(slots: Record<ActiveSlot, Notice[]>, slot: ActiveSlot, hidden: ReadonlySet<string>, popped: ReadonlySet<string> = new Set()): Notice[] {
+  const items = dedupeSlots(slots, popped)[slot].filter(n => !hidden.has(hiddenKey(slot, n.id, n.contentVersion)))
   return slot === 'POPUP' || slot === 'TOP_BAR' ? items.slice(0, 1) : slot === 'INBOX' ? items : items.slice(0, BANNER_MAX)
 }
 
 // ---- 登录页：没有服务端记录，频率由浏览器 localStorage 记（4.4，键 yuda.notice.v1）
 
 export const LOGIN_KEY = 'yuda.notice.v1'
-/** 登录页的默认频率是“每次打开”；公开接口不带频率，浏览器按这个判断。 */
+/** 服务端没给 frequency 时登录页按“每次打开”。 */
 export const LOGIN_FREQUENCY: NoticeFrequency = 'EVERY_OPEN'
 export type LoginRecord = { day?: string; dismissed?: boolean }
 export type LoginMemory = Record<string, LoginRecord>
@@ -172,7 +180,7 @@ export function passesFrequency(frequency: NoticeFrequency, record: LoginRecord 
     default: return true
   }
 }
-export function loginVisible(n: Notice, memory: LoginMemory, nowMs: number, frequency: NoticeFrequency = LOGIN_FREQUENCY): boolean {
+export function loginVisible(n: Notice, memory: LoginMemory, nowMs: number, frequency: NoticeFrequency = n.frequency ?? LOGIN_FREQUENCY): boolean {
   return passesFrequency(frequency, memory[loginKeyOf(n)], nowMs)
 }
 export const loginShown = (n: Notice, nowMs: number): LoginRecord => ({ ...(readLoginMemory()[loginKeyOf(n)] ?? {}), day: shanghaiDay(nowMs) })
