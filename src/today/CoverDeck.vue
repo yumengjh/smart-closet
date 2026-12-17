@@ -11,7 +11,8 @@ import { haptic } from '../services/celebrate'
 import { coverTint, stampOpacity, swipeOutcome } from './deck'
 import { track } from '../services/analytics'
 
-const props = defineProps<{ outfits: RecommendedOutfit[]; index: number; busy?: boolean }>()
+// guest：游客版今天页复用这副卡片（鱼搭 #322）——不发 /api/t 的埋点（游客埋点由页面自己报），文案改成“想穿”。
+const props = defineProps<{ outfits: RecommendedOutfit[]; index: number; busy?: boolean; guest?: boolean }>()
 const emit = defineEmits<{ wear: [outfit: RecommendedOutfit, el: HTMLElement | null, via: 'swipe' | 'button']; skip: [outfit: RecommendedOutfit]; open: [outfit: RecommendedOutfit]; save: [outfit: RecommendedOutfit] }>()
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -64,7 +65,7 @@ async function fling(direction: 1 | -1, via: 'swipe' | 'button' = 'button') {
   const outfit = current.value, el = topCard()
   if (!outfit || flinging.value) return
   flinging.value = true
-  if (via === 'swipe') track('today_swipe', { dir: direction > 0 ? 'right' : 'left' }) // 只计数，不是推荐反馈（server#279）
+  if (via === 'swipe' && !props.guest) track('today_swipe', { dir: direction > 0 ? 'right' : 'left' }) // 只计数，不是推荐反馈（server#279）
   dx.value = direction * 140
   try {
     if (el) {
@@ -103,7 +104,7 @@ onUnmounted(() => window.removeEventListener('blur', cancel))
         class="cover-card" :data-depth="card.depth" :style="{ zIndex: 3 - card.depth }" :aria-hidden="card.depth > 0 || undefined"
         @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel">
         <template v-if="card.depth === 0">
-          <span class="cover-stamp yes" :style="{ opacity: stampOpacity(dx, 1) }" aria-hidden="true"><CheckOutlined /> 就穿它</span>
+          <span class="cover-stamp yes" :style="{ opacity: stampOpacity(dx, 1) }" aria-hidden="true"><CheckOutlined /> {{ guest ? '想穿' : '就穿它' }}</span>
           <span class="cover-stamp no" :style="{ opacity: stampOpacity(dx, -1) }" aria-hidden="true">换一套</span>
         </template>
         <div class="cover-photo" :style="{ '--tint': tint(card.outfit) }">
@@ -118,7 +119,7 @@ onUnmounted(() => window.removeEventListener('blur', cancel))
     </div>
     <div class="cover-actions">
       <a-button size="large" class="cover-skip" :disabled="!current || busy" @click="fling(-1)"><SwapOutlined /> 换一套</a-button>
-      <a-button ref="heart" type="primary" size="large" class="cover-wear" :disabled="!current || busy" @click="fling(1)"><CheckOutlined /> 就穿这套</a-button>
+      <a-button ref="heart" type="primary" size="large" class="cover-wear" :disabled="!current || busy" @click="fling(1)"><CheckOutlined /> {{ guest ? '想穿这套' : '就穿这套' }}</a-button>
     </div>
     <p class="cover-hint">左右滑动也可以 · 换一套不花点数</p>
   </div>
