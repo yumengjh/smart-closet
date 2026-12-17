@@ -59,7 +59,7 @@ export const announcementApi = {
   get: async (id: string): Promise<InboxNotice | null> => {
     if (usingMocks) return demoInbox().find(n => n.id === id) ?? null
     const raw = await orDisabled(() => request<unknown>(`/api/announcements/${encodeURIComponent(id)}`), null)
-    const n = raw && toInboxNotice(raw)
+    const n = raw === null ? null : toInboxNotice(raw)
     return n ? withUrls(n) : null
   },
   /** 上报行为；服务端返回 204。keepalive 用于页面隐藏时补发。 */
