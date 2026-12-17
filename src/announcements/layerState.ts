@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-/** 公告浮层（弹窗、详情）的共享状态：数量用来让顶部横幅暂停滚动，栈顶才响应 Esc，滚动锁按次数还原。 */
+/** 公告浮层（详情）的共享状态：数量用来让顶部横幅暂停滚动，栈顶才响应 Esc，滚动锁按次数还原。 */
 export const openLayers = ref(0)
 const stack: symbol[] = []
 let savedOverflow: string | null = null

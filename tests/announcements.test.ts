@@ -3,33 +3,34 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import {
-  actionTarget, dedupeSlots, marqueeDuration, marqueeHoldRatio, noticeDayText, detectPlatform, emptySlots, hiddenKey, levelLabel, loginVisible, noticeSummary, normalizeActive, parseBody,
-  passesFrequency, popupDecision, readLoginMemory, shanghaiDay, shouldRefresh, toInboxNotice, visibleIn, writeLoginMemory, LOGIN_KEY, REFRESH_MS,
-  type Notice, type NoticeEvent, type PopupContext,
+  actionTarget, marqueeDuration, marqueeHoldRatio, noticeDayText, detectPlatform, emptySlots, hiddenKey, levelLabel, loginVisible, noticeSummary, normalizeActive, parseBody,
+  passesFrequency, readLoginMemory, shanghaiDay, shouldRefresh, toInboxNotice, visibleIn, writeLoginMemory, LOGIN_KEY, REFRESH_MS,
+  type Notice, type NoticeEvent,
 } from '../src/announcements/slots.ts'
 import { createTracker, dedupeKey } from '../src/announcements/tracker.ts'
 
-const notice = (id: string, slot: Notice['slot'] = 'TODAY_BANNER', extra: Partial<Notice> = {}): Notice => ({
+const notice = (id: string, slot: Notice['slot'] = 'TOP_BAR', extra: Partial<Notice> = {}): Notice => ({
   id, contentVersion: 1, level: 'INFO', title: `标题${id}`, summary: null, body: null, imageUrl: null, thumbUrl: null, action: null, closable: true, slot, frequency: null, startsAtMs: 0, endsAtMs: 0, ...extra,
 })
 const memory = () => { const map = new Map<string, string>(); return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v) } } }
 
-test('active 响应：缺的位置补空、坏条目丢掉、总开关关闭当没有', () => {
-  const n = normalizeActive({ enabled: true, slots: { POPUP: [notice('a', 'POPUP'), { nope: 1 }], TODAY_BANNER: 'x' }, unread: 2, popupToday: true })
+test('active 响应：缺的位置补空、坏条目丢掉、总开关关闭当没有，旧位置和 popupToday 不再认', () => {
+  const n = normalizeActive({ enabled: true, slots: { TOP_BAR: [notice('a', 'TOP_BAR'), { nope: 1 }], INBOX: 'x', POPUP: [notice('p')], TODAY_BANNER: [notice('t')] }, unread: 2, popupToday: true })
   assert.equal(n.enabled, true)
-  assert.deepEqual(Object.keys(n.slots).sort(), ['INBOX', 'POPUP', 'TODAY_BANNER', 'TOP_BAR', 'TRY_BANNER'])
-  assert.equal(n.slots.POPUP.length, 1)
-  assert.deepEqual(n.slots.TODAY_BANNER, [])
+  assert.deepEqual(Object.keys(n.slots).sort(), ['INBOX', 'TOP_BAR'])
+  assert.equal(n.slots.TOP_BAR.length, 1)
+  assert.deepEqual(n.slots.INBOX, [])
   assert.equal(n.unread, 2)
+  assert.equal('popupToday' in n, false)
   assert.equal(normalizeActive(null).enabled, false)
-  assert.equal(normalizeActive({ enabled: false, slots: { POPUP: [notice('a')] } }).slots.POPUP.length, 0)
+  assert.equal(normalizeActive({ enabled: false, slots: { TOP_BAR: [notice('a')] } }).slots.TOP_BAR.length, 0)
   // 条目里没有按钮文字时用默认“去看看”，未知级别按一般公告
-  const odd = normalizeActive({ enabled: true, slots: { POPUP: [{ ...notice('b', 'POPUP'), level: 'WHAT', action: { text: '', url: '/try' } }] } }).slots.POPUP[0]
+  const odd = normalizeActive({ enabled: true, slots: { TOP_BAR: [{ ...notice('b', 'TOP_BAR'), level: 'WHAT', action: { text: '', url: '/try' } }] } }).slots.TOP_BAR[0]
   assert.equal(odd.level, 'INFO'); assert.equal(odd.action?.text, '去看看')
 })
 
 test('列表项带 read 与 ended，slot 固定为 INBOX', () => {
-  const item = toInboxNotice({ ...notice('x', 'TODAY_BANNER'), read: true, ended: true })
+  const item = toInboxNotice({ ...notice('x', 'TOP_BAR'), read: true, ended: true })
   assert.equal(item?.slot, 'INBOX'); assert.equal(item?.read, true); assert.equal(item?.ended, true)
   assert.equal(toInboxNotice({ title: '没有 id' }), null)
 })
@@ -77,34 +78,12 @@ test('取数节奏：10 分钟内不重拉', () => {
   assert.equal(shouldRefresh(REFRESH_MS + 5, 5), true)
 })
 
-test('同一屏不重复：只有弹窗真的弹出过的才让位；顶部条 > 横幅；消息中心不参与', () => {
-  const slots = emptySlots()
-  slots.POPUP = [notice('p', 'POPUP')]
-  slots.TOP_BAR = [notice('p', 'TOP_BAR'), notice('b', 'TOP_BAR')]
-  slots.TODAY_BANNER = [notice('p'), notice('b'), notice('t')]
-  slots.TRY_BANNER = [notice('b', 'TRY_BANNER'), notice('u', 'TRY_BANNER')]
-  slots.INBOX = [notice('p', 'INBOX'), notice('b', 'INBOX')]
-  // 弹窗没弹出（比如被新手指引挡了）：p 在顶部条照常显示，并且仍让横幅里的 p 让位给顶部条
-  const skipped = dedupeSlots(slots)
-  assert.deepEqual(skipped.POPUP.map(n => n.id), ['p'])
-  assert.deepEqual(skipped.TOP_BAR.map(n => n.id), ['p', 'b'])
-  assert.deepEqual(skipped.TODAY_BANNER.map(n => n.id), ['t'])
-  assert.deepEqual(skipped.TRY_BANNER.map(n => n.id), ['u'])
-  // 弹窗真的弹出了 p：顶部条和横幅都不再出现 p
-  const out = dedupeSlots(slots, new Set(['p']))
-  assert.deepEqual(out.TOP_BAR.map(n => n.id), ['b'])
-  assert.deepEqual(out.TODAY_BANNER.map(n => n.id), ['t'])
-  assert.deepEqual(out.INBOX.map(n => n.id), ['p', 'b'])
-  assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set(), new Set(['p'])).map(n => n.id), ['b'])
-  assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set()).map(n => n.id), ['p', 'b'])
-})
-
 test('契约增补：公告项带 frequency，INBOX 项带 read', () => {
-  const a = normalizeActive({ enabled: true, slots: { POPUP: [{ ...notice('a', 'POPUP'), frequency: 'ONCE' }], TODAY_BANNER: [{ ...notice('b'), frequency: 'BAD' }], INBOX: [{ ...notice('c', 'INBOX'), frequency: null, read: false }, { ...notice('d', 'INBOX'), read: true }] }, unread: 1 })
-  assert.equal(a.slots.POPUP[0].frequency, 'ONCE')
-  assert.equal(a.slots.TODAY_BANNER[0].frequency, null, '不认识的频率当没给')
+  const a = normalizeActive({ enabled: true, slots: { TOP_BAR: [{ ...notice('a', 'TOP_BAR'), frequency: 'ONCE' }, { ...notice('b'), frequency: 'BAD' }], INBOX: [{ ...notice('c', 'INBOX'), frequency: null, read: false }, { ...notice('d', 'INBOX'), read: true }] }, unread: 1 })
+  assert.equal(a.slots.TOP_BAR[0].frequency, 'ONCE')
+  assert.equal(a.slots.TOP_BAR[1].frequency, null, '不认识的频率当没给')
   assert.deepEqual(a.slots.INBOX.map(n => n.read), [false, true])
-  assert.equal(a.slots.POPUP[0].read, undefined)
+  assert.equal(a.slots.TOP_BAR[0].read, undefined)
 })
 
 test('登录页按公告自带的 frequency 在本机判断，缺省每次打开', () => {
@@ -119,24 +98,20 @@ test('登录页按公告自带的 frequency 在本机判断，缺省每次打开
   assert.equal(loginVisible(notice('n', 'LOGIN'), mem(notice('n', 'LOGIN'), { ...today, dismissed: true }), now), true, '缺省每次打开')
 })
 
-test('位置里显示哪些：关掉的不再出现、弹窗只 1 条、顶部条与横幅最多 3 条，服务端排序不动', () => {
+test('位置里显示哪些：关掉的不再出现、顶部横幅最多 3 条、消息中心不截，服务端排序不动', () => {
   const slots = emptySlots()
-  slots.TOP_BAR = [notice('a', 'TOP_BAR'), notice('b', 'TOP_BAR')]
-  slots.TODAY_BANNER = ['1', '2', '3', '4'].map(id => notice(id))
   const none = new Set<string>()
+  slots.TOP_BAR = [notice('a', 'TOP_BAR'), notice('b', 'TOP_BAR')]
   assert.deepEqual(visibleIn(slots, 'TOP_BAR', none).map(n => n.id), ['a', 'b'])
-  slots.POPUP = [notice('x', 'POPUP'), notice('y', 'POPUP')]
-  assert.deepEqual(visibleIn(slots, 'POPUP', none).map(n => n.id), ['x'])
   slots.TOP_BAR = ['a', 'b', 'c', 'd'].map(id => notice(id, 'TOP_BAR'))
   assert.deepEqual(visibleIn(slots, 'TOP_BAR', none).map(n => n.id), ['a', 'b', 'c'])
-  slots.TOP_BAR = [notice('a', 'TOP_BAR'), notice('b', 'TOP_BAR')]
-  assert.deepEqual(visibleIn(slots, 'TODAY_BANNER', none).map(n => n.id), ['1', '2', '3'])
-  const hidden = new Set([hiddenKey('TODAY_BANNER', '1', 1), hiddenKey('TOP_BAR', 'a', 1)])
-  assert.deepEqual(visibleIn(slots, 'TODAY_BANNER', hidden).map(n => n.id), ['2', '3', '4'])
-  assert.deepEqual(visibleIn(slots, 'TOP_BAR', hidden).map(n => n.id), ['b'])
+  const hidden = new Set([hiddenKey('TOP_BAR', 'a', 1)])
+  assert.deepEqual(visibleIn(slots, 'TOP_BAR', hidden).map(n => n.id), ['b', 'c', 'd'])
+  slots.INBOX = ['1', '2', '3', '4'].map(id => notice(id, 'INBOX'))
+  assert.equal(visibleIn(slots, 'INBOX', hidden).length, 4)
   // 内容版本变了（重新提醒）就是新的一条，之前的关闭不算数
-  slots.TODAY_BANNER = [notice('1', 'TODAY_BANNER', { contentVersion: 2 })]
-  assert.equal(visibleIn(slots, 'TODAY_BANNER', hidden).length, 1)
+  slots.TOP_BAR = [notice('a', 'TOP_BAR', { contentVersion: 2 })]
+  assert.equal(visibleIn(slots, 'TOP_BAR', hidden).length, 1)
 })
 
 test('四种频率（登录页在浏览器里按它判断）', () => {
@@ -168,20 +143,7 @@ test('登录页本机记录：键 yuda.notice.v1，只留当前一条，存储�
   assert.deepEqual(readLoginMemory(broken), {}); assert.doesNotThrow(() => writeLoginMemory(n, {}, broken))
 })
 
-test('A9 弹窗先后：强制更新、改密码、新手指引、首次体验都不在场才弹，不排队', () => {
-  const free: PopupContext = { pathAllowed: true, updateRequired: false, accountStale: false, passwordRequired: false, guideSeen: true, guideRunning: false, guideHeld: false }
-  assert.equal(popupDecision(free), 'go')
-  assert.equal(popupDecision({ ...free, updateRequired: true }), 'skip')
-  assert.equal(popupDecision({ ...free, accountStale: true }), 'skip')
-  assert.equal(popupDecision({ ...free, passwordRequired: true }), 'skip')
-  assert.equal(popupDecision({ ...free, guideSeen: false }), 'skip', '导览马上要弹')
-  assert.equal(popupDecision({ ...free, guideRunning: true }), 'skip')
-  assert.equal(popupDecision({ ...free, guideHeld: true }), 'skip', '衣柜页“常见单品”引导')
-  assert.equal(popupDecision({ ...free, pathAllowed: false }), 'wait', '首次体验等页面离开后再说')
-  assert.equal(popupDecision({ ...free, pathAllowed: false, updateRequired: true }), 'skip')
-})
-
-const event = (type: NoticeEvent['type'], id = 'a', slot: NoticeEvent['slot'] = 'TODAY_BANNER', contentVersion = 1): NoticeEvent => ({ id, contentVersion, slot, type })
+const event = (type: NoticeEvent['type'], id = 'a', slot: NoticeEvent['slot'] = 'TOP_BAR', contentVersion = 1): NoticeEvent => ({ id, contentVersion, slot, type })
 function harness(overrides: { enabled?: () => boolean; signedIn?: () => boolean; fail?: boolean } = {}) {
   const sent: { platform: string; events: NoticeEvent[]; keepalive: boolean }[] = []
   const timers: { run: () => void; ms: number; live: boolean }[] = []
@@ -200,8 +162,8 @@ test('上报去重：曝光按位置、阅读按公告、关闭按位置、点�
   const { tracker } = harness()
   assert.equal(tracker.track(event('IMPRESSION')), true)
   assert.equal(tracker.track(event('IMPRESSION')), false)
-  assert.equal(tracker.track(event('IMPRESSION', 'a', 'POPUP')), true, '另一个位置的曝光单独算')
-  assert.equal(tracker.track(event('IMPRESSION', 'a', 'TODAY_BANNER', 2)), true, '新内容版本重新算')
+  assert.equal(tracker.track(event('IMPRESSION', 'a', 'LOGIN')), true, '另一个位置的曝光单独算')
+  assert.equal(tracker.track(event('IMPRESSION', 'a', 'TOP_BAR', 2)), true, '新内容版本重新算')
   assert.equal(tracker.track(event('READ')), true)
   assert.equal(tracker.track(event('READ', 'a', 'INBOX')), false, '同一条公告的阅读一个会话一次')
   assert.equal(tracker.track(event('DISMISS')), true)
@@ -245,7 +207,7 @@ test('管理员页面与未登录：不记；未登录只报登录页位置', ()
   const off = harness({ enabled: () => false })
   assert.equal(off.tracker.track(event('IMPRESSION')), false); assert.equal(off.tracker.pending(), 0)
   const anon = harness({ signedIn: () => false })
-  assert.equal(anon.tracker.track(event('IMPRESSION', 'a', 'TODAY_BANNER')), false)
+  assert.equal(anon.tracker.track(event('IMPRESSION', 'a', 'TOP_BAR')), false)
   assert.equal(anon.tracker.track(event('IMPRESSION', 'l', 'LOGIN')), true)
 })
 

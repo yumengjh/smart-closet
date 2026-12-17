@@ -35,7 +35,6 @@ import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
 import { APP_UPDATE_REQUIRED_EVENT, isAppUpdateRequired } from '../services/clientFetch'
 import NoticeTicker from '../announcements/NoticeTicker.vue'
 import NoticeDetail from '../announcements/NoticeDetail.vue'
-import NoticePopup from '../announcements/NoticePopup.vue'
 import { useAnnouncementStore } from '../announcements/store'
 
 const route = useRoute()
@@ -283,7 +282,6 @@ async function signOut() {
           <WaitingStarted v-if="!closet.user?.mustChangePassword" /><RenderSendOff v-if="!closet.user?.mustChangePassword" />
           <AssistantPanel v-if="!closet.user?.mustChangePassword" :key="closet.user?.username" :suspended="tryonRoute && tryonNarrow" />
           <GuideTour v-if="!closet.user?.mustChangePassword" />
-          <NoticePopup v-if="!closet.user?.mustChangePassword" :update-required="updateRequired" :account-stale="accountStale" />
           <NoticeDetail v-if="!closet.user?.mustChangePassword" />
         </main>
         <!-- 底部悬浮胶囊：所有宽度共用。桌面按 order 排，手机按 --mobile-order 排（＋ 在正中）。 -->

@@ -4,7 +4,7 @@ import './notice.css'
 import { isTopLayer, popLayer, pushLayer } from './layerState'
 
 /**
- * 公告浮层底座（弹窗与详情共用）：Teleport 到 body，遮罩 + 居中卡片（center）或手机底部抽屉（sheet，可下拉关闭）。
+ * 公告浮层底座（详情与登录页详情共用）：Teleport 到 body，遮罩 + 居中卡片（center）或手机底部抽屉（sheet，可下拉关闭）。
  * Esc 与点遮罩只发出 dismiss，算不算“关闭”由使用方决定。打开时聚焦第一个按钮、Tab 在浮层内循环、锁住 body 滚动，关闭后焦点还给原来的元素。
  */
 const props = defineProps<{ open: boolean; variant: 'center' | 'sheet'; labelledby: string; width?: string; maxHeight?: string }>()

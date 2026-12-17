@@ -4,20 +4,20 @@ import './notice.css'
 import NoticeActionButton from './NoticeActionButton.vue'
 import NoticeBody from './NoticeBody.vue'
 import NoticeButton from './NoticeButton.vue'
-import NoticeGlyph from './NoticeGlyph.vue'
 import NoticeLayer from './NoticeLayer.vue'
 import { announcementApi } from './api'
-import { vNoticeImpression } from './impression'
+import NoticeStrip from './NoticeStrip.vue'
 import { currentPlatform, tracker } from './runtime'
 import { LOGIN_FREQUENCY, loginShown, loginVisible, readLoginMemory, writeLoginMemory, actionTarget, type Notice } from './slots'
 
 /**
- * 登录、注册、找回密码页的公告（设计 4.1 LOGIN）：屏幕顶部居中的横幅（用户 2026-12-17 要求，脱离文档流，不挤表单）。
+ * 登录、注册、找回密码页的公告（设计 4.1 LOGIN）：屏幕顶部居中的横幅（脱离文档流，不挤表单），样子与登录后的顶部横幅完全一致（同一个 NoticeStrip，跑马灯、悬浮样式都在里面）。
  * 横幅只显示标题；点开看全文（手机底部抽屉、电脑居中弹窗），点开算“阅读”；× 算关闭。
  * 没登录没有服务端记录，频率由浏览器 localStorage（yuda.notice.v1）记；只有次数没有人数，登录页上报按地址摘要限流。
  */
 const notice = ref<Notice | null>(null)
 const open = ref(false)
+const items = computed(() => notice.value ? [notice.value] : [])
 const hasAction = computed(() => actionTarget(notice.value?.action?.url).kind !== 'none')
 const phoneQuery = window.matchMedia('(max-width: 767px)'), phone = ref(phoneQuery.matches)
 const onMedia = () => { phone.value = phoneQuery.matches }
@@ -39,14 +39,7 @@ function dismiss() {
 <template>
   <Teleport to="body">
     <Transition name="ln-in">
-      <div v-if="notice" v-notice-impression="{ notice, slot: 'LOGIN' }" class="ln" :class="{ important: notice.level === 'IMPORTANT' }" :data-notice-level="notice.level" role="region" aria-label="公告">
-        <button type="button" class="ln-main" @click="show">
-          <span class="ln-icon"><NoticeGlyph :level="notice.level" :size="14" /></span>
-          <span class="ln-title">{{ notice.title }}</span>
-          <svg class="ln-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
-        <button v-if="notice.closable" type="button" class="ln-close" aria-label="关闭这条公告" @click="dismiss"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-      </div>
+      <div v-if="notice" class="ln"><NoticeStrip :items="items" slot-key="LOGIN" @open="show" @dismiss="dismiss" /></div>
     </Transition>
   </Teleport>
   <NoticeLayer :open="open && !!notice" :variant="phone ? 'sheet' : 'center'" labelledby="login-notice-title" width="min(440px, calc(100vw - 40px))" @dismiss="open = false">
@@ -60,15 +53,7 @@ function dismiss() {
   </NoticeLayer>
 </template>
 <style scoped>
-.ln { position: fixed; z-index: 45; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 50%; display: flex; align-items: center; box-sizing: border-box; width: max-content; max-width: min(560px, calc(100vw - 24px)); height: 40px; border-radius: 20px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 10px 28px -14px #00000040; backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); transform: translateX(-50%); }
-.ln.important { background: color-mix(in srgb, var(--warning-bg) 92%, transparent); }
-.ln-main { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px 0 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ln-icon { display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--nt-bg); color: var(--nt-fg); }
-.ln-title { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ln-arrow { flex: none; color: var(--muted-subtle); }
-.ln-close { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 40px; margin-left: -8px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
-.ln-main:focus-visible, .ln-close:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 20px; }
+.ln { position: fixed; z-index: 45; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 50%; width: min(560px, calc(100vw - 24px)); transform: translateX(-50%); }
 .ln-in-enter-active { transition: opacity 320ms var(--notice-out), transform 420ms var(--notice-spring); }
 .ln-in-leave-active { transition: opacity 180ms ease-in, transform 180ms ease-in; }
 .ln-in-enter-from, .ln-in-leave-to { opacity: 0; transform: translate(-50%, -14px) scale(.96); }

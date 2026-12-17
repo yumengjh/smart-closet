@@ -32,7 +32,6 @@ import { shrinkImage } from '../tryon/shrink'
 import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
 import { voiceSupported } from '../tryon/voice'
 import { isNative } from '../services/native'
-import NoticeBanner from '../announcements/NoticeBanner.vue'
 
 const billing = useBillingStore(), processing = useProcessingStore()
 onMounted(() => { void refreshWorks(1) })
@@ -134,7 +133,6 @@ const tips = computed(() => [
 <template>
   <div class="try-hub">
     <PageTitle v-if="mode === 'image'" title="试穿" />
-    <NoticeBanner slot-key="TRY_BANNER" />
     <div class="try-hub-top">
       <a-segmented v-if="liveAvailable" v-model:value="mode" block class="try-hub-switch" :options="[{ value: 'image', label: '做张图' }, { value: 'live', label: '镜头试穿' }]" aria-label="试穿方式" />
       <a-badge :dot="albumBusy" :offset="[-4, 4]" class="try-hub-album"><a-button @click="router.push(ALBUM_PATH)"><PictureOutlined /> 我的图</a-button></a-badge>

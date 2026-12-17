@@ -14,17 +14,14 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   const slots = ref<Record<ActiveSlot, Notice[]>>(emptySlots())
   const unread = ref(0)
   const loadedAt = ref(0)
-  /** 这次会话里点 × 关掉的（位置|公告|版本），横幅、顶部条不再出现；下次打开由服务端按频率决定。 */
+  /** 这次会话里点 × 关掉的（位置|公告|版本），顶部横幅不再出现；下次打开由服务端按频率决定。 */
   const hidden = ref(new Set<string>())
-  /** 弹窗这次会话已经弹过的公告，不再重开。 */
-  const popped = ref(new Set<string>())
   /** 详情（手机底部抽屉、电脑居中弹窗）正在看的公告。 */
   const detail = ref<{ notice: Notice; slot: NoticeSlot } | null>(null)
   let generation = 0
   let inflight: Promise<void> | null = null
 
-  const visibleFor = (slot: ActiveSlot): Notice[] => visibleIn(slots.value, slot, hidden.value, popped.value)
-  const popup = computed(() => visibleFor('POPUP').find(n => !popped.value.has(n.id)) ?? null)
+  const visibleFor = (slot: ActiveSlot): Notice[] => visibleIn(slots.value, slot, hidden.value)
 
   function apply(active: ActiveNotices) { enabled.value = active.enabled; slots.value = active.slots; unread.value = active.unread; loadedAt.value = Date.now() }
 
@@ -42,7 +39,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   function stop() {
     generation++; inflight = null; tracker.reset()
     apply({ ...DISABLED, slots: emptySlots() }); loadedAt.value = 0
-    hidden.value = new Set(); popped.value = new Set(); detail.value = null
+    hidden.value = new Set(); detail.value = null
   }
   /** 回到前台时调用：标签页被切回、窗口重新获得焦点。 */
   function wake() { if (document.visibilityState === 'visible' && mayPoll() && loadedAt.value) void refresh() }
@@ -75,7 +72,6 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     tracker.track({ id: notice.id, contentVersion: notice.contentVersion, slot, type: 'DISMISS' })
     hidden.value = new Set(hidden.value).add(hiddenKey(slot, notice.id, notice.contentVersion))
   }
-  function markPopped(notice: Notice) { popped.value = new Set(popped.value).add(notice.id) }
 
-  return { enabled, slots, unread, hidden, detail, inbox, popup, visibleFor, refresh, start, stop, wake, markRead, openDetail, closeDetail, reportRead, impression, click, dismiss, markPopped }
+  return { enabled, slots, unread, hidden, detail, inbox, visibleFor, refresh, start, stop, wake, markRead, openDetail, closeDetail, reportRead, impression, click, dismiss }
 })

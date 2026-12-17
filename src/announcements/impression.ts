@@ -4,7 +4,7 @@ import type { Notice, NoticeSlot } from './slots'
 
 /**
  * 曝光（设计 5.1）：公告元素至少一半在屏上、持续 1 秒才算一次；页面在后台时不算。
- * 用法：v-notice-impression="{ notice, slot: 'TODAY_BANNER' }"。同一会话同一位置同一公告只报一次由 tracker 去重。
+ * 用法：v-notice-impression="{ notice, slot: 'TOP_BAR' }"。同一会话同一位置同一公告只报一次由 tracker 去重。
  */
 export type ImpressionValue = { notice: Notice; slot: NoticeSlot }
 export const IMPRESSION_MS = 1000

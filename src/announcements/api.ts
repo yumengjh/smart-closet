@@ -19,19 +19,17 @@ async function orDisabled<T>(run: () => Promise<T>, fallback: T): Promise<T> {
 // ---- 演示模式假数据：界面演示不连服务端，公告也用示例（已读、关闭只在内存里）
 const DAY = 86_400_000
 const demoNotice = (id: string, slot: Notice['slot'], extra: Partial<Notice>): Notice => ({
-  id, contentVersion: 1, level: 'INFO', title: '', summary: null, body: null, imageUrl: null, thumbUrl: null, action: null, closable: true, slot, frequency: slot === 'POPUP' ? 'ONCE' : 'UNTIL_CLOSED',
+  id, contentVersion: 1, level: 'INFO', title: '', summary: null, body: null, imageUrl: null, thumbUrl: null, action: null, closable: true, slot, frequency: 'UNTIL_CLOSED',
   startsAtMs: Date.now() - DAY, endsAtMs: Date.now() + 30 * DAY, ...extra,
 })
 const demo = {
-  popup: demoNotice('demo-popup', 'POPUP', { level: 'FEATURE', title: '镜头试穿上线了', summary: '打开摄像头，实时看衣服穿在身上', body: '现在可以在“试穿”里切到镜头试穿。\n\n- 挑一件或一套衣服\n- 点“打开镜头”，对着镜子站好\n\n画面只在试穿时使用。', action: { text: '去看看', url: '/try?mode=live' } }),
-  banner: demoNotice('demo-banner', 'TODAY_BANNER', { level: 'EVENT', title: '本周穿搭打卡', summary: '连续记录 3 天穿搭，看看这个月的日历', body: '在“今天”选一套穿上，日历会替你记下来。', action: { text: '去看看', url: '/calendar' } }),
   bar: demoNotice('demo-bar', 'TOP_BAR', { level: 'IMPORTANT', title: '今晚 23:00 短暂维护', summary: '预计 10 分钟，期间无法保存', body: '维护期间请不要保存搭配。\n\n维护结束后会自动恢复。' }),
 }
 const demoRead = new Set<string>()
-const demoInbox = (): InboxNotice[] => [demo.popup, demo.banner, demo.bar].map(n => ({ ...n, slot: 'INBOX' as const, frequency: null, read: demoRead.has(n.id), ended: false }))
+const demoInbox = (): InboxNotice[] => [demo.bar].map(n => ({ ...n, slot: 'INBOX' as const, frequency: null, read: demoRead.has(n.id), ended: false }))
 const demoActive = (): ActiveNotices => ({
-  enabled: true, slots: { ...emptySlots(), POPUP: [demo.popup], TOP_BAR: [demo.bar], TODAY_BANNER: [demo.banner], INBOX: demoInbox() },
-  unread: demoInbox().filter(n => !n.read).length, popupToday: false,
+  enabled: true, slots: { ...emptySlots(), TOP_BAR: [demo.bar], INBOX: demoInbox() },
+  unread: demoInbox().filter(n => !n.read).length,
 })
 export const markDemoRead = (id: string) => { demoRead.add(id) }
 

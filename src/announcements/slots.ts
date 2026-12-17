@@ -1,10 +1,10 @@
-// 公告的纯逻辑：位置、频率、级别文案、正文分段、按钮目标、跨位置去重、弹窗先后。不碰 DOM、不发请求，便于单测。
+// 公告的纯逻辑：位置、频率、级别文案、正文分段、按钮目标、。不碰 DOM、不发请求，便于单测。
 // 设计见 smart-closet-server docs/design/2026-12-17-公告：投放位置、曝光与阅读统计设计.md；接口形状见 4.1、7 节。
 
-export const NOTICE_SLOTS = ['POPUP', 'TOP_BAR', 'TODAY_BANNER', 'TRY_BANNER', 'LOGIN', 'INBOX'] as const
+export const NOTICE_SLOTS = ['TOP_BAR', 'LOGIN', 'INBOX'] as const
 export type NoticeSlot = typeof NOTICE_SLOTS[number]
 /** /active 返回的位置（没有 LOGIN，登录页走公开接口）。 */
-export const ACTIVE_SLOTS = ['POPUP', 'TOP_BAR', 'TODAY_BANNER', 'TRY_BANNER', 'INBOX'] as const
+export const ACTIVE_SLOTS = ['TOP_BAR', 'INBOX'] as const
 export type ActiveSlot = typeof ACTIVE_SLOTS[number]
 export type NoticeFrequency = 'ONCE' | 'DAILY' | 'EVERY_OPEN' | 'UNTIL_CLOSED'
 export type NoticeLevel = 'INFO' | 'FEATURE' | 'EVENT' | 'IMPORTANT'
@@ -34,11 +34,11 @@ export type Notice = {
 /** 消息中心列表与详情多出的两个字段。 */
 export type InboxNotice = Notice & { read: boolean; ended: boolean }
 /** /active 的 INBOX 项带 read。 */
-export type ActiveNotices = { enabled: boolean; slots: Record<ActiveSlot, Notice[]>; unread: number; popupToday: boolean }
+export type ActiveNotices = { enabled: boolean; slots: Record<ActiveSlot, Notice[]>; unread: number }
 export type NoticeEvent = { id: string; contentVersion: number; slot: NoticeSlot; type: NoticeEventType }
 
-export const emptySlots = (): Record<ActiveSlot, Notice[]> => ({ POPUP: [], TOP_BAR: [], TODAY_BANNER: [], TRY_BANNER: [], INBOX: [] })
-export const DISABLED: ActiveNotices = { enabled: false, slots: emptySlots(), unread: 0, popupToday: false }
+export const emptySlots = (): Record<ActiveSlot, Notice[]> => ({ TOP_BAR: [], INBOX: [] })
+export const DISABLED: ActiveNotices = { enabled: false, slots: emptySlots(), unread: 0 }
 
 const FREQUENCIES: readonly string[] = ['ONCE', 'DAILY', 'EVERY_OPEN', 'UNTIL_CLOSED']
 const LEVELS: readonly string[] = ['INFO', 'FEATURE', 'EVENT', 'IMPORTANT']
@@ -70,11 +70,11 @@ const list = <T>(items: unknown, map: (raw: unknown) => T | null): T[] => Array.
 
 /** 把 /active 的响应整理成固定形状；缺的位置补空数组，坏的条目丢掉。 */
 export function normalizeActive(raw: unknown): ActiveNotices {
-  const r = raw as { enabled?: boolean; slots?: Record<string, unknown>; unread?: number; popupToday?: boolean } | null
+  const r = raw as { enabled?: boolean; slots?: Record<string, unknown>; unread?: number } | null
   if (!r || r.enabled === false) return { ...DISABLED, slots: emptySlots() }
   const slots = emptySlots()
   for (const slot of ACTIVE_SLOTS) slots[slot] = list(r.slots?.[slot], n => asNotice(n, slot))
-  return { enabled: true, slots, unread: Math.max(0, Number(r.unread) || 0), popupToday: r.popupToday === true }
+  return { enabled: true, slots, unread: Math.max(0, Number(r.unread) || 0) }
 }
 
 // ---- 正文：纯文本，空行分段，`- ` 开头为列表（A4）。渲染时只用文本节点，不用 v-html。
@@ -95,7 +95,7 @@ export function parseBody(body: string | null | undefined): BodyBlock[] {
   }
   return blocks
 }
-/** 横幅、顶部条的第二行：有摘要用摘要，没有就取正文第一段截断。 */
+/** 顶部横幅、列表的第二行：有摘要用摘要，没有就取正文第一段截断。 */
 export function noticeSummary(n: Pick<Notice, 'summary' | 'body'>, max = 40): string {
   const source = n.summary || parseBody(n.body).find((b): b is Extract<BodyBlock, { type: 'p' }> => b.type === 'p')?.text || ''
   const text = source.replace(/\s+/g, ' ').trim()
@@ -130,24 +130,10 @@ export const shouldRefresh = (now: number, loadedAt: number, ttl = REFRESH_MS): 
 
 export const hiddenKey = (slot: NoticeSlot, id: string, version: number) => `${slot}|${id}|${version}`
 
-/**
- * 同一屏不重复（4.3）：一条公告投了多个位置时，只在优先的位置出现——弹窗（真的弹出过）> 顶部条 > 横幅；消息中心不参与。
- * 只在当前页面会话内去重，下次打开照服务端的频率规则。
- */
-export function dedupeSlots(slots: Record<ActiveSlot, Notice[]>, popped: ReadonlySet<string> = new Set()): Record<ActiveSlot, Notice[]> {
-  // 只有弹窗真的弹出过的公告才让位；因 A9 被跳过、没弹出的，顶部条和横幅照常显示。
-  const taken = new Set<string>(popped)
-  const keep = (items: Notice[]) => items.filter(n => !taken.has(n.id))
-  const claim = (items: Notice[]) => { for (const n of items) taken.add(n.id) }
-  const popup = slots.POPUP
-  const bar = keep(slots.TOP_BAR); claim(bar)
-  const today = keep(slots.TODAY_BANNER), tryHub = keep(slots.TRY_BANNER)
-  return { POPUP: popup, TOP_BAR: bar, TODAY_BANNER: today, TRY_BANNER: tryHub, INBOX: slots.INBOX }
-}
-/** 去掉这次会话里已经点 × 关掉的；再按位置上限截断（顶部条与横幅最多 3，弹窗 1）。 */
-export function visibleIn(slots: Record<ActiveSlot, Notice[]>, slot: ActiveSlot, hidden: ReadonlySet<string>, popped: ReadonlySet<string> = new Set()): Notice[] {
-  const items = dedupeSlots(slots, popped)[slot].filter(n => !hidden.has(hiddenKey(slot, n.id, n.contentVersion)))
-  return slot === 'POPUP' ? items.slice(0, 1) : slot === 'INBOX' ? items : items.slice(0, BANNER_MAX)
+/** 去掉这次会话里已经点 × 关掉的；再按位置上限截断（顶部横幅最多 3，消息中心不截）。 */
+export function visibleIn(slots: Record<ActiveSlot, Notice[]>, slot: ActiveSlot, hidden: ReadonlySet<string>): Notice[] {
+  const items = slots[slot].filter(n => !hidden.has(hiddenKey(slot, n.id, n.contentVersion)))
+  return slot === 'INBOX' ? items : items.slice(0, BANNER_MAX)
 }
 
 // ---- 登录页：没有服务端记录，频率由浏览器 localStorage 记（4.4，键 yuda.notice.v1）
@@ -185,31 +171,7 @@ export function loginVisible(n: Notice, memory: LoginMemory, nowMs: number, freq
 }
 export const loginShown = (n: Notice, nowMs: number): LoginRecord => ({ ...(readLoginMemory()[loginKeyOf(n)] ?? {}), day: shanghaiDay(nowMs) })
 
-// ---- A9：和其他弹窗的先后。强制更新 > 先改密码 > 新手指引 / 首次体验 > 公告弹窗；
-// 前面的在场时公告弹窗等到下次打开，不排队接着弹。
-
-export const POPUP_DELAY_MS = 1500
-export type PopupContext = {
-  /** 当前页面是否允许弹（与新手指引同一张排除表：/welcome、登录注册、镜头试穿、/admin 不弹）。 */
-  pathAllowed: boolean
-  updateRequired: boolean
-  accountStale: boolean
-  passwordRequired: boolean
-  /** 这个浏览器看过新手指引（yuda.guide.v2）；没看过说明导览马上要弹。 */
-  guideSeen: boolean
-  guideRunning: boolean
-  /** 衣柜页的“常见单品”引导开着。 */
-  guideHeld: boolean
-}
-/** wait：换到允许的页面再说；skip：本次打开不弹了；go：可以弹。 */
-export function popupDecision(c: PopupContext): 'wait' | 'skip' | 'go' {
-  if (c.updateRequired || c.accountStale || c.passwordRequired) return 'skip'
-  if (!c.pathAllowed) return 'wait'
-  if (c.guideRunning || c.guideHeld || !c.guideSeen) return 'skip'
-  return 'go'
-}
-
-// ---- 顶部滚动横幅：标题放不下时横向滚动，每圈开头停一会儿。
+// ---- 横幅（顶部与登录页共用）：标题放不下时横向滚动，每圈开头停一会儿。
 
 export const MARQUEE_GAP_PX = 48
 export const MARQUEE_SPEED = 36
