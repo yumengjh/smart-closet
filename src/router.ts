@@ -7,16 +7,18 @@ import { installRouteProgress } from './composables/useRouteProgress'
 import { page } from './services/analytics'
 import { blockedInApp } from './services/native'
 import { legacyCreation, legacyOotd, legacyWorks } from './try/routes'
+import { gated } from './guest/gate'
+import { useGuestStore } from './guest/store'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     // 打开鱼搭先看哪一页跟随账号（server 设计 2026-12-02-账号偏好）：“/”在 beforeEach 里按偏好跳转。
-    { path: '/', component: () => import('./views/TodayPage.vue') },
-    { path: '/today', component: () => import('./views/TodayPage.vue') },
+    { path: '/', component: gated(() => import('./views/TodayPage.vue'), () => import('./guest/GuestToday.vue')) },
+    { path: '/today', component: gated(() => import('./views/TodayPage.vue'), () => import('./guest/GuestToday.vue')) },
     { path: '/vip', component: () => import('./views/VipPage.vue') },
-    { path: '/try', component: () => import('./views/TryHubPage.vue') },
-    { path: '/try/album', component: () => import('./views/TryAlbumPage.vue') },
+    { path: '/try', component: gated(() => import('./views/TryHubPage.vue'), () => import('./guest/GuestTry.vue')) },
+    { path: '/try/album', component: gated(() => import('./views/TryAlbumPage.vue'), () => import('./guest/GuestTry.vue')) },
     // 试穿与创作合并（server#271）：旧地址保留跳转。
     { path: '/creation', redirect: to => legacyCreation(to.query) },
     { path: '/creation/works', redirect: to => legacyWorks(to.query) },
@@ -28,7 +30,7 @@ export const router = createRouter({
     { path: '/admin', component: () => import('./views/SettingsPage.vue') },
     { path: '/admin/users', component: () => import('./views/AdminUsersPage.vue') },
     { path: '/admin/security-audit', component: () => import('./views/AdminSecurityAuditPage.vue') },
-    { path: '/wardrobe', component: () => import('./views/WardrobePage.vue') },
+    { path: '/wardrobe', component: gated(() => import('./views/WardrobePage.vue'), () => import('./guest/GuestWardrobe.vue')) },
     { path: '/pending', component: () => import('./views/PendingPage.vue') },
     { path: '/tasks', component: () => import('./views/TasksPage.vue') },
     { path: '/outfits', component: () => import('./views/OutfitPage.vue') },
@@ -41,7 +43,9 @@ export const router = createRouter({
     { path: '/notices', component: () => import('./announcements/NoticesPage.vue') },
     { path: '/notices/:id', component: () => import('./announcements/NoticesPage.vue') },
     { path: '/calendar', component: () => import('./views/CalendarPage.vue') },
-    { path: '/settings', component: () => import('./views/SettingsPage.vue') },
+    { path: '/settings', component: gated(() => import('./views/SettingsPage.vue'), () => import('./guest/GuestMe.vue')) },
+    // 游客的试搭页（没登录才有）；已登录的人在 sessionRedirect 里回首页。
+    { path: '/start', component: () => import('./guest/GuestStart.vue') },
     { path: '/batches/:id', component: () => import('./views/BatchPage.vue') },
     { path: '/quick-add', redirect: '/add' },
     { path: '/admin/processing', component: () => import('./views/AdminProcessingPage.vue') },
@@ -87,8 +91,12 @@ router.beforeEach(async (to, from) => {
     }
   }
   await closet.ensureUser()
+  // 游客体验（鱼搭 #322）：没登录时先读开关，开启才放行游客页面；已登录的请求与行为不变。
+  const guest = useGuestStore()
+  if (!closet.user) await guest.ensureStatus()
   if ((to.path === '/admin' || to.path.startsWith('/admin/')) && closet.user && closet.user.role !== 'ADMIN') return '/today'
-  const destination = sessionRedirect(to.path, closet.user)
+  const destination = sessionRedirect(to.path, closet.user, !closet.user && guest.enabled)
+  if (!destination && !closet.user && guest.enabled && to.path === '/') return { path: '/today', replace: true }
   if (destination) return { ...router.resolve(destination), replace: true }
   if (to.path === '/' && canUseCloset(closet.user)) return { path: await landingPath(), replace: true }
 })
