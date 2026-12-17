@@ -20,11 +20,16 @@ import { serverBuild, webBuild } from '../services/version'
 import { isNative } from '../services/native'
 import { useAnnouncementStore } from '../announcements/store'
 import { useGuestStore } from '../guest/store'
+import GuestMeCard from '../guest/GuestMeCard.vue'
 
 const closet = useClosetStore(); const appearance = useThemeStore(); const announcements = useAnnouncementStore()
 const route = useRoute(); const router = useRouter()
 // 游客转移（鱼搭 #322）：选了“以后再说”后，本机还有记录时这里多一个“转到账号”入口。
 const guestStore = useGuestStore()
+// 游客（没登录）看到的是同一个“我的”：顶部换成注册卡与本机记录，需要账号的分区和入口不显示，显示设置照常可用（存本机）。
+const isGuest = computed(() => guestStore.active)
+const GUEST_HIDDEN_SECTIONS = new Set(['style', 'personal', 'assistant', 'tidy', 'quota', 'account', 'portable'])
+const GUEST_HIDDEN_LINKS = new Set(['trash', 'guide', 'notices', 'admin'])
 
 const webVersion = formatVersion(webBuild)
 const webBuiltAt = formatBuildTime(webBuild.builtAt)
@@ -74,11 +79,11 @@ const links: LinkRow[] = [
 ]
 const GROUPS: { key: Group; label: string }[] = [{ key: 'style', label: '穿搭' }, { key: 'closet', label: '衣柜' }, { key: 'account', label: '账号' }, { key: 'more', label: '更多' }, { key: 'admin', label: '管理功能' }]
 const adminMode = computed(() => route.path === '/admin')
-const visible = computed(() => sections.filter(s => !s.hidden?.() && (adminMode.value ? s.group === 'admin' : s.group !== 'admin')))
+const visible = computed(() => sections.filter(s => !s.hidden?.() && !(isGuest.value && GUEST_HIDDEN_SECTIONS.has(s.key)) && (adminMode.value ? s.group === 'admin' : s.group !== 'admin')))
 type Row = { key: string; label: string; icon: unknown; value?: string; section?: Section; link?: LinkRow }
 const grouped = computed(() => GROUPS.map(g => ({ ...g, rows: [
   ...visible.value.filter(s => s.group === g.key).map<Row>(s => ({ key: s.key, label: s.label, icon: s.icon, value: s.value?.(), section: s })),
-  ...(firstLogin.value || adminMode.value ? [] : links.filter(l => l.group === g.key && !l.hidden?.() && (l.key !== 'admin' || (isAdmin.value && !inApp))).map<Row>(l => ({ key: l.key, label: l.label, icon: l.icon, value: l.value?.(), link: l }))),
+  ...(firstLogin.value || adminMode.value ? [] : links.filter(l => l.group === g.key && !l.hidden?.() && !(isGuest.value && GUEST_HIDDEN_LINKS.has(l.key)) && (l.key !== 'admin' || (isAdmin.value && !inApp))).map<Row>(l => ({ key: l.key, label: l.label, icon: l.icon, value: l.value?.(), link: l }))),
 ] })).filter(g => g.rows.length))
 
 // 电脑两栏；手机单栏（先列表，?section= 时显示子页面）。
@@ -121,18 +126,19 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
   <div class="me" :class="{ 'me-wide': wide && !firstLogin }">
     <aside v-if="showList" class="me-side">
       <header v-if="adminMode" class="me-admin-head"><a-button type="text" class="me-back" aria-label="返回我的" @click="router.push('/settings')"><ArrowLeftOutlined /></a-button><div><strong>管理后台</strong><small>只有管理员能看到。正式管理请用独立管理平台。</small></div></header>
+      <GuestMeCard v-else-if="isGuest" />
       <header v-else class="me-profile">
         <span class="me-avatar">{{ name.slice(0, 1).toUpperCase() }}</span>
         <div class="me-profile-text"><strong>{{ name }}</strong><small>@{{ closet.user?.username }}<a-tag v-if="isAdmin" :bordered="false" class="me-admin">管理员</a-tag></small></div>
         <a-button v-if="!isPortableLogin" size="small" @click="open({ key: 'account', label: '', icon: null, section: sections.find(s => s.key === 'account') })">编辑资料</a-button>
       </header>
-      <div v-if="!adminMode" class="me-stats">
+      <div v-if="!adminMode" class="me-stats" :class="{ 'me-stats-two': isGuest }">
         <RouterLink to="/wardrobe"><b>{{ counts.garments ?? '–' }}</b><small>件衣服</small></RouterLink>
         <RouterLink to="/outfits"><b>{{ counts.outfits ?? '–' }}</b><small>套搭配</small></RouterLink>
-        <RouterLink to="/inspirations"><b>{{ counts.inspirations ?? '–' }}</b><small>张穿搭收藏</small></RouterLink>
+        <RouterLink v-if="!isGuest" to="/inspirations"><b>{{ counts.inspirations ?? '–' }}</b><small>张穿搭收藏</small></RouterLink>
       </div>
-      <CalendarCard v-if="!adminMode" />
-      <BillingSummary v-if="!adminMode" />
+      <CalendarCard v-if="!adminMode && !isGuest" />
+      <BillingSummary v-if="!adminMode && !isGuest" />
       <nav class="me-groups" aria-label="我的">
         <section v-for="g in grouped" :key="g.key" class="me-group">
           <h2>{{ g.label }}</h2>
@@ -142,7 +148,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
             </a-button>
           </div>
         </section>
-        <a-button v-if="!adminMode" type="text" danger class="me-row me-signout" @click="signOut"><LogoutOutlined class="me-row-icon" /><span class="me-row-label">退出登录</span></a-button>
+        <a-button v-if="!adminMode && !isGuest" type="text" danger class="me-row me-signout" @click="signOut"><LogoutOutlined class="me-row-icon" /><span class="me-row-label">退出登录</span></a-button>
       </nav>
       <footer class="me-version"><span :title="webBuiltAt ? `构建于 ${webBuiltAt}` : undefined">前端 {{ webVersion }}</span><span>服务端 {{ serverVersion }}</span></footer>
     </aside>
@@ -179,6 +185,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .me-profile-text small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .me-admin { margin: 0; font-size: 11px; }
 .me-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 20px; padding: 12px 0; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.me-stats-two { grid-template-columns: repeat(2, 1fr); }
 .me-stats a { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--ink); }
 .me-stats a + a { border-left: 1px solid var(--line); }
 .me-stats b { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.3; }

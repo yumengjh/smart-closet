@@ -27,7 +27,7 @@ function go(kind: 'register' | 'login') {
         <a-button v-if="canRegister" type="primary" size="large" block @click="go('register')">注册</a-button>
         <a-button size="large" block @click="go('login')">登录</a-button>
       </div>
-      <p class="guest-sheet-foot">{{ SHEET_FOOT }}</p>
+      <p v-if="guest.hasLocal" class="guest-sheet-foot">{{ SHEET_FOOT }}</p>
     </div>
   </a-drawer>
 </template>

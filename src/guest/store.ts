@@ -1,13 +1,15 @@
 // 游客状态：开关与快照（读 /api/app/guest 与 /api/guest/snapshots/{version}）、注册面板、本机记录的响应式镜像。
-// 游客页面从这里取数据，不调用任何正式接口。
+// 快照与分套同步给游客数据源（runtime.ts）：此后原页面的请求都由 backend.ts 回答，不调用正式接口。
 import { computed, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useClosetStore } from '../stores/closet'
 import { usingMocks } from '../services/api'
 import { reportGuestRegistered, setGuestMode, trackGuest } from '../services/analytics'
 import { guestApi } from './api'
-import { clearGuest, hasGuestData, readGuest, readPrefs, updatePrefs, writeGuest } from './local'
-import type { GuestData, GuestEntries, GuestOccasion, GuestPrefs, GuestReason, GuestSnapshot, GuestVariant, SnapshotVariant } from './types'
+import { clearGuest, guestCounts, hasGuestData, readGuest, readPrefs, updatePrefs, writeGuest } from './local'
+import { clearLocal, countLocal } from './overlay'
+import { setGuestRuntime } from './runtime'
+import type { GuestData, GuestEntries, GuestOccasion, GuestPrefs, GuestReason, GuestSnapshot, GuestVariant } from './types'
 
 export const FROM_KEY = 'yuda.guest.from'
 export const LATER_KEY = 'yuda.guest.later'
@@ -31,8 +33,10 @@ export const useGuestStore = defineStore('guest', () => {
   const snapshots = new Map<string, GuestSnapshot>()
   let statusTask: Promise<void> | undefined
 
-  /** 没登录且游客体验开启：此时路由才挂载游客版页面。 */
-  const active = computed(() => enabled.value && !closet.user)
+  /** 游客体验可用：开关开着，且当前版本的快照（第二版）已经加载。 */
+  const usable = computed(() => enabled.value && snapshot.value !== null)
+  /** 没登录且游客体验可用：此时原页面的请求交给游客数据源。 */
+  const active = computed(() => usable.value && !closet.user)
   watch(active, on => setGuestMode(on), { immediate: true })
 
   async function ensureStatus(force = false) {
@@ -62,6 +66,7 @@ export const useGuestStore = defineStore('guest', () => {
         if (cached) { snapshot.value = cached; return cached }
         try {
           const next = await guestApi.snapshot(version.value)
+          if (next.schema !== 2) throw new Error('示例衣柜正在更新')
           snapshots.set(next.version, next); snapshot.value = next
           return next
         } catch (cause) {
@@ -81,11 +86,13 @@ export const useGuestStore = defineStore('guest', () => {
     if (prefs.value.variant && list.includes(prefs.value.variant)) return prefs.value.variant
     return list[0] ?? null
   })
-  const showcase = computed<SnapshotVariant | null>(() => (variant.value && snapshot.value?.variants[variant.value]) || null)
+  watch([active, snapshot, variant], () => setGuestRuntime({ active: active.value, snapshot: snapshot.value, variant: variant.value }), { immediate: true, flush: 'sync' })
+  /** 换分套：各页面与共享缓存（衣柜、推荐、我的图）都按旧分套读过，换完直接重新载入页面最稳妥。 */
   function setVariant(next: GuestVariant) {
     if (next === variant.value) return
     prefs.value = updatePrefs({ variant: next })
     trackGuest('variant_switch', { variant: next })
+    if (typeof window !== 'undefined') window.location.reload()
   }
   function setPrefs(patch: Partial<GuestPrefs>) { prefs.value = updatePrefs(patch) }
   function setOccasion(occasion: GuestOccasion) { setPrefs({ occasion }) }
@@ -93,8 +100,15 @@ export const useGuestStore = defineStore('guest', () => {
   // 本机记录：每次改动都写回本机并刷新镜像。
   function save(next: GuestData) { data.value = writeGuest(next) }
   function reload() { data.value = readGuest() }
-  function clear() { clearGuest(); data.value = readGuest(); trackGuest('local_clear') }
+  /** 清除这台设备上的记录：试搭记录和对示例衣柜做的改动都清掉，访客 id 不清。 */
+  function clear() {
+    clearGuest(); clearLocal(); data.value = readGuest(); trackGuest('local_clear')
+    // 页面里已经读过的搭配、标记、穿着记录要重新读：直接载入页面。
+    if (typeof window !== 'undefined') window.location.reload()
+  }
   const hasLocal = computed(() => hasGuestData(data.value))
+  /** “我的”里显示的数字：试搭挑的单品、试搭搭配，以及对示例衣柜做的改动条数。 */
+  const summary = () => { const counts = guestCounts(data.value); return { picks: counts.garments, tries: counts.outfits, edits: countLocal() } }
 
   /** 第一次存进本机时提示一次。 */
   function firstSaveTip(info: (text: string) => void) {
@@ -132,7 +146,7 @@ export const useGuestStore = defineStore('guest', () => {
   function postponeTransfer() { transferOpen.value = false; try { session()?.setItem(LATER_KEY, '1') } catch { /* ignore */ } }
 
   return {
-    enabled, loaded, version, variants, entries, snapshot, snapshotError, snapshotLoading, prefs, data, sheet, transferOpen, active, variant, showcase, hasLocal,
+    enabled, loaded, version, variants, entries, snapshot, snapshotError, snapshotLoading, prefs, data, sheet, transferOpen, usable, active, variant, hasLocal, summary,
     ensureStatus, ensureSnapshot, setVariant, setPrefs, setOccasion, save, reload, clear, firstSaveTip, openAuth, closeAuth, markAuthClick, offerTransfer, postponeTransfer,
   }
 })

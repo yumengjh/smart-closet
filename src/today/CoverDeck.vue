@@ -9,7 +9,7 @@ import type { RecommendedOutfit } from '../recommend/types'
 import PieceCards from './PieceCards.vue'
 import { haptic } from '../services/celebrate'
 import { coverTint, stampOpacity, swipeOutcome } from './deck'
-import { track } from '../services/analytics'
+import { track, trackGuest } from '../services/analytics'
 
 const props = defineProps<{ outfits: RecommendedOutfit[]; index: number; busy?: boolean }>()
 const emit = defineEmits<{ wear: [outfit: RecommendedOutfit, el: HTMLElement | null, via: 'swipe' | 'button']; skip: [outfit: RecommendedOutfit]; open: [outfit: RecommendedOutfit]; save: [outfit: RecommendedOutfit] }>()
@@ -64,7 +64,7 @@ async function fling(direction: 1 | -1, via: 'swipe' | 'button' = 'button') {
   const outfit = current.value, el = topCard()
   if (!outfit || flinging.value) return
   flinging.value = true
-  if (via === 'swipe') track('today_swipe', { dir: direction > 0 ? 'right' : 'left' }) // 只计数，不是推荐反馈（server#279）
+  if (via === 'swipe') { track('today_swipe', { dir: direction > 0 ? 'right' : 'left' }); trackGuest('swipe', { dir: direction > 0 ? 'right' : 'left' }) } // 只计数，不是推荐反馈（server#279）；trackGuest 只在游客体验里有效
   dx.value = direction * 140
   try {
     if (el) {

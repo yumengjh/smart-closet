@@ -185,8 +185,8 @@ function toggle(g: Garment) {
 }
 /** M3：临时挑的衣服不直接做上身图。带到搭配编辑器成为一份未保存的草稿，由用户自己保存。 */
 async function saveAsOutfit() {
-  const username = closet.user?.username
-  if (!username || !selected.value.length) return
+  const username = closet.user?.username ?? 'guest' // 游客（没登录）的草稿记在“guest”名下
+  if (!selected.value.length) return
   try {
     const name = '新搭配', scene = await candidateScene({ name, reason: '', garmentIds: selected.value.map(item => item.id) })
     const id = createUuid()

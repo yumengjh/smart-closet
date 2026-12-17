@@ -49,7 +49,7 @@ async function wear() {
 }
 async function workspace() {
   opening.value = true
-  try { await openInWorkspace(router, closet.user!.username, outfit.value, props.runId, selectedAccessories.value); open.value = false }
+  try { await openInWorkspace(router, (closet.user?.username ?? 'guest'), outfit.value, props.runId, selectedAccessories.value); open.value = false }
   catch (e) { message.error(e instanceof Error ? e.message : '没能打开到搭配编辑。') }
   finally { opening.value = false }
 }

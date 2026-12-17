@@ -24,7 +24,8 @@ const route = useRoute(), router = useRouter(), closet = useClosetStore(), { mod
 function openAssistant() { window.dispatchEvent(new CustomEvent('closet-assistant-open')) }
 const sessionId = computed(() => typeof route.query.session === 'string' ? route.query.session : '')
 // 画板 (workspace) holds 组合台 (boards): a default one, a temporary one per Agent run, and any the person creates.
-const owner = () => closet.user!.username
+// 游客（没登录）用同一个画板：草稿记在“guest”名下，只在这台设备上。
+const owner = () => closet.user?.username ?? 'guest'
 const wsId = ref(sessionId.value ? `agent:${sessionId.value}` : activeWorkspace(owner()))
 const space = computed(() => workspace(owner(), wsId.value))
 const isTemporary = computed(() => wsId.value.startsWith('agent:'))
@@ -264,14 +265,14 @@ async function loadRoute() {
       const outfit = await closetApi.outfit(id)
       const board = openSavedBoard(space.value, outfit)
       if (!wasOpen) {
-        const key = `yixu.outfit-draft.v1:${closet.user!.username}:${id}`
+        const key = `yixu.outfit-draft.v1:${owner()}:${id}`
         const old = JSON.parse(localStorage.getItem(key) || 'null') as OutfitDraft | null
         if (old?.scene && [1, 2].includes(old.scene.version)) { board.name = old.name; board.scene = normalizeScene(old.scene); board.revision = old.revision; board.status = '本机草稿'; if (old.revision !== outfit.revision) board.error = '原搭配已在另一处更新。请另存副本，或重新打开最新版本。'; localStorage.removeItem(key) }
       }
     }
     else if (id === 'new') {
       const suffix = typeof route.query.draft === 'string' ? ':' + route.query.draft : ''
-      const key = `yixu.outfit-draft.v1:${closet.user!.username}:new${suffix}`
+      const key = `yixu.outfit-draft.v1:${owner()}:new${suffix}`
       const old = JSON.parse(localStorage.getItem(key) || 'null') as OutfitDraft | null
       const already = space.value.boards.find(b => b.id === (suffix ? `legacy${suffix}` : 'legacy:new'))
       if (already) space.value.activeId = already.id
