@@ -1,7 +1,9 @@
 import { test } from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import {
-  actionTarget, dedupeSlots, detectPlatform, emptySlots, hiddenKey, levelLabel, loginVisible, noticeSummary, normalizeActive, parseBody,
+  actionTarget, dedupeSlots, marqueeDuration, marqueeHoldRatio, noticeDayText, detectPlatform, emptySlots, hiddenKey, levelLabel, loginVisible, noticeSummary, normalizeActive, parseBody,
   passesFrequency, popupDecision, readLoginMemory, shanghaiDay, shouldRefresh, toInboxNotice, visibleIn, writeLoginMemory, LOGIN_KEY, REFRESH_MS,
   type Notice, type NoticeEvent, type PopupContext,
 } from '../src/announcements/slots.ts'
@@ -94,7 +96,7 @@ test('同一屏不重复：只有弹窗真的弹出过的才让位；顶部条 >
   assert.deepEqual(out.TODAY_BANNER.map(n => n.id), ['t'])
   assert.deepEqual(out.INBOX.map(n => n.id), ['p', 'b'])
   assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set(), new Set(['p'])).map(n => n.id), ['b'])
-  assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set()).map(n => n.id), ['p'])
+  assert.deepEqual(visibleIn(slots, 'TOP_BAR', new Set()).map(n => n.id), ['p', 'b'])
 })
 
 test('契约增补：公告项带 frequency，INBOX 项带 read', () => {
@@ -117,12 +119,17 @@ test('登录页按公告自带的 frequency 在本机判断，缺省每次打开
   assert.equal(loginVisible(notice('n', 'LOGIN'), mem(notice('n', 'LOGIN'), { ...today, dismissed: true }), now), true, '缺省每次打开')
 })
 
-test('位置里显示哪些：关掉的不再出现、弹窗与顶部条只 1 条、横幅最多 3 条，服务端排序不动', () => {
+test('位置里显示哪些：关掉的不再出现、弹窗只 1 条、顶部条与横幅最多 3 条，服务端排序不动', () => {
   const slots = emptySlots()
   slots.TOP_BAR = [notice('a', 'TOP_BAR'), notice('b', 'TOP_BAR')]
   slots.TODAY_BANNER = ['1', '2', '3', '4'].map(id => notice(id))
   const none = new Set<string>()
-  assert.deepEqual(visibleIn(slots, 'TOP_BAR', none).map(n => n.id), ['a'])
+  assert.deepEqual(visibleIn(slots, 'TOP_BAR', none).map(n => n.id), ['a', 'b'])
+  slots.POPUP = [notice('x', 'POPUP'), notice('y', 'POPUP')]
+  assert.deepEqual(visibleIn(slots, 'POPUP', none).map(n => n.id), ['x'])
+  slots.TOP_BAR = ['a', 'b', 'c', 'd'].map(id => notice(id, 'TOP_BAR'))
+  assert.deepEqual(visibleIn(slots, 'TOP_BAR', none).map(n => n.id), ['a', 'b', 'c'])
+  slots.TOP_BAR = [notice('a', 'TOP_BAR'), notice('b', 'TOP_BAR')]
   assert.deepEqual(visibleIn(slots, 'TODAY_BANNER', none).map(n => n.id), ['1', '2', '3'])
   const hidden = new Set([hiddenKey('TODAY_BANNER', '1', 1), hiddenKey('TOP_BAR', 'a', 1)])
   assert.deepEqual(visibleIn(slots, 'TODAY_BANNER', hidden).map(n => n.id), ['2', '3', '4'])
@@ -247,4 +254,34 @@ test('换账号：丢掉没发的，会话内去重重新开始', () => {
   h.tracker.track(event('IMPRESSION')); h.tracker.reset()
   assert.equal(h.tracker.pending(), 0); assert.ok(h.timers.every(t => !t.live))
   assert.equal(h.tracker.track(event('IMPRESSION')), true)
+})
+
+test('跑马灯一圈时长：开头停留 + 滚过“文字宽 + 间隔”', () => {
+  // 文字 312px + 间隔 48px = 360px，36px/s 滚 10 秒，加开头停 1.2 秒
+  assert.equal(marqueeDuration(312, 48, 36, 1200), 11_200)
+  assert.equal(marqueeDuration(0, 48, 36, 0), Math.round(48 / 36 * 1000))
+  assert.equal(marqueeDuration(100, 48, 0, 1200), 1200, '速度为 0 时只剩停留，不出无穷大')
+  assert.ok(Math.abs(marqueeHoldRatio(312, 48, 36, 1200) - 1200 / 11_200) < 1e-9)
+  assert.ok(marqueeHoldRatio(500) > 0 && marqueeHoldRatio(500) < 1)
+})
+
+test('日期文案：今天、昨天，其余“12月3日”，跨年带年份（按上海日历日）', () => {
+  const now = Date.UTC(2026, 11, 17, 4)
+  assert.equal(noticeDayText(now - 3600_000, now), '今天')
+  assert.equal(noticeDayText(Date.UTC(2026, 11, 16, 12), now), '昨天')
+  assert.equal(noticeDayText(Date.UTC(2026, 11, 3, 2), now), '12月3日')
+  assert.equal(noticeDayText(Date.UTC(2025, 11, 3, 2), now), '2025年12月3日')
+  // 上海凌晨 00:30 属于新的一天，UTC 还是前一天 16:30
+  assert.equal(noticeDayText(Date.UTC(2026, 11, 16, 16, 30), Date.UTC(2026, 11, 17, 1)), '今天')
+  assert.equal(noticeDayText(0, now), '')
+})
+
+test('守护：src/announcements 不引用 ant-design-vue 与 @ant-design/icons-vue（用户 2026-12-17 指定自制）', () => {
+  const root = join(import.meta.dirname, '..', 'src', 'announcements')
+  const files = readdirSync(root).filter(name => name.endsWith('.vue') || name.endsWith('.ts'))
+  assert.ok(files.length > 10)
+  for (const name of files) {
+    const text = readFileSync(join(root, name), 'utf8')
+    assert.equal(/ant-design-vue|@ant-design\/icons-vue/.test(text), false, `${name} 不得引用组件库`)
+  }
 })

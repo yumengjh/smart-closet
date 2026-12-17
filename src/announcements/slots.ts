@@ -144,10 +144,10 @@ export function dedupeSlots(slots: Record<ActiveSlot, Notice[]>, popped: Readonl
   const today = keep(slots.TODAY_BANNER), tryHub = keep(slots.TRY_BANNER)
   return { POPUP: popup, TOP_BAR: bar, TODAY_BANNER: today, TRY_BANNER: tryHub, INBOX: slots.INBOX }
 }
-/** 去掉这次会话里已经点 × 关掉的；再按位置上限截断（横幅最多 3，弹窗与顶部条 1）。 */
+/** 去掉这次会话里已经点 × 关掉的；再按位置上限截断（顶部条与横幅最多 3，弹窗 1）。 */
 export function visibleIn(slots: Record<ActiveSlot, Notice[]>, slot: ActiveSlot, hidden: ReadonlySet<string>, popped: ReadonlySet<string> = new Set()): Notice[] {
   const items = dedupeSlots(slots, popped)[slot].filter(n => !hidden.has(hiddenKey(slot, n.id, n.contentVersion)))
-  return slot === 'POPUP' || slot === 'TOP_BAR' ? items.slice(0, 1) : slot === 'INBOX' ? items : items.slice(0, BANNER_MAX)
+  return slot === 'POPUP' ? items.slice(0, 1) : slot === 'INBOX' ? items : items.slice(0, BANNER_MAX)
 }
 
 // ---- 登录页：没有服务端记录，频率由浏览器 localStorage 记（4.4，键 yuda.notice.v1）
@@ -207,4 +207,31 @@ export function popupDecision(c: PopupContext): 'wait' | 'skip' | 'go' {
   if (!c.pathAllowed) return 'wait'
   if (c.guideRunning || c.guideHeld || !c.guideSeen) return 'skip'
   return 'go'
+}
+
+// ---- 顶部滚动横幅：标题放不下时横向滚动，每圈开头停一会儿。
+
+export const MARQUEE_GAP_PX = 48
+export const MARQUEE_SPEED = 36
+export const MARQUEE_HOLD_MS = 1200
+/** 一圈的总时长（毫秒）：开头停留 + 滚过“文字宽 + 间隔”的时间。 */
+export function marqueeDuration(textPx: number, gapPx = MARQUEE_GAP_PX, speed = MARQUEE_SPEED, holdMs = MARQUEE_HOLD_MS): number {
+  const distance = Math.max(0, textPx) + Math.max(0, gapPx)
+  return Math.round(holdMs + (speed > 0 ? distance / speed * 1000 : 0))
+}
+/** 开头停留占一圈的比例（0～1），给 CSS 缓动函数做“先停后走”。 */
+export function marqueeHoldRatio(textPx: number, gapPx = MARQUEE_GAP_PX, speed = MARQUEE_SPEED, holdMs = MARQUEE_HOLD_MS): number {
+  const total = marqueeDuration(textPx, gapPx, speed, holdMs)
+  return total > 0 ? Math.min(1, holdMs / total) : 0
+}
+
+// ---- 日期文案：今天、昨天，其余“12月3日”，跨年带年份。按上海日历日计，与服务端一致。
+
+const shanghaiParts = (ms: number) => { const d = new Date(ms + 8 * 3600_000); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), n: Math.floor((ms + 8 * 3600_000) / 86_400_000) } }
+export function noticeDayText(ms: number, nowMs: number): string {
+  if (!ms) return ''
+  const day = shanghaiParts(ms), now = shanghaiParts(nowMs)
+  if (day.n === now.n) return '今天'
+  if (day.n === now.n - 1) return '昨天'
+  return `${day.y === now.y ? '' : `${day.y}年`}${day.m}月${day.d}日`
 }

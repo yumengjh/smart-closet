@@ -1,0 +1,16 @@
+/* 公告界面的动效变量与共用关键帧（#321）。各组件 import 本文件；颜色只用 style.css 里已有的变量。 */
+:root {
+  --notice-spring: cubic-bezier(.22, 1.2, .36, 1);
+  --notice-out: cubic-bezier(.2, .8, .2, 1);
+  --notice-sheet: cubic-bezier(.32, .72, 0, 1);
+}
+/* 按级别着色的浅色底与前景（缩略图占位、色带、图标方块共用）。 */
+[data-notice-level] { --nt-bg: var(--surface-alt); --nt-fg: var(--muted-strong); }
+[data-notice-level='FEATURE'] { --nt-bg: var(--accent-soft); --nt-fg: var(--brand); }
+[data-notice-level='EVENT'] { --nt-bg: color-mix(in srgb, var(--mint) 12%, transparent); --nt-fg: var(--mint); }
+[data-notice-level='IMPORTANT'] { --nt-bg: var(--warning-bg); --nt-fg: var(--warning); }
+
+@keyframes notice-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes notice-rise-6 { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes notice-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes notice-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
