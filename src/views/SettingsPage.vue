@@ -19,9 +19,12 @@ import { formatBuildTime, formatVersion, type ServerInfo } from '../domain/app-v
 import { serverBuild, webBuild } from '../services/version'
 import { isNative } from '../services/native'
 import { useAnnouncementStore } from '../announcements/store'
+import { useGuestStore } from '../guest/store'
 
 const closet = useClosetStore(); const appearance = useThemeStore(); const announcements = useAnnouncementStore()
 const route = useRoute(); const router = useRouter()
+// 游客转移（鱼搭 #322）：选了“以后再说”后，本机还有记录时这里多一个“转到账号”入口。
+const guestStore = useGuestStore()
 
 const webVersion = formatVersion(webBuild)
 const webBuiltAt = formatBuildTime(webBuild.builtAt)
@@ -61,6 +64,7 @@ const sections: Section[] = [
 function replayGuide() { window.dispatchEvent(new CustomEvent('closet-guide-start')) }
 const links: LinkRow[] = [
   { key: 'trash', group: 'closet', label: '回收站', icon: DeleteOutlined, to: '/trash' },
+  { key: 'guest-transfer', group: 'more', label: '转到账号', icon: DownloadOutlined, action: () => { guestStore.transferOpen = true }, hidden: () => !guestStore.hasLocal || !guestStore.enabled },
   { key: 'guide', group: 'more', label: '新手指引', icon: CompassOutlined, action: replayGuide },
   { key: 'help', group: 'more', label: '帮助', icon: QuestionCircleOutlined, to: '/help' },
   // 公告（server#321）：总开关关闭时服务端 404，前端当作没有公告，这一行也不显示。

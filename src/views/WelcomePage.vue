@@ -2,7 +2,7 @@
 // 首次体验（ToC 改版 P3，#239；设计（二）T12）：注册后四步，每步都能跳过。
 // ① 你是（只写个人资料的性别，影响“男性 × 女款”底线）② 喜欢哪种感觉（常穿风格，最多 3 个）③ 先挑几件你有的（常见单品，
 // 只导入勾选的，默认不勾）④ 用这些衣服搭出第一套。年龄、身材不在这里问；不设时推荐与改动前一致。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { App as AntApp } from 'ant-design-vue'
 import { ArrowLeftOutlined, CameraOutlined, CheckOutlined } from '@ant-design/icons-vue'
@@ -18,6 +18,7 @@ import { playSound } from '../services/sound'
 import { celebrate } from '../services/celebrate'
 import { track } from '../services/analytics'
 import OutfitCollage from '../today/OutfitCollage.vue'
+import { guestTransferred } from '../guest/transfer'
 import { MAX_STYLES, STYLE_DIRECTIONS, coversByStyle, markOnboarded, rankPresets, toggleStyle, type Sex } from '../onboarding/welcome'
 
 const router = useRouter(); const closet = useClosetStore(); const { message } = AntApp.useApp()
@@ -107,6 +108,12 @@ async function reveal() {
   finally { revealing.value = false }
   if (outfit.value) void celebrate('milestone')
 }
+// 游客转移（鱼搭 #322）：本次会话刚把本机记录转进账号的，性别、风格、单品三步已经填过，直接进入“搭出第一套”。
+watch(guestTransferred, done => {
+  if (!done || step.value >= 3) return
+  imported.value = done.garments
+  void reveal()
+}, { immediate: true })
 const STEP_NAMES = ['sex', 'feel', 'basics', 'first'] as const
 /** 离开首次体验：当前这一步没走完就记“跳过”（第 4 步走到这里算“完成”），再记走完。 */
 function finish(to = '/today') {
