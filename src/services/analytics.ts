@@ -15,6 +15,8 @@ import { closetApi, currentCsrfToken, ensureCsrfToken, request, usingMocks } fro
 import { apiUrl } from './urls'
 import { clientFetch } from './clientFetch'
 import { useBillingStore } from '../billing/store'
+import { GuestBatcher, referrerHost, type GuestEventName, type GuestEventProps } from '../guest/events'
+import { postGuestEvents } from '../guest/api'
 
 type Navigator2 = Navigator & { globalPrivacyControl?: boolean }
 
@@ -101,9 +103,56 @@ export async function setOptOut(flag: boolean) {
   } else writeLocalOptOut(flag)
 }
 
+// 游客体验（鱼搭 #322）：没登录且游客体验开启时只走游客埋点（POST /api/guest/events），不发 /api/t；登录后 trackGuest 什么都不做。
+let guestMode = false
+let guestVisitSent = false
+const guestBatcher = new GuestBatcher(batch => postGuestEvents(batch, document.visibilityState === 'hidden'))
+let guestTimer: ReturnType<typeof setTimeout> | undefined
+let guestRoute = '/today'
+/** 游客 store 在身份变化时调用：进入游客模式时旧的统计队列作废，退出时丢弃没发出的游客事件。 */
+export function setGuestMode(on: boolean) {
+  if (guestMode === on) return
+  guestMode = on
+  if (on) { queue.clear(); waiting = []; clearTimer() } else { guestBatcher.clear(); if (guestTimer !== undefined) { clearTimeout(guestTimer); guestTimer = undefined } }
+}
+export const isGuestMode = () => guestMode
+function guestFlush() {
+  if (guestTimer !== undefined) { clearTimeout(guestTimer); guestTimer = undefined }
+  void guestBatcher.flush()
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && guestMode) guestFlush() })
+  window.addEventListener('pagehide', () => { if (guestMode) guestFlush() })
+}
+/** 游客埋点：属性只允许枚举与整数（events.ts 白名单），路由取当前页面模板。 */
+export function trackGuest(name: GuestEventName, props?: GuestEventProps) {
+  if (!guestMode || blocked() || analyticsOptOut.value) return
+  if (guestBatcher.push(name, guestRoute, props)) guestFlush()
+  else if (guestTimer === undefined) guestTimer = setTimeout(() => { guestTimer = undefined; guestFlush() }, FLUSH_MS)
+}
+function guestPage(route: Pick<RouteLocationNormalized, 'matched'>) {
+  const path = route.matched[route.matched.length - 1]?.path
+  if (!path || path === '/:pathMatch(.*)*') return
+  guestRoute = path
+  if (!guestVisitSent) {
+    guestVisitSent = true
+    guestBatcher.setLanding(referrerHost(document.referrer, window.location.hostname), path)
+    trackGuest('visit')
+  }
+  trackGuest('page')
+}
+/** 注册成功后补发一条 registered（带本机访客 id，不带用户名）；已登录的请求服务端不写，这里只是照计划报一次。 */
+export function reportGuestRegistered() {
+  if (blocked() || analyticsOptOut.value) return
+  const batcher = new GuestBatcher(batch => postGuestEvents(batch, false))
+  batcher.push('registered', guestRoute)
+  void batcher.flush()
+}
+
 /** router.afterEach 调用。 */
 export function page(route: Pick<RouteLocationNormalized, 'matched' | 'query'>) {
   if (usingMocks) return
+  if (guestMode) { guestPage(route); return }
   const path = pageTemplate(route.matched[route.matched.length - 1]?.path, route.query.section, analyticsPages)
   currentPath = path
   if (!path) return
@@ -121,7 +170,7 @@ export function page(route: Pick<RouteLocationNormalized, 'matched' | 'query'>) 
 
 /** 上报一个事件；类型由事件表约束，运行时再校验一遍，不合格丢弃。 */
 export function track<N extends AnalyticsEventName>(name: N, props: AnalyticsEventProps[N] = {} as AnalyticsEventProps[N]) {
-  if (usingMocks) return
+  if (usingMocks || guestMode) return
   const path = currentPath
   deliver(() => {
     if (!path) return
