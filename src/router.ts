@@ -37,6 +37,9 @@ export const router = createRouter({
     { path: '/try-on', component: () => import('./views/TryOnPage.vue') },
     { path: '/help', component: () => import('./views/HelpPage.vue') },
     { path: '/feedback', component: () => import('./views/FeedbackPage.vue') },
+    // 公告（server#321）：/notices 登记在埋点页面表里，详情 /notices/:id 是它的子页，不单独统计。
+    { path: '/notices', component: () => import('./announcements/NoticesPage.vue') },
+    { path: '/notices/:id', component: () => import('./announcements/NoticesPage.vue') },
     { path: '/calendar', component: () => import('./views/CalendarPage.vue') },
     { path: '/settings', component: () => import('./views/SettingsPage.vue') },
     { path: '/batches/:id', component: () => import('./views/BatchPage.vue') },

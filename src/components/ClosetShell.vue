@@ -33,6 +33,9 @@ import PurchaseDrawer from '../billing/PurchaseDrawer.vue'
 import { useBillingStore } from '../billing/store'
 import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
 import { APP_UPDATE_REQUIRED_EVENT, isAppUpdateRequired } from '../services/clientFetch'
+import NoticeTicker from '../announcements/NoticeTicker.vue'
+import NoticeDetail from '../announcements/NoticeDetail.vue'
+import { useAnnouncementStore } from '../announcements/store'
 
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +47,12 @@ watch(() => route.fullPath, refreshBilling)
 let billingTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => { window.addEventListener('focus', refreshBilling); billingTimer = setInterval(refreshBilling, 60000) })
 onUnmounted(() => { window.removeEventListener('focus', refreshBilling); clearInterval(billingTimer) })
+// 公告（server#321）：登录后拉一次，回到前台时按 10 分钟间隔再拉；换账号时丢掉旧的。
+const announcements = useAnnouncementStore()
+watch(() => closet.user && !closet.user.mustChangePassword ? closet.user.username : '', name => { announcements.stop(); if (name) announcements.start() }, { immediate: true })
+const wakeAnnouncements = () => announcements.wake()
+onMounted(() => { document.addEventListener('visibilitychange', wakeAnnouncements); window.addEventListener('focus', wakeAnnouncements) })
+onUnmounted(() => { document.removeEventListener('visibilitychange', wakeAnnouncements); window.removeEventListener('focus', wakeAnnouncements); announcements.stop() })
 const appearance = useThemeStore()
 const processing = useProcessingStore()
 watch(() => closet.user && !closet.user.mustChangePassword ? closet.user.username : '', (user, _previous, onCleanup) => {
@@ -266,12 +275,14 @@ async function signOut() {
               </a-dropdown>
             </div>
           </header>
+          <NoticeTicker v-if="!closet.user?.mustChangePassword && !tryonRoute && !isOutfitEditor" />
           <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView></section>
           <PurchaseDrawer v-if="!closet.user?.mustChangePassword" />
           <WaitingGame v-if="!closet.user?.mustChangePassword" />
           <WaitingStarted v-if="!closet.user?.mustChangePassword" /><RenderSendOff v-if="!closet.user?.mustChangePassword" />
           <AssistantPanel v-if="!closet.user?.mustChangePassword" :key="closet.user?.username" :suspended="tryonRoute && tryonNarrow" />
           <GuideTour v-if="!closet.user?.mustChangePassword" />
+          <NoticeDetail v-if="!closet.user?.mustChangePassword" />
         </main>
         <!-- 底部悬浮胶囊：所有宽度共用。桌面按 order 排，手机按 --mobile-order 排（＋ 在正中）。 -->
         <nav ref="mobileNav" class="mobile-nav shell-dock" :class="{ away: dockAway }" aria-label="主导航">

@@ -10,7 +10,9 @@ import type { WaitingEntry } from '../domain/waiting'
 import type { ClosetNotification } from '../notifications/api'
 import TaskInboxPanel from './TaskInboxPanel.vue'
 import { useSendOffStore } from '../stores/sendOff'
-const processing = useProcessingStore(), closet = useClosetStore(), notices = useNotificationStore(), router = useRouter(), { notification } = App.useApp()
+import { useAnnouncementStore } from '../announcements/store'
+import type { Notice } from '../announcements/slots'
+const processing = useProcessingStore(), closet = useClosetStore(), notices = useNotificationStore(), announcements = useAnnouncementStore(), router = useRouter(), { notification } = App.useApp()
 const open = ref(false)
 // A generation bundle just flew in: bounce once so the eye follows it here.
 const sendOff = useSendOffStore(), landing = ref(false)
@@ -20,8 +22,8 @@ watch(() => sendOff.landed, () => { landing.value = false; clearTimeout(landingT
 const phoneQuery = window.matchMedia('(max-width: 767px)'), phone = ref(phoneQuery.matches)
 // The server count also covers tasks started in another tab or before a reload.
 const running = computed(() => Math.max(processing.activeCount, closet.taskCount))
-const unread = computed(() => processing.unreadCount + notices.unread)
-const label = computed(() => running.value ? `${running.value} 个处理中` : processing.unreadCount ? `${processing.unreadCount} 个新结果` : notices.unread ? `${notices.unread} 条提醒` : '')
+const unread = computed(() => processing.unreadCount + notices.unread + announcements.unread)
+const label = computed(() => running.value ? `${running.value} 个处理中` : processing.unreadCount ? `${processing.unreadCount} 个新结果` : notices.unread ? `${notices.unread} 条提醒` : announcements.unread ? `${announcements.unread} 条公告` : '')
 function show(visible: boolean) { open.value = visible; if (visible) { void processing.refresh(true); void closet.refreshCounts(); void notices.refresh() } }
 function openNotice(item: ClosetNotification) { void notices.read(item); open.value = false; notification.destroy(`notice:${item.id}`); void router.push(item.href || '/settings?section=tidy') }
 // A new notification (e.g. a likely duplicate found after adoption) pops up once, like a finished task.
@@ -34,6 +36,8 @@ watch(() => notices.latest, item => {
     onClose: () => notices.dismissLatest(),
   })
 })
+// 公告：点开在原位置看详情（手机抽屉、电脑弹窗），面板收起。
+function openAnnouncement(item: Notice) { open.value = false; announcements.openDetail(item, 'INBOX') }
 function visit(entry: WaitingEntry) { processing.viewed(entry); open.value = false; void router.push(entry.href) }
 function go(path: string) { open.value = false; void router.push(path) }
 function media() { phone.value = phoneQuery.matches; open.value = false }
@@ -48,9 +52,9 @@ onUnmounted(() => { clearTimeout(landingTimer); phoneQuery.removeEventListener('
         <span v-if="label" class="inbox-trigger-label">{{ label }}</span>
       </a-button>
     </a-tooltip>
-    <template #content><TaskInboxPanel :open="open" @visit="visit" @go="go" @notice="openNotice" /></template>
+    <template #content><TaskInboxPanel :open="open" @visit="visit" @go="go" @notice="openNotice" @announcement="openAnnouncement" /></template>
   </a-popover>
-  <a-drawer v-if="phone" :open="open" placement="bottom" height="auto" :closable="false" root-class-name="task-inbox-drawer" @close="open = false"><TaskInboxPanel :open="open" @visit="visit" @go="go" @notice="openNotice" /></a-drawer>
+  <a-drawer v-if="phone" :open="open" placement="bottom" height="auto" :closable="false" root-class-name="task-inbox-drawer" @close="open = false"><TaskInboxPanel :open="open" @visit="visit" @go="go" @notice="openNotice" @announcement="openAnnouncement" /></a-drawer>
 </template>
 <style scoped>
 .task-inbox-trigger.ant-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 999px; color: var(--muted-strong); transition: background .2s, color .2s; }

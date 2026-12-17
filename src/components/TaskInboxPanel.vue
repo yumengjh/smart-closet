@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { CheckOutlined, ExclamationOutlined, MinusOutlined, RightOutlined, InboxOutlined, PictureOutlined, CopyOutlined, BellOutlined, CloseOutlined, DeleteOutlined } from '@ant-design/icons-vue'
+import { CheckOutlined, ExclamationOutlined, MinusOutlined, RightOutlined, InboxOutlined, PictureOutlined, CopyOutlined, BellOutlined, CloseOutlined, DeleteOutlined, NotificationOutlined } from '@ant-design/icons-vue'
 import { closetApi, type ClosetTask } from '../services/api'
 import { thumbUrl } from '../services/urls'
 import { taskLabels, isProcessing } from '../domain/workflow'
@@ -11,11 +11,17 @@ import { SLOW_RENDER_TEXT } from '../ootd/jobStatus'
 import { isPictureEntry, type WaitingEntry } from '../domain/waiting'
 import { useNotificationStore } from '../stores/notifications'
 import type { ClosetNotification } from '../notifications/api'
+import { useAnnouncementStore } from '../announcements/store'
+import NoticeTag from '../announcements/NoticeTag.vue'
+import { noticeSummary, type Notice } from '../announcements/slots'
 const props = defineProps<{ open: boolean }>()
-const emit = defineEmits<{ visit: [entry: WaitingEntry]; go: [path: string]; notice: [item: ClosetNotification] }>()
+const emit = defineEmits<{ visit: [entry: WaitingEntry]; go: [path: string]; notice: [item: ClosetNotification]; announcement: [item: Notice] }>()
 // Notifications (likely duplicates, scan results): unread first, a few recent read ones after.
 const notices = useNotificationStore()
 const shownNotices = computed(() => [...notices.unreadItems, ...notices.items.filter(item => item.read).slice(0, Math.max(0, 3 - notices.unreadItems.length))].slice(0, 8))
+// 公告（server#321）：最多 3 条，未读在前（/active 的 INBOX 与 read），底部“全部公告”进 /notices。
+const announcements = useAnnouncementStore()
+const shownAnnouncements = computed(() => announcements.enabled ? announcements.inbox.slice(0, 3) : [])
 const noticeIcon = (item: ClosetNotification) => item.kind.startsWith('DUPLICATE') ? CopyOutlined : BellOutlined
 // Server-side history, so the panel also replaces the old standalone task-record link.
 const history = ref<ClosetTask[] | null>(null), historyError = ref(false)
@@ -82,7 +88,18 @@ onUnmounted(() => clearInterval(clock))
           <a-button type="text" size="small" class="inbox-remove" aria-label="删除这条提醒" @click="notices.remove(item)"><CloseOutlined /></a-button>
         </div>
       </section>
-      <div v-if="!processing.entries.length && history && !recent.length && !shownNotices.length" class="inbox-empty"><span class="inbox-empty-icon"><InboxOutlined /></span><strong>一切都处理好了</strong><small>上传衣物后，整理进度会出现在这里</small></div>
+      <section v-if="shownAnnouncements.length"><h3>公告</h3>
+        <div v-for="item in shownAnnouncements" :key="item.id" class="inbox-item">
+          <a-button type="text" block class="inbox-row notice" :class="{ unread: !item.read }" @click="emit('announcement', item)">
+            <span class="inbox-state"><NotificationOutlined /></span>
+            <span class="inbox-copy"><strong><NoticeTag :level="item.level" />{{ item.title }}<i v-if="!item.read" class="inbox-unread" aria-label="未读" /></strong><span v-if="noticeSummary(item, 30)" class="notice-body">{{ noticeSummary(item, 30) }}</span></span>
+            <span class="inbox-action">查看<RightOutlined /></span>
+          </a-button>
+          <span class="inbox-remove-space" aria-hidden="true" />
+        </div>
+        <a-button type="link" size="small" class="inbox-all-notices" @click="emit('go', '/notices')">全部公告<RightOutlined /></a-button>
+      </section>
+      <div v-if="!processing.entries.length && history && !recent.length && !shownNotices.length && !shownAnnouncements.length" class="inbox-empty"><span class="inbox-empty-icon"><InboxOutlined /></span><strong>一切都处理好了</strong><small>上传衣物后，整理进度会出现在这里</small></div>
       <section v-if="active.length"><h3>进行中</h3>
         <div v-for="entry in active" :key="entry.key" class="inbox-item">
           <a-button type="text" block class="inbox-row processing" @click="emit('visit', entry)">
@@ -151,6 +168,7 @@ onUnmounted(() => clearInterval(clock))
 .ready .inbox-state { background: var(--success-bg); color: var(--success); }
 .attention .inbox-state { background: var(--warning-bg); color: var(--warning); }
 .notice .inbox-state { background: var(--warning-bg); color: var(--warning); }
+.inbox-all-notices.ant-btn { margin: 0 0 4px 10px; padding: 0 4px; }
 .notice-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .inbox-ring { width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: inbox-spin .9s linear infinite; }
 .inbox-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
