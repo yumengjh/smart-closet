@@ -33,7 +33,7 @@ import PurchaseDrawer from '../billing/PurchaseDrawer.vue'
 import { useBillingStore } from '../billing/store'
 import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
 import { APP_UPDATE_REQUIRED_EVENT, isAppUpdateRequired } from '../services/clientFetch'
-import NoticeBar from '../announcements/NoticeBar.vue'
+import NoticeTicker from '../announcements/NoticeTicker.vue'
 import NoticeDetail from '../announcements/NoticeDetail.vue'
 import NoticePopup from '../announcements/NoticePopup.vue'
 import { useAnnouncementStore } from '../announcements/store'
@@ -276,7 +276,7 @@ async function signOut() {
               </a-dropdown>
             </div>
           </header>
-          <NoticeBar v-if="!closet.user?.mustChangePassword && !tryonRoute && !isOutfitEditor" />
+          <NoticeTicker v-if="!closet.user?.mustChangePassword && !tryonRoute && !isOutfitEditor" />
           <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView></section>
           <PurchaseDrawer v-if="!closet.user?.mustChangePassword" />
           <WaitingGame v-if="!closet.user?.mustChangePassword" />
