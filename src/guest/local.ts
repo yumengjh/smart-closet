@@ -5,6 +5,7 @@ import type { GuestData, GuestOccasion, GuestPrefs, GuestSex, GuestVariant, Gues
 export const GUEST_KEY = 'yuda.guest.v1'
 export const PREFS_KEY = 'yuda.guest.prefs.v1'
 export const CACHE_KEY = 'yuda.guest.cache.v1'
+export const LOCAL_KEY = 'yuda.guest.local.v1'
 export const MAX_PICKS = 30
 export const MAX_WANTS = 20
 export const MAX_CACHE = 20
@@ -19,15 +20,15 @@ let override: KV | null = null
 /** 单测用：换掉底层存储（传 null 恢复）。 */
 export function useStorage(store: KV | null) { override = store; memory.clear() }
 
-function read(key: string): string | null {
+export function read(key: string): string | null {
   try { const store = override ?? (typeof localStorage === 'undefined' ? memoryStore : localStorage); const value = store.getItem(key); return value ?? memory.get(key) ?? null }
   catch { return memory.get(key) ?? null }
 }
-function write(key: string, value: string) {
+export function write(key: string, value: string) {
   try { (override ?? (typeof localStorage === 'undefined' ? memoryStore : localStorage)).setItem(key, value); memory.delete(key) }
   catch { memory.set(key, value) }
 }
-function drop(key: string) {
+export function drop(key: string) {
   memory.delete(key)
   try { (override ?? (typeof localStorage === 'undefined' ? memoryStore : localStorage)).removeItem(key) } catch { /* 存储不可用时内存里已清掉 */ }
 }

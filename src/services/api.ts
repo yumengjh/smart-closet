@@ -11,6 +11,8 @@ import type { PersonCatalog } from '../domain/person-stickers'
 import type { MetadataField } from '../domain/metadata'
 import type { Outfit, OutfitScene } from '../domain/outfit'
 import { invalidateRecommendations } from '../recommend/session'
+import { guestActive } from '../guest/runtime'
+import { guestIntercepts, guestRequest } from '../guest/backend'
 /** WANTED = 种草：网上看中、还没买（smart-closet-server#197）。 */
 export type ClosetStatus = 'DRAFT' | 'ACTIVE' | 'WANTED' | 'TRASHED'
 /** The closet list also takes owned and 种草 together. */
@@ -295,6 +297,8 @@ function inviteStatus(invite: RegistrationInvite): RegistrationInvite['status'] 
 function mockDefaultQuota(): AccountQuota { return { image: { limit: 20, used: 4, overridden: false }, agent: { limit: 100, used: 2, overridden: false }, resetAtMs: new Date().setHours(24, 0, 0, 0) } }
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // 游客（没登录、游客体验开启）：请求交给浏览器里的游客数据源，不发网络请求（设计“第二版”）。登录用户不经过这里。
+  if (guestActive() && guestIntercepts(path, init.method || 'GET')) return guestRequest<T>(path, { method: init.method, body: init.body })
   const headers = new Headers(init.headers)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const method = (init.method || 'GET').toUpperCase()
