@@ -11,6 +11,8 @@ import { useAnnouncementStore } from './store'
  * 全站顶部滚动横幅（主界面顶栏下方）：一次显示一条，多条（最多 3）竖向翻页；标题放不下时横向跑马灯。
  * 悬停、聚焦、手指按住、页面在后台、横幅不在可视区、公告浮层打开时，跑马灯与自动翻页一起暂停。
  * 减少动态效果时：不滚动（省略号）、不自动翻页，“1/3”变成按钮手动切换。
+ * 脱离文档流（用户 2026-12-17 要求）：Teleport 到 body、fixed 在屏幕上方居中，不推开页面；页面在顶部时停在顶栏下方，
+ * 往下滚过顶栏后贴到屏幕顶端。
  */
 const store = useAnnouncementStore()
 const items = computed(() => store.visibleFor('TOP_BAR'))
@@ -60,8 +62,12 @@ function step() {
 onMounted(() => {
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)'); onMotion(); motionQuery.addEventListener('change', onMotion)
   document.addEventListener('visibilitychange', onVisibility); onVisibility()
-  if (typeof IntersectionObserver !== 'undefined' && root.value) { io = new IntersectionObserver(entries => { offscreen.value = !entries[entries.length - 1]?.isIntersecting }); io.observe(root.value) }
   timer = setInterval(step, STEP_MS)
+})
+// 横幅可能在挂载后才出现（v-if），元素变了就重新观察。
+watch(root, el => {
+  io?.disconnect(); offscreen.value = false
+  if (el && typeof IntersectionObserver !== 'undefined') { io = new IntersectionObserver(entries => { offscreen.value = !entries[entries.length - 1]?.isIntersecting }); io.observe(el) }
 })
 watch(viewport, el => { ro?.disconnect(); if (el && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(measure); ro.observe(el) } })
 onBeforeUnmount(() => {
@@ -69,9 +75,17 @@ onBeforeUnmount(() => {
   motionQuery?.removeEventListener('change', onMotion); document.removeEventListener('visibilitychange', onVisibility)
 })
 const onPointerEnter = (e: PointerEvent) => { if (e.pointerType === 'mouse') hover.value = true }
+
+// ---- 停靠：页面在顶部时停在顶栏下方，滚过顶栏后贴到屏幕顶端
+const docked = ref(false)
+const onScroll = () => { docked.value = window.scrollY > 40 }
+onMounted(() => { onScroll(); window.addEventListener('scroll', onScroll, { passive: true }) })
+onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 </script>
 <template>
-  <div v-if="notice" ref="root" class="nt" :class="{ important: notice.level === 'IMPORTANT' }" :data-notice-level="notice.level" role="region" aria-label="公告"
+  <Teleport to="body">
+  <Transition name="nt-in">
+  <div v-if="notice" ref="root" class="nt" :class="{ important: notice.level === 'IMPORTANT', docked }" :data-notice-level="notice.level" role="region" aria-label="公告"
     @pointerenter="onPointerEnter" @pointerleave="hover = false" @focusin="focused = true" @focusout="focused = false"
     @touchstart.passive="touching = true" @touchend="touching = false" @touchcancel="touching = false">
     <button type="button" class="nt-main" @click="store.openDetail(notice, 'TOP_BAR')">
@@ -91,16 +105,24 @@ const onPointerEnter = (e: PointerEvent) => { if (e.pointerType === 'mouse') hov
     <span v-else-if="items.length > 1" class="nt-count">{{ index + 1 }}/{{ items.length }}</span>
     <button v-if="notice.closable" type="button" class="nt-close" aria-label="关闭这条公告" @click="store.dismiss(notice, 'TOP_BAR')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
   </div>
+  </Transition>
+  </Teleport>
 </template>
 <style scoped>
-.nt { display: flex; align-items: center; height: 38px; margin: 0 16px; border-radius: 12px; background: var(--surface-alt); color: var(--ink); }
-.nt.important { background: var(--warning-bg); }
+.nt { --nt-top: 74px; position: fixed; z-index: 45; top: calc(env(safe-area-inset-top, 0px) + var(--nt-top)); left: 50%; display: flex; align-items: center; box-sizing: border-box; width: min(560px, calc(100vw - 24px)); height: 40px; border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 10px 28px -14px #00000040; backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  transform: translateX(-50%); transition: top 260ms var(--notice-out); }
+.nt.docked { --nt-top: 8px; }
+.nt.important { background: color-mix(in srgb, var(--warning-bg) 92%, transparent); }
+.nt-in-enter-active { transition: opacity 320ms var(--notice-out), transform 420ms var(--notice-spring); }
+.nt-in-leave-active { transition: opacity 180ms ease-in, transform 180ms ease-in; }
+.nt-in-enter-from, .nt-in-leave-to { opacity: 0; transform: translate(-50%, -14px) scale(.96); }
 .nt.important .nt-glyph { color: var(--warning); }
-.nt-glyph { margin-left: 12px; color: var(--muted-strong); }
-.nt-main { position: relative; display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 38px; padding: 0 8px 0 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nt-glyph { margin-left: 14px; color: var(--muted-strong); }
+.nt-main { position: relative; display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 8px 0 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .nt-main::before { content: ''; position: absolute; inset: -3px 0; }
-.nt-main:focus-visible, .nt-close:focus-visible, .nt-count.btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 12px; }
-.nt-viewport { position: relative; display: block; flex: 1; min-width: 0; height: 38px; overflow: hidden; }
+.nt-main:focus-visible, .nt-close:focus-visible, .nt-count.btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 20px; }
+.nt-viewport { position: relative; display: block; flex: 1; min-width: 0; height: 40px; overflow: hidden; }
 .nt-viewport.scrolling { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
 .nt-page { position: absolute; inset: 0; display: flex; align-items: center; }
 .nt-track { display: block; max-width: 100%; overflow: hidden; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
@@ -114,8 +136,11 @@ const onPointerEnter = (e: PointerEvent) => { if (e.pointerType === 'mouse') hov
 .nt-page-enter-active, .nt-page-leave-active { transition: transform 320ms var(--notice-out), opacity 320ms var(--notice-out); }
 .nt-page-enter-from { transform: translateY(70%); opacity: 0; }
 .nt-page-leave-to { transform: translateY(-70%); opacity: 0; }
-@media (min-width: 1024px) { .nt { margin: 0 36px; } }
+@media (max-width: 767px) { .nt { --nt-top: 62px; } .nt.docked { --nt-top: 8px; } }
 @media (prefers-reduced-motion: reduce) {
+  .nt { transition: none; }
+  .nt-in-enter-active, .nt-in-leave-active { transition: opacity 150ms linear !important; }
+  .nt-in-enter-from, .nt-in-leave-to { transform: translateX(-50%); }
   .nt-page-enter-active, .nt-page-leave-active { transition: opacity 150ms linear !important; }
   .nt-page-enter-from, .nt-page-leave-to { transform: none; }
 }
