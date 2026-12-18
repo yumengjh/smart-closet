@@ -102,6 +102,8 @@ export function defaultTransport(): AccountTransport | null {
   try {
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel('closet-account')
+      // 只在 Node（单测里的服务端渲染）有 unref：不让这个频道拖住测试进程退出；浏览器没有这个方法，行为不变。
+      ;(channel as unknown as { unref?: () => void }).unref?.()
       return { post: value => channel.postMessage({ account: value }), listen: handler => { channel.onmessage = event => handler((event.data as { account?: string | null })?.account ?? null) }, close: () => channel.close() }
     }
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {

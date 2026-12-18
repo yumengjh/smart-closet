@@ -5,6 +5,8 @@ import { AccountSwitchedError, accountHeaders, captureAccount } from '../domain/
 import type { Tier } from './modelTiers'
 import { signalSessionExpired } from '../domain/sessionNotice'
 import { invalidateRecommendations } from '../recommend/session'
+import { guestActive } from '../guest/runtime'
+import { guestIntercepts, guestRequest } from '../guest/backend'
 export class PlatformRequestError extends Error {
   readonly uncertain: boolean
   readonly status?: number
@@ -14,6 +16,8 @@ export class PlatformRequestError extends Error {
   }
 }
 export async function platformRequest<T>(path: string, method = 'GET', body?: unknown, idempotencyKey?: string, options: { timeoutMs?: number; responseType?: 'json' | 'blob'; anonymous?: boolean } = {}): Promise<T> {
+  // 游客：交给浏览器里的游客数据源，不发网络请求。登录用户不经过这里。
+  if (guestActive() && guestIntercepts(path, method)) return guestRequest<T>(path, { method, body })
   if (usingMocks) throw new Error('演示模式不提供真实个人资料或生成。')
   // Only the official showcase list is anonymous. Private reads retain their account and session guards.
   const anonymous = options.anonymous === true

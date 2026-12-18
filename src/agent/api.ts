@@ -6,6 +6,8 @@ import { accountHeaders, captureAccount } from '../domain/accountSession'
 import { signalSessionExpired } from '../domain/sessionNotice'
 import type { OutfitScene } from '../domain/outfit'
 import type { QuestionOption } from './question'
+import { guestActive } from '../guest/runtime'
+import { guestIntercepts, guestRequest } from '../guest/backend'
 
 export type AgentContext = { route: string; workspaceId?: string; boardId?: string; contentVersion?: number; boardCount?: number; garmentId?: string; outfitId?: string; sourceOutfitId?: string; sourceRevision?: number | null; name?: string; revision?: number | null; selectedIds?: string[]; scene?: OutfitScene }
 export type AgentSession = { id: string; title: string; model: string | null; updatedAt: number }
@@ -29,6 +31,8 @@ export type Quota = { limit: number; used: number; resetAt: string; tokenLimit?:
 
 export class AgentRequestError extends Error { constructor(message: string, public status: number) { super(message) } }
 async function response(path: string, init: RequestInit = {}) {
+  // 游客：助手一律拦成注册面板（帮助文章 /api/agent/help* 是公开接口，照常访问）。
+  if (guestActive() && guestIntercepts('/api/agent' + path, init.method || 'GET')) await guestRequest('/api/agent' + path, { method: init.method, body: init.body })
   if (usingMocks) throw new Error('界面演示不调用助手。请连接真实后端。')
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')

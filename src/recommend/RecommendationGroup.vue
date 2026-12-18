@@ -125,7 +125,7 @@ async function more() {
 }
 async function workspace(i: number) {
   if (!props.active) return
-  try { await openInWorkspace(router, closet.user!.username, outfits.value[i], props.view.runId) }
+  try { await openInWorkspace(router, (closet.user?.username ?? 'guest'), outfits.value[i], props.view.runId) }
   catch (e) { message.error(e instanceof Error ? e.message : '没能打开到搭配编辑。') }
 }
 function replace(i: number, outfit: typeof outfits.value[number]) {

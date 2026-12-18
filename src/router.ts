@@ -7,6 +7,7 @@ import { installRouteProgress } from './composables/useRouteProgress'
 import { page } from './services/analytics'
 import { blockedInApp } from './services/native'
 import { legacyCreation, legacyOotd, legacyWorks } from './try/routes'
+import { useGuestStore } from './guest/store'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -42,6 +43,8 @@ export const router = createRouter({
     { path: '/notices/:id', component: () => import('./announcements/NoticesPage.vue') },
     { path: '/calendar', component: () => import('./views/CalendarPage.vue') },
     { path: '/settings', component: () => import('./views/SettingsPage.vue') },
+    // 游客的试搭页「用你有的衣服搭一套」（没登录才有）；已登录的人在 sessionRedirect 里回首页。
+    { path: '/start', component: () => import('./guest/GuestStart.vue') },
     { path: '/batches/:id', component: () => import('./views/BatchPage.vue') },
     { path: '/quick-add', redirect: '/add' },
     { path: '/admin/processing', component: () => import('./views/AdminProcessingPage.vue') },
@@ -62,6 +65,8 @@ export const router = createRouter({
   // The wardrobe restores its own position after its list has loaded (issue #3); everything else starts at the top.
   scrollBehavior: (to) => to.path === '/wardrobe' ? false : { top: 0, behavior: 'smooth' },
 })
+
+const AUTH_PAGES = ['/login', '/register', '/forgot', '/feedback']
 
 installRouteProgress(router)
 
@@ -87,8 +92,13 @@ router.beforeEach(async (to, from) => {
     }
   }
   await closet.ensureUser()
+  // 游客体验（鱼搭 #322）：没登录时先读开关，开启才放行游客页面；已登录的请求与行为不变。
+  const guest = useGuestStore()
+  // 快照（第二版）在进入游客页面前加载好：之后原页面的请求由游客数据源回答。登录、注册、找回密码页不需要。
+  if (!closet.user) { await guest.ensureStatus(); if (guest.enabled && !AUTH_PAGES.includes(to.path)) await guest.ensureSnapshot() }
   if ((to.path === '/admin' || to.path.startsWith('/admin/')) && closet.user && closet.user.role !== 'ADMIN') return '/today'
-  const destination = sessionRedirect(to.path, closet.user)
+  const destination = sessionRedirect(to.path, closet.user, !closet.user && guest.usable)
+  if (!destination && !closet.user && guest.usable && to.path === '/') return { path: '/today', replace: true }
   if (destination) return { ...router.resolve(destination), replace: true }
   if (to.path === '/' && canUseCloset(closet.user)) return { path: await landingPath(), replace: true }
 })

@@ -36,10 +36,26 @@ import { APP_UPDATE_REQUIRED_EVENT, isAppUpdateRequired } from '../services/clie
 import NoticeTicker from '../announcements/NoticeTicker.vue'
 import NoticeDetail from '../announcements/NoticeDetail.vue'
 import { useAnnouncementStore } from '../announcements/store'
+import GuestFrame from '../guest/GuestFrame.vue'
+import GuestChrome from '../guest/GuestChrome.vue'
+import GuestAuthSheet from '../guest/GuestAuthSheet.vue'
+import TransferModal from '../guest/TransferModal.vue'
+import { useGuestStore } from '../guest/store'
+import { onGuestGate } from '../guest/runtime'
+import GuestQuiet from '../guest/GuestQuiet.vue'
+import { isGuestReason, PRIVACY_NOTE } from '../guest/reasons'
 
 const route = useRoute()
 const router = useRouter()
 const closet = useClosetStore()
+// 游客体验（鱼搭 #322，第二版）：没登录且游客体验开启时，游客看到的就是正式页面，数据由游客数据源提供；
+// 外壳上只去掉需要账号的部分（次数、任务、助手、公告、新手指引），换成注册面板的入口。已登录的外壳与行为不变。
+const guest = useGuestStore()
+const guestShown = computed(() => !closet.isSignedIn && guest.active)
+// 账号相关的外壳部件：游客不显示；已登录时与原来的条件完全一致。
+const accountUi = computed(() => !guestShown.value && !closet.user?.mustChangePassword)
+onMounted(() => onGuestGate(reason => guest.openAuth(isGuestReason(reason) ? reason : 'SAVE', 'sheet')))
+onUnmounted(() => onGuestGate(null))
 const billing = useBillingStore()
 watch(() => closet.user && !closet.user.mustChangePassword ? closet.user.username : '', name => { billing.reset(); if (name) void billing.refresh() }, { immediate: true })
 const refreshBilling = () => { if (closet.user && !closet.user.mustChangePassword && !document.hidden) void billing.refresh() }
@@ -81,8 +97,8 @@ const frameStyle = { '--sidebar-w': '0px' }
 const isLogin = computed(() => ['/login', '/register', '/forgot'].includes(route.path) || route.path === '/welcome' && closet.isSignedIn || route.path === '/feedback' && !closet.isSignedIn)
 const isOutfitEditor = computed(() => route.path.startsWith('/outfits/'))
 // 等初始路由和对应界面挂载后再收起静态遮罩，避免会话先返回、页面组件还没到时露出空壳。
-const showsApp = computed(() => closet.isSignedIn && (!closet.user?.mustChangePassword || route.path === '/settings'))
-watch(() => route.matched.length > 0 && (isLogin.value || showsApp.value), ready => {
+const showsApp = computed(() => closet.isSignedIn && (!closet.user?.mustChangePassword || route.path === '/settings') || guestShown.value)
+watch(() => route.matched.length > 0 && (isLogin.value || showsApp.value || guestShown.value), ready => {
   if (ready) dismissBootSplash()
 }, { flush: 'post' })
 const tryonMediaQuery = window.matchMedia(CAMERA_LAYOUT_QUERY)
@@ -192,7 +208,8 @@ watch(() => [closet.user?.username, closet.user?.mustChangePassword], (_user, _p
   onCleanup(() => { current = false })
   void router.isReady().then(() => { if (current && route.path !== '/wardrobe') void closet.refreshCounts() })
 }, { immediate: true })
-function sessionExpired() { closet.user = null; closet.taskCount = 0; closet.pendingCount = 0; void router.replace('/login') }
+// 游客页面遇到 401 不跳转登录页（游客没有会话可言）。
+function sessionExpired() { if (guest.active) return; closet.user = null; closet.taskCount = 0; closet.pendingCount = 0; void router.replace('/login') }
 function passwordRequired() { if (closet.user) closet.user.mustChangePassword = true; closet.taskCount = 0; closet.pendingCount = 0; void router.replace('/settings?firstLogin=1') }
 // Another tab signed in as someone else (smart-closet-server#160): this page still shows the previous account, so it stops
 // polling, forgets what it fetched and asks for a reload instead of letting later clicks run as the new account.
@@ -243,6 +260,7 @@ async function signOut() {
         <template #footer><a-button type="primary" @click="updateRequired = false">知道了</a-button></template>
       </a-modal>
       <div class="route-progress" :class="{ active: showProgress }" role="progressbar" aria-label="页面加载中" :aria-hidden="!showProgress"><span></span></div>
+      <TransferModal />
       <div v-if="isLogin" class="login-frame"><RouterView /></div>
       <div v-else-if="showsApp" class="app-frame" :class="{ 'outfit-editing': isOutfitEditor, 'tryon-camera-mode': tryonRoute }" :style="frameStyle">
         <main class="main-area">
@@ -257,6 +275,8 @@ async function signOut() {
               <div id="topbar-page" class="topbar-page"></div>
             </div>
             <div class="topbar-actions">
+              <template v-if="guestShown"><span class="topbar-prefs"><ThemeToggle /><SoundToggle /></span><GuestChrome part="top" /></template>
+              <template v-else>
               <BillingSummary v-if="!closet.user?.mustChangePassword" compact /><span class="topbar-prefs"><ThemeToggle /><SoundToggle /></span><span v-if="!closet.user?.mustChangePassword" id="assistant-top-slot" class="topbar-assistant-slot"></span><TaskInbox v-if="!closet.user?.mustChangePassword" />
               <a-dropdown :trigger="['click']" placement="bottomRight">
                 <a-button type="text" shape="circle" class="topbar-profile" :aria-label="`账号：${closet.user?.displayName || closet.user?.username}`"><span class="avatar">{{ (closet.user?.displayName || closet.user?.username)?.slice(0, 1).toUpperCase() }}</span></a-button>
@@ -273,16 +293,18 @@ async function signOut() {
                   </a-menu>
                 </template>
               </a-dropdown>
+              </template>
             </div>
           </header>
-          <NoticeTicker v-if="!closet.user?.mustChangePassword && !tryonRoute && !isOutfitEditor" />
-          <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView></section>
-          <PurchaseDrawer v-if="!closet.user?.mustChangePassword" />
-          <WaitingGame v-if="!closet.user?.mustChangePassword" />
-          <WaitingStarted v-if="!closet.user?.mustChangePassword" /><RenderSendOff v-if="!closet.user?.mustChangePassword" />
-          <AssistantPanel v-if="!closet.user?.mustChangePassword" :key="closet.user?.username" :suspended="tryonRoute && tryonNarrow" />
-          <GuideTour v-if="!closet.user?.mustChangePassword" />
-          <NoticeDetail v-if="!closet.user?.mustChangePassword" />
+          <NoticeTicker v-if="accountUi && !tryonRoute && !isOutfitEditor" />
+          <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><GuestFrame v-if="guestShown && !isOutfitEditor" /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView><p v-if="guestShown" class="guest-privacy">{{ PRIVACY_NOTE }}<RouterLink to="/help?article=05-account">隐私政策</RouterLink></p></section>
+          <PurchaseDrawer v-if="accountUi" />
+          <WaitingGame v-if="accountUi" />
+          <WaitingStarted v-if="accountUi" /><RenderSendOff v-if="accountUi" />
+          <AssistantPanel v-if="accountUi" :key="closet.user?.username" :suspended="tryonRoute && tryonNarrow" />
+          <GuideTour v-if="accountUi" />
+          <NoticeDetail v-if="accountUi" />
+          <GuestAuthSheet v-if="guestShown" /><GuestQuiet v-if="guestShown" />
         </main>
         <!-- 底部悬浮胶囊：所有宽度共用。桌面按 order 排，手机按 --mobile-order 排（＋ 在正中）。 -->
         <nav ref="mobileNav" class="mobile-nav shell-dock" :class="{ away: dockAway }" aria-label="主导航">
@@ -290,7 +312,8 @@ async function signOut() {
             <NavGlyph :name="item.glyph" :active="isNavActive(item.path)" /><span>{{ item.label }}</span>
             <i v-if="item.path === '/wardrobe' && closet.pendingCount" :aria-label="`${closet.pendingCount} 件在整理`"></i>
           </RouterLink>
-          <template v-if="!closet.user?.mustChangePassword">
+          <GuestChrome v-if="guestShown" part="dock" />
+          <template v-else-if="!closet.user?.mustChangePassword">
             <AddLauncher />
             <a-tooltip title="添加衣物"><RouterLink to="/add" class="dock-add" aria-label="添加衣物" @pointerenter="prefetch('/add')"><PlusOutlined /><span>添加</span></RouterLink></a-tooltip>
             <span class="dock-sep" aria-hidden="true"></span>
@@ -320,6 +343,8 @@ async function signOut() {
 .brand-text strong { font-size: 19px; font-weight: 650; letter-spacing: .04em; }
 .topbar-profile.ant-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-width: 40px; height: 40px; padding: 0; }
 .topbar-profile.ant-btn .avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; line-height: 1; color: var(--accent-strong); background: var(--accent-soft); font-size: 13px; }
+.guest-privacy { margin: 28px 0 0; color: var(--muted-subtle); font-size: 12px; text-align: center; }
+.guest-privacy a { margin-left: 2px; color: var(--muted); text-decoration: underline; }
 .route-progress { position: fixed; z-index: 2000; inset: 0 0 auto; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .route-progress.active { opacity: 1; }
 .route-progress span { position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--brand); border-radius: 0 2px 2px 0; transform: translateX(-100%); }

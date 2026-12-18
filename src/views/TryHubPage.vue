@@ -16,7 +16,8 @@ import PageTitle from '../shell/PageTitle.vue'
 import OutfitCollage from '../today/OutfitCollage.vue'
 import { scenePieces } from '../today/deck'
 import TryOnQuota from '../tryon/TryOnQuota.vue'
-import { tryOnAccess } from '../tryon/access'
+import { refreshTryOnAccess, tryOnAccess } from '../tryon/access'
+import { useGuestStore } from '../guest/store'
 import { tryOnApi, type Candidate, type Look, type LookCategory } from '../tryon/api'
 import type { Outfit } from '../domain/outfit'
 import { mediaUrl, thumbUrl } from '../services/urls'
@@ -34,7 +35,10 @@ import { voiceSupported } from '../tryon/voice'
 import { isNative } from '../services/native'
 
 const billing = useBillingStore(), processing = useProcessingStore()
-onMounted(() => { void refreshWorks(1) })
+// 游客（没登录）：镜头试穿入口照常显示，“打开镜头”弹注册面板；不能传图（传图要账号）。
+const guest = useGuestStore()
+const isGuest = computed(() => guest.active)
+onMounted(() => { void refreshWorks(1); if (guest.active) void refreshTryOnAccess() })
 // 上身图的进度在整理中心（processing store）里，作品的进度在 works；任一有进行中的就点亮。
 const albumBusy = computed(() => liveWorks.value > 0 || processing.entries.some(entry => isPictureEntry(entry) && entry.state === 'processing' && entry.href.startsWith(ALBUM_PATH)))
 const route = useRoute(), router = useRouter(), { message } = App.useApp()
@@ -77,7 +81,7 @@ const isPicked = (kind: PickKind, id: string) => pick.value?.kind === kind && pi
 // 传一张试试：先用本地预览立刻落到舞台上，传好后才算选中；同一时间只传一张。
 const UPLOAD_ACCEPT = 'image/png,image/jpeg,image/heic,image/heif,image/webp'
 const uploaded = ref<(TemporaryUpload & { preview: string }) | null>(null), uploading = ref(false), uploadPreview = ref('')
-const canUpload = computed(() => Boolean(cap.value?.enabled))
+const canUpload = computed(() => Boolean(cap.value?.enabled) && !isGuest.value)
 function dropPreview(url: string) { if (url && url !== uploaded.value?.preview) URL.revokeObjectURL(url) }
 async function uploadOne(file: File) {
   if (uploading.value) return
@@ -103,6 +107,7 @@ const { ready, remaining, points, price, notice, needsPoints } = useRealtimeOffe
 const previewOnly = computed(() => !ready.value && cap.value?.tiers?.length === 1)
 /** 从按钮圆形展开进试穿页，并带上 open=1：试穿页直接打开本地预览（免费、不计时）。 */
 function start(event: MouseEvent) {
+  if (isGuest.value) { guest.openAuth('LIVE', 'card'); return }
   if (needsPoints.value && !previewOnly.value) { if (!isNative()) billing.purchase = 'tryon'; return }
   if (pick.value?.kind === 'temporary' && uploaded.value) handOffTemporary({ id: uploaded.value.id, imageUrl: uploaded.value.imageUrl, expiresAtMs: uploaded.value.expiresAtMs })
   const query = new URLSearchParams({ open: '1', ...(pick.value ? { [pick.value.kind]: pick.value.id } : {}) })
@@ -156,8 +161,8 @@ const tips = computed(() => [
         </div>
         <div class="try-live-copy">
           <h2>{{ pickedGarment ? `对着镜头，换上${pickedGarment.name}` : pickedOutfit ? `对着镜头，换上「${pickedOutfit.name}」` : pickedLook ? `对着镜头，换上「${pickedLook.name}」` : uploading ? '正在传这张图…' : stageUpload ? '对着镜头，换上这件' : '对着镜头，直接换上' }}</h2>
-          <p v-if="ready || needsPoints"><template v-if="cap?.tiers && cap.tiers.length > 1">{{ entryTier === 'PREMIUM' ? '高质量' : '标准' }} · </template><TryOnQuota :remaining="remaining" :points="points" :tier-price="price" :needs-points="needsPoints" /></p>
-          <p v-else-if="cap" class="try-live-warn">{{ notice }}</p>
+          <p v-if="(ready || needsPoints) && !isGuest"><template v-if="cap?.tiers && cap.tiers.length > 1">{{ entryTier === 'PREMIUM' ? '高质量' : '标准' }} · </template><TryOnQuota :remaining="remaining" :points="points" :tier-price="price" :needs-points="needsPoints" /></p>
+          <p v-else-if="cap && !isGuest" class="try-live-warn">{{ notice }}</p>
         </div>
       </section>
 

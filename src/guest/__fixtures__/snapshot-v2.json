@@ -1,0 +1,957 @@
+{
+ "schema": 2,
+ "version": "0123456789abcdef",
+ "publishedAtMs": 1760000000000,
+ "season": "WINTER",
+ "presets": [
+  {
+   "id": "p_00000001",
+   "name": "单品1",
+   "fields": {
+    "category": [
+     "T恤"
+    ]
+   },
+   "gender": null,
+   "styles": [],
+   "seasons": [],
+   "thumbUrl": "/api/guest/media/v/p-00000001-s.webp"
+  },
+  {
+   "id": "p_00000002",
+   "name": "单品2",
+   "fields": {
+    "category": [
+     "T恤"
+    ]
+   },
+   "gender": null,
+   "styles": [],
+   "seasons": [],
+   "thumbUrl": "/api/guest/media/v/p-00000002-s.webp"
+  },
+  {
+   "id": "p_00000003",
+   "name": "单品3",
+   "fields": {
+    "category": [
+     "T恤"
+    ]
+   },
+   "gender": null,
+   "styles": [],
+   "seasons": [],
+   "thumbUrl": "/api/guest/media/v/p-00000003-s.webp"
+  }
+ ],
+ "variants": {
+  "FEMALE": {
+   "garments": [
+    {
+     "id": "g_00000001",
+     "status": "ACTIVE",
+     "name": "奶油针织衫",
+     "favorite": true,
+     "revision": 1,
+     "createdAtMs": 1001,
+     "updatedAtMs": 1010,
+     "displayAssetId": "a_00000001",
+     "displayUrl": "/api/guest/media/v/g-00000001-m.webp",
+     "images": [
+      {
+       "id": "a_00000001",
+       "url": "/api/guest/media/v/g-00000001-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "TOP",
+     "effective": {
+      "category": [
+       "针织衫"
+      ],
+      "primaryColor": [
+       "奶油白"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "秋季",
+       "冬季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    },
+    {
+     "id": "g_00000002",
+     "status": "ACTIVE",
+     "name": "蓝衬衫",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1002,
+     "updatedAtMs": 1020,
+     "displayAssetId": "a_00000002",
+     "displayUrl": "/api/guest/media/v/g-00000002-m.webp",
+     "images": [
+      {
+       "id": "a_00000002",
+       "url": "/api/guest/media/v/g-00000002-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "TOP",
+     "effective": {
+      "category": [
+       "衬衫"
+      ],
+      "primaryColor": [
+       "浅蓝"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "秋季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    },
+    {
+     "id": "g_00000003",
+     "status": "ACTIVE",
+     "name": "牛仔裤",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1003,
+     "updatedAtMs": 1030,
+     "displayAssetId": "a_00000003",
+     "displayUrl": "/api/guest/media/v/g-00000003-m.webp",
+     "images": [
+      {
+       "id": "a_00000003",
+       "url": "/api/guest/media/v/g-00000003-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "BOTTOM",
+     "effective": {
+      "category": [
+       "牛仔裤"
+      ],
+      "primaryColor": [
+       "海军蓝"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "秋季",
+       "冬季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    },
+    {
+     "id": "g_00000004",
+     "status": "ACTIVE",
+     "name": "半身裙",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1004,
+     "updatedAtMs": 1040,
+     "displayAssetId": "a_00000004",
+     "displayUrl": "/api/guest/media/v/g-00000004-m.webp",
+     "images": [
+      {
+       "id": "a_00000004",
+       "url": "/api/guest/media/v/g-00000004-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "BOTTOM",
+     "effective": {
+      "category": [
+       "半身裙"
+      ],
+      "primaryColor": [
+       "炭灰"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "秋季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    },
+    {
+     "id": "g_00000005",
+     "status": "ACTIVE",
+     "name": "风衣",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1005,
+     "updatedAtMs": 1050,
+     "displayAssetId": "a_00000005",
+     "displayUrl": "/api/guest/media/v/g-00000005-m.webp",
+     "images": [
+      {
+       "id": "a_00000005",
+       "url": "/api/guest/media/v/g-00000005-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "OUTER",
+     "effective": {
+      "category": [
+       "风衣"
+      ],
+      "primaryColor": [
+       "卡其色"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "秋季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    },
+    {
+     "id": "g_00000006",
+     "status": "ACTIVE",
+     "name": "小白鞋",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1006,
+     "updatedAtMs": 1060,
+     "displayAssetId": "a_00000006",
+     "displayUrl": "/api/guest/media/v/g-00000006-m.webp",
+     "images": [
+      {
+       "id": "a_00000006",
+       "url": "/api/guest/media/v/g-00000006-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "SHOES",
+     "effective": {
+      "category": [
+       "运动鞋"
+      ],
+      "primaryColor": [
+       "白色"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "夏季",
+       "秋季",
+       "冬季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    }
+   ],
+   "outfits": [
+    {
+     "id": "o_00000001",
+     "name": "通勤针织配牛仔",
+     "revision": 0,
+     "createdAtMs": 2000,
+     "updatedAtMs": 3000,
+     "favorite": false,
+     "collectionIds": [],
+     "inspirationId": null,
+     "scene": {
+      "version": 2,
+      "elements": [
+       {
+        "elementId": "e0",
+        "kind": "GARMENT",
+        "garmentId": "g_00000001",
+        "assetId": "a_00000001",
+        "role": "TOP",
+        "x": 300,
+        "y": 200,
+        "width": 400,
+        "height": 500,
+        "rotation": 0,
+        "zIndex": 0,
+        "garmentLabel": "x",
+        "cropX": 0,
+        "cropY": 0,
+        "cropWidth": 1,
+        "cropHeight": 1,
+        "garmentRevision": 1,
+        "assetUrl": "/api/guest/media/v/g-00000001-m.webp",
+        "imageWidth": 800,
+        "imageHeight": 1000,
+        "assetKind": "STICKER",
+        "garmentStatus": "ACTIVE",
+        "flipX": false,
+        "freeStretch": false
+       },
+       {
+        "elementId": "e1",
+        "kind": "GARMENT",
+        "garmentId": "g_00000003",
+        "assetId": "a_00000003",
+        "role": "BOTTOM",
+        "x": 300,
+        "y": 700,
+        "width": 400,
+        "height": 500,
+        "rotation": 0,
+        "zIndex": 1,
+        "garmentLabel": "x",
+        "cropX": 0,
+        "cropY": 0,
+        "cropWidth": 1,
+        "cropHeight": 1,
+        "garmentRevision": 1,
+        "assetUrl": "/api/guest/media/v/g-00000003-m.webp",
+        "imageWidth": 800,
+        "imageHeight": 1000,
+        "assetKind": "STICKER",
+        "garmentStatus": "ACTIVE",
+        "flipX": false,
+        "freeStretch": false
+       },
+       {
+        "elementId": "e2",
+        "kind": "GARMENT",
+        "garmentId": "g_00000006",
+        "assetId": "a_00000006",
+        "role": "SHOES",
+        "x": 300,
+        "y": 1100,
+        "width": 400,
+        "height": 500,
+        "rotation": 0,
+        "zIndex": 2,
+        "garmentLabel": "x",
+        "cropX": 0,
+        "cropY": 0,
+        "cropWidth": 1,
+        "cropHeight": 1,
+        "garmentRevision": 1,
+        "assetUrl": "/api/guest/media/v/g-00000006-m.webp",
+        "imageWidth": 800,
+        "imageHeight": 1000,
+        "assetKind": "STICKER",
+        "garmentStatus": "ACTIVE",
+        "flipX": false,
+        "freeStretch": false
+       }
+      ]
+     }
+    },
+    {
+     "id": "o_00000002",
+     "name": "衬衫半裙",
+     "revision": 0,
+     "createdAtMs": 2100,
+     "updatedAtMs": 3100,
+     "favorite": true,
+     "collectionIds": [],
+     "inspirationId": null,
+     "scene": {
+      "version": 2,
+      "elements": [
+       {
+        "elementId": "e0",
+        "kind": "GARMENT",
+        "garmentId": "g_00000002",
+        "assetId": "a_00000002",
+        "role": "TOP",
+        "x": 300,
+        "y": 200,
+        "width": 400,
+        "height": 500,
+        "rotation": 0,
+        "zIndex": 0,
+        "garmentLabel": "x",
+        "cropX": 0,
+        "cropY": 0,
+        "cropWidth": 1,
+        "cropHeight": 1,
+        "garmentRevision": 1,
+        "assetUrl": "/api/guest/media/v/g-00000002-m.webp",
+        "imageWidth": 800,
+        "imageHeight": 1000,
+        "assetKind": "STICKER",
+        "garmentStatus": "ACTIVE",
+        "flipX": false,
+        "freeStretch": false
+       },
+       {
+        "elementId": "e1",
+        "kind": "GARMENT",
+        "garmentId": "g_00000004",
+        "assetId": "a_00000004",
+        "role": "BOTTOM",
+        "x": 300,
+        "y": 700,
+        "width": 400,
+        "height": 500,
+        "rotation": 0,
+        "zIndex": 1,
+        "garmentLabel": "x",
+        "cropX": 0,
+        "cropY": 0,
+        "cropWidth": 1,
+        "cropHeight": 1,
+        "garmentRevision": 1,
+        "assetUrl": "/api/guest/media/v/g-00000004-m.webp",
+        "imageWidth": 800,
+        "imageHeight": 1000,
+        "assetKind": "STICKER",
+        "garmentStatus": "ACTIVE",
+        "flipX": false,
+        "freeStretch": false
+       }
+      ]
+     }
+    }
+   ],
+   "today": {
+    "DAILY": {
+     "first": {
+      "runId": "t_daily",
+      "intent": {
+       "occasion": "DAILY",
+       "description": "日常"
+      },
+      "outfits": [
+       {
+        "key": "k1",
+        "logId": null,
+        "rank": 1,
+        "name": "日常一",
+        "score": 88,
+        "highlights": [
+         "颜色协调"
+        ],
+        "warnings": [],
+        "tags": [],
+        "garments": [
+         {
+          "id": "g_00000001",
+          "name": "奶油针织衫",
+          "role": "TOP",
+          "color": "奶油白",
+          "categories": [
+           "针织衫"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000001-m.webp"
+         },
+         {
+          "id": "g_00000003",
+          "name": "牛仔裤",
+          "role": "BOTTOM",
+          "color": "海军蓝",
+          "categories": [
+           "牛仔裤"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000003-m.webp"
+         },
+         {
+          "id": "g_00000006",
+          "name": "小白鞋",
+          "role": "SHOES",
+          "color": "白色",
+          "categories": [
+           "运动鞋"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000006-m.webp"
+         }
+        ],
+        "dimensions": [],
+        "outers": [],
+        "template": null
+       },
+       {
+        "key": "k2",
+        "logId": null,
+        "rank": 2,
+        "name": "日常二",
+        "score": 88,
+        "highlights": [
+         "颜色协调"
+        ],
+        "warnings": [],
+        "tags": [],
+        "garments": [
+         {
+          "id": "g_00000002",
+          "name": "蓝衬衫",
+          "role": "TOP",
+          "color": "浅蓝",
+          "categories": [
+           "衬衫"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000002-m.webp"
+         },
+         {
+          "id": "g_00000004",
+          "name": "半身裙",
+          "role": "BOTTOM",
+          "color": "炭灰",
+          "categories": [
+           "半身裙"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000004-m.webp"
+         }
+        ],
+        "dimensions": [],
+        "outers": [],
+        "template": null
+       }
+      ],
+      "limits": [],
+      "emptyReason": "",
+      "hasMore": true
+     },
+     "more": [
+      {
+       "runId": "t_daily",
+       "intent": {
+        "occasion": "DAILY",
+        "description": "日常"
+       },
+       "outfits": [
+        {
+         "key": "k3",
+         "logId": null,
+         "rank": 3,
+         "name": "日常三",
+         "score": 88,
+         "highlights": [
+          "颜色协调"
+         ],
+         "warnings": [],
+         "tags": [],
+         "garments": [
+          {
+           "id": "g_00000002",
+           "name": "蓝衬衫",
+           "role": "TOP",
+           "color": "浅蓝",
+           "categories": [
+            "衬衫"
+           ],
+           "reasons": [],
+           "displayUrl": "/api/guest/media/v/g-00000002-m.webp"
+          },
+          {
+           "id": "g_00000003",
+           "name": "牛仔裤",
+           "role": "BOTTOM",
+           "color": "海军蓝",
+           "categories": [
+            "牛仔裤"
+           ],
+           "reasons": [],
+           "displayUrl": "/api/guest/media/v/g-00000003-m.webp"
+          }
+         ],
+         "dimensions": [],
+         "outers": [],
+         "template": null
+        }
+       ],
+       "limits": [],
+       "emptyReason": "",
+       "hasMore": true
+      },
+      {
+       "runId": "t_daily",
+       "intent": {
+        "occasion": "DAILY",
+        "description": "日常"
+       },
+       "outfits": [
+        {
+         "key": "k4",
+         "logId": null,
+         "rank": 4,
+         "name": "日常四",
+         "score": 88,
+         "highlights": [
+          "颜色协调"
+         ],
+         "warnings": [],
+         "tags": [],
+         "garments": [
+          {
+           "id": "g_00000001",
+           "name": "奶油针织衫",
+           "role": "TOP",
+           "color": "奶油白",
+           "categories": [
+            "针织衫"
+           ],
+           "reasons": [],
+           "displayUrl": "/api/guest/media/v/g-00000001-m.webp"
+          },
+          {
+           "id": "g_00000004",
+           "name": "半身裙",
+           "role": "BOTTOM",
+           "color": "炭灰",
+           "categories": [
+            "半身裙"
+           ],
+           "reasons": [],
+           "displayUrl": "/api/guest/media/v/g-00000004-m.webp"
+          }
+         ],
+         "dimensions": [],
+         "outers": [],
+         "template": null
+        }
+       ],
+       "limits": [],
+       "emptyReason": "",
+       "hasMore": false
+      }
+     ]
+    },
+    "COMMUTE": {
+     "first": {
+      "runId": "t_commute",
+      "intent": {
+       "occasion": "DAILY",
+       "description": "日常"
+      },
+      "outfits": [
+       {
+        "key": "c1",
+        "logId": null,
+        "rank": 1,
+        "name": "通勤一",
+        "score": 88,
+        "highlights": [
+         "颜色协调"
+        ],
+        "warnings": [],
+        "tags": [],
+        "garments": [
+         {
+          "id": "g_00000002",
+          "name": "蓝衬衫",
+          "role": "TOP",
+          "color": "浅蓝",
+          "categories": [
+           "衬衫"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000002-m.webp"
+         },
+         {
+          "id": "g_00000003",
+          "name": "牛仔裤",
+          "role": "BOTTOM",
+          "color": "海军蓝",
+          "categories": [
+           "牛仔裤"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000003-m.webp"
+         },
+         {
+          "id": "g_00000005",
+          "name": "风衣",
+          "role": "OUTER",
+          "color": "卡其色",
+          "categories": [
+           "风衣"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000005-m.webp"
+         }
+        ],
+        "dimensions": [],
+        "outers": [],
+        "template": null
+       }
+      ],
+      "limits": [],
+      "emptyReason": "",
+      "hasMore": false
+     },
+     "more": []
+    }
+   },
+   "responses": {
+    "/api/closet/metadata-options": {
+     "category": [
+      "针织衫",
+      "衬衫",
+      "牛仔裤"
+     ],
+     "primaryColor": [
+      "奶油白",
+      "浅蓝"
+     ]
+    },
+    "/api/recognition/schema": {
+     "fields": [
+      {
+       "key": "category",
+       "label": "品类",
+       "options": [],
+       "multiple": false,
+       "suggestion": false
+      }
+     ]
+    },
+    "/api/person-stickers": {
+     "sets": []
+    },
+    "/api/ootd/jobs": [
+     {
+      "id": "r_00000001",
+      "purpose": "OOTD",
+      "status": "SUCCEEDED",
+      "mediaUrl": "/api/guest/media/v/r-00000001-m.webp",
+      "baselineId": null,
+      "planId": null,
+      "error": null,
+      "feedback": null,
+      "createdAt": 1000,
+      "parentJobId": null,
+      "summary": null
+     }
+    ],
+    "/api/creations/jobs?page=1&size=12": {
+     "items": [],
+     "total": 3,
+     "page": 1,
+     "size": 12
+    },
+    "/api/tryon/looks": {
+     "categories": [
+      {
+       "key": "daily",
+       "name": "日常"
+      }
+     ],
+     "items": [
+      {
+       "id": "l_00000001",
+       "name": "精选一",
+       "thumbUrl": "/api/guest/media/v/p-00000001-s.webp",
+       "imageUrl": "/api/guest/media/v/p-00000001-m.webp"
+      }
+     ],
+     "total": 1
+    },
+    "/api/me/image-render-jobs": [
+     {
+      "id": "r_00000001",
+      "purpose": "OOTD",
+      "status": "SUCCEEDED",
+      "mediaUrl": "/api/guest/media/v/r-00000001-m.webp",
+      "baselineId": null,
+      "planId": null,
+      "error": null,
+      "feedback": null,
+      "createdAt": 1000,
+      "parentJobId": null,
+      "summary": null
+     }
+    ]
+   }
+  },
+  "MALE": {
+   "garments": [
+    {
+     "id": "g_00000002",
+     "status": "ACTIVE",
+     "name": "蓝衬衫",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1002,
+     "updatedAtMs": 1020,
+     "displayAssetId": "a_00000002",
+     "displayUrl": "/api/guest/media/v/g-00000002-m.webp",
+     "images": [
+      {
+       "id": "a_00000002",
+       "url": "/api/guest/media/v/g-00000002-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "TOP",
+     "effective": {
+      "category": [
+       "衬衫"
+      ],
+      "primaryColor": [
+       "浅蓝"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "秋季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    },
+    {
+     "id": "g_00000003",
+     "status": "ACTIVE",
+     "name": "牛仔裤",
+     "favorite": false,
+     "revision": 1,
+     "createdAtMs": 1003,
+     "updatedAtMs": 1030,
+     "displayAssetId": "a_00000003",
+     "displayUrl": "/api/guest/media/v/g-00000003-m.webp",
+     "images": [
+      {
+       "id": "a_00000003",
+       "url": "/api/guest/media/v/g-00000003-m.webp",
+       "kind": "STICKER",
+       "reviewStatus": "APPROVED",
+       "width": 800,
+       "height": 1000
+      }
+     ],
+     "sourceOrigin": "USER_UPLOAD",
+     "role": "BOTTOM",
+     "effective": {
+      "category": [
+       "牛仔裤"
+      ],
+      "primaryColor": [
+       "海军蓝"
+      ],
+      "secondaryColors": [],
+      "seasons": [
+       "春季",
+       "秋季",
+       "冬季"
+      ],
+      "styles": [
+       "简约"
+      ]
+     },
+     "overrides": {}
+    }
+   ],
+   "outfits": [],
+   "today": {
+    "DAILY": {
+     "first": {
+      "runId": "t_m_daily",
+      "intent": {
+       "occasion": "DAILY",
+       "description": "日常"
+      },
+      "outfits": [
+       {
+        "key": "m1",
+        "logId": null,
+        "rank": 1,
+        "name": "男生日常",
+        "score": 88,
+        "highlights": [
+         "颜色协调"
+        ],
+        "warnings": [],
+        "tags": [],
+        "garments": [
+         {
+          "id": "g_00000002",
+          "name": "蓝衬衫",
+          "role": "TOP",
+          "color": "浅蓝",
+          "categories": [
+           "衬衫"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000002-m.webp"
+         },
+         {
+          "id": "g_00000003",
+          "name": "牛仔裤",
+          "role": "BOTTOM",
+          "color": "海军蓝",
+          "categories": [
+           "牛仔裤"
+          ],
+          "reasons": [],
+          "displayUrl": "/api/guest/media/v/g-00000003-m.webp"
+         }
+        ],
+        "dimensions": [],
+        "outers": [],
+        "template": null
+       }
+      ],
+      "limits": [],
+      "emptyReason": "",
+      "hasMore": false
+     },
+     "more": []
+    }
+   },
+   "responses": {
+    "/api/me/image-render-jobs": []
+   }
+  }
+ }
+}
