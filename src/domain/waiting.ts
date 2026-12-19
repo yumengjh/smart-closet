@@ -36,10 +36,10 @@ export function taskEntry(task: ClosetTask): WaitingEntry {
 }
 
 export function batchEntry(batch: IntakeBatch): WaitingEntry {
-  const active = batchIsProcessing(batch)
+  const active = batch.calls.some(call => running(call.status)) || batch.status !== 'NEEDS_REVIEW' && batch.targets.some(target => running(target.status))
   const completed = batch.targets.filter(target => target.outputUrl && ['SUCCEEDED', 'NEEDS_REVIEW'].includes(target.status)).length
   const failed = Boolean(batch.error) || batch.targets.some(target => ['FAILED', 'UNKNOWN', 'INTERRUPTED'].includes(target.status)) || !batch.targets.length && ['FAILED', 'UNKNOWN'].includes(batch.calls.at(-1)?.status || '')
-  const review = batch.targets.some(target => target.status === 'NEEDS_REVIEW')
+  const review = batch.status === 'NEEDS_REVIEW' || batch.targets.some(target => target.status === 'NEEDS_REVIEW')
   const cancelled = !active && !completed && batch.targets.length > 0 && batch.targets.every(target => ['CANCELLED', 'SKIPPED'].includes(target.status))
   const recognizing = batch.calls.some(call => call.type === 'RECOGNIZE' && running(call.status))
   const stage = active ? recognizing ? '正在识别衣物' : `正在整理 · ${completed} / ${batch.targets.length} 件已有结果`
