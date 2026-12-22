@@ -12,6 +12,7 @@
 .tryon-stage-area { position: relative; height: 100%; min-width: 0; min-height: 0; }
 /* 画面上的控件用一组变量着色：相机画面上是白字与毛玻璃，未开相机的浅色封面上换成站点墨色。 */
 .tryon-stage {
+  --cam-accent: #ffd84d;
   --cam-fg: #fff;
   --cam-soft: #ffffffd9;
   --cam-glass: #ffffff26;
@@ -107,10 +108,10 @@
 .tryon-viewfinder i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
 .tryon-viewfinder i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
 .tryon-viewfinder i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 8px; }
-.tryon-scan { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, #9fe8c300, #9fe8c3, #9fe8c300); box-shadow: 0 0 18px 4px #9fe8c366; animation: tryon-scan 2.2s ease-in-out infinite alternate; }
+.tryon-scan { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, #ffd84d00, #ffd84d, #ffd84d00); box-shadow: 0 0 18px 4px #ffd84d66; animation: tryon-scan 2.2s ease-in-out infinite alternate; }
 .tryon-sweep { position: absolute; left: 0; right: 0; top: var(--sweep-top, 0px); height: var(--sweep-height, 100%); z-index: 4; pointer-events: none; }
-.tryon-sweep::before { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 2px; background: linear-gradient(90deg, #9fe8c300, #fff 30%, #fff 70%, #9fe8c300); box-shadow: 0 0 22px 6px #9fe8c380; animation: tryon-wear 1.1s var(--ease-out) forwards; }
-.tryon-sweep::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #9fe8c300, #9fe8c32e 90%, #9fe8c300); transform-origin: top; animation: tryon-wear-tint 1.1s var(--ease-out) forwards; }
+.tryon-sweep::before { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 2px; background: linear-gradient(90deg, #ffd84d00, #fff 30%, #fff 70%, #ffd84d00); box-shadow: 0 0 22px 6px #ffd84d80; animation: tryon-wear 1.1s var(--ease-out) forwards; }
+.tryon-sweep::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #ffd84d00, #ffd84d2e 90%, #ffd84d00); transform-origin: top; animation: tryon-wear-tint 1.1s var(--ease-out) forwards; }
 .tryon-flash { position: absolute; inset: 0; z-index: 7; pointer-events: none; background: #fff; opacity: 0; animation: tryon-flash .32s ease-out; }
 .tryon-fly { position: absolute; left: 50%; top: 50%; z-index: 8; width: 46%; max-height: 60%; object-fit: contain; pointer-events: none; border: 3px solid #fff; border-radius: 10px; transform: translate(-50%, -50%); animation: tryon-fly .68s var(--ease-out) .1s forwards; }
 
@@ -148,6 +149,8 @@
 .tryon-topbar > *, .tryon-tools > * { pointer-events: auto; }
 .tryon-tools { display: flex; align-items: center; margin-left: auto; }
 .camera-tool.ant-btn { flex: none; width: 44px; height: 44px; padding: 0; font-size: 19px; color: var(--cam-fg); }
+.tryon-tools .camera-tool.ant-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: auto; min-width: 48px; height: 48px; padding: 0 4px; line-height: 1; border-radius: 10px; }
+.tryon-tools .camera-tool.ant-btn small { font-size: 12px; line-height: 1.2; white-space: nowrap; }
 .camera-tool.ant-btn:hover, .camera-tool.ant-btn:focus-visible { color: var(--cam-fg); background: var(--cam-glass); }
 .tryon-aspect.ant-btn { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tryon-status { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 12px; font-size: 12px; line-height: 1.5; color: var(--cam-fg); font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--cam-pill); border-radius: 20px; backdrop-filter: blur(10px); }
@@ -176,11 +179,10 @@
 .tryon-timer.is-urgent { color: #ff6b6b; animation: tryon-pulse 1s ease-in-out infinite; }
 .tryon-timer.is-wait { color: #f5c451; }
 .tryon-timer.is-wait span { font-size: 14px; }
-@media (max-width: 380px) { .tryon-tools .camera-tool.ant-btn { width: 38px; font-size: 18px; } }
+@media (max-width: 380px) { .tryon-tools .camera-tool.ant-btn { min-width: 40px; padding: 0 1px; } }
 /* 跟着摆：图标加文字的工具按钮；底部一排动作缩略图，选中的描边。 */
-.tryon-tools .tryon-follow-tool.ant-btn { display: inline-flex; gap: 4px; align-items: center; width: auto; padding: 0 10px; font-size: 13px; }
 .tryon-follow-tool.ant-btn .anticon { font-size: 16px; }
-.tryon-follow-tool.on.ant-btn { color: #9fe8c3; background: var(--cam-glass); }
+.tryon-follow-tool.on.ant-btn { color: #ffd84d; background: var(--cam-glass); }
 .tryon-follow-strip { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; }
 .tryon-follow-strip small { font-size: 11px; color: var(--cam-soft); text-shadow: 0 1px 4px #0009; }
 .tryon-follow-row { display: flex; gap: 8px; max-width: 100%; padding: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
@@ -188,7 +190,7 @@
 .tryon-follow-item.ant-btn { display: flex; flex: 0 0 60px; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 0; color: var(--cam-fg); scroll-snap-align: start; }
 .tryon-follow-item.ant-btn:hover { color: var(--cam-fg); background: none; }
 .tryon-follow-thumb { display: block; width: 48px; height: 64px; overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 1px #ffffff33; }
-.tryon-follow-item.on .tryon-follow-thumb { box-shadow: 0 0 0 2px #9fe8c3; }
+.tryon-follow-item.on .tryon-follow-thumb { box-shadow: 0 0 0 2px #ffd84d; }
 .tryon-follow-item b { max-width: 60px; overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 4px #0009; }
 @media (prefers-reduced-motion: reduce) { .tryon-light i, .tryon-timer { animation: none !important; } }
 .tryon-recording-status { position: absolute; left: 12px; top: 66px; z-index: 10; padding: 6px 10px; font-size: 12px; color: #ffd9d2; font-variant-numeric: tabular-nums; background: #261511cc; border-radius: 8px; }
@@ -207,12 +209,12 @@
 .tryon-notice small { font-size: 12px; line-height: 1.6; color: #d7e3dc; }
 .tryon-notice p { margin: 0; font-size: 13px; line-height: 1.6; }
 .tryon-notice.is-error { color: #5e3a0c; background: #fff7e8; }
-.tryon-notice.is-offer strong { font-size: 16px; color: #9fe8c3; }
+.tryon-notice.is-offer strong { font-size: 16px; color: #ffd84d; }
 .tryon-steps { display: flex; gap: 14px; margin: 2px 0; padding: 0; list-style: none; }
 .tryon-steps li { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #ffffff80; transition: color .3s ease; }
 .tryon-steps i { width: 7px; height: 7px; background: #ffffff4d; border-radius: 50%; transition: background .3s ease, transform .3s var(--ease-out); }
 .tryon-steps .done { color: #d7e3dc; }
-.tryon-steps .done i { background: #9fe8c3; }
+.tryon-steps .done i { background: #ffd84d; }
 .tryon-steps .current { color: #fff; }
 .tryon-steps .current i { background: #fff; transform: scale(1.35); animation: tryon-pulse 1s ease-in-out infinite; }
 .tryon-start-hint { max-width: 56ch; margin: 0; font-size: 12px; line-height: 1.6; color: var(--cam-soft); text-align: center; text-shadow: 0 1px 4px #0009; }
@@ -223,7 +225,7 @@
 .tryon-pose-check.is-ready :deep(.anticon) { color: #7fe3a6; }
 .tryon-pose-check.is-adjust :deep(.anticon) { color: #f2d28b; }
 .tryon-pose-check.is-tip :deep(.anticon) { color: #ffffffb3; }
-.tryon-pose-check.is-ready { box-shadow: 0 0 0 1px #9fe8c366; }
+.tryon-pose-check.is-ready { box-shadow: 0 0 0 1px #ffd84d66; }
 /* 站远了画面中央已有大字，底部这行只留给读屏，避免两处同时抢眼。 */
 .tryon-pose-check.is-far { opacity: 0; }
 .tryon-notice.is-away strong { color: #f2d28b; }

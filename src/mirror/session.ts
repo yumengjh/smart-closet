@@ -3,16 +3,19 @@ import { computed, onBeforeUnmount, ref, shallowRef, type Ref } from 'vue'
 import { TryOnCamera } from '../tryon/camera'
 import { emergencyStop, finished, tryOnApi, type Capabilities, type Prepared, type Session } from '../tryon/api'
 import { refreshTryOnAccess, tryOnAccess } from '../tryon/access'
+import { StartTiming } from '../tryon/startTiming'
+import { reportRealtimeStart } from '../services/eta'
+import type { StartupStage } from '../tryon/diagnostic'
 import { createUuid } from '../domain/id'
 import { ApiError } from '../domain/apiError'
 import { isTransientRequestFailure } from '../domain/network'
 import { accountIsStale, onAccountChange } from '../domain/accountSession'
-import { aspectOf, defaultAspect, presetOf, type AspectValue } from '../tryon/stage'
+import { defaultAspect, presetOf, type AspectValue } from '../tryon/stage'
 import { asPrepared, mirrorApi, type SelfPhoto } from './api'
 import type { Play } from './plays'
 
 export type MirrorPhase = 'closed' | 'opening' | 'preview' | 'starting' | 'queued' | 'offered' | 'live' | 'stopping'
-type Hooks = { live?: () => void; failed?: (error: unknown) => void }
+type Hooks = { live?: () => void; /** 结束前最后一刻，画面还在 */ ending?: () => void; failed?: (error: unknown) => void }
 const LOST = '和服务器断开超过 20 秒，已经结束。检查一下网络再开始吧。'
 
 function endedText(s: Session): string {
@@ -28,12 +31,13 @@ function endedText(s: Session): string {
 
 export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hooks = {}) {
   const phase = ref<MirrorPhase>('closed'), session = shallowRef<Session>(), error = ref(''), playing = shallowRef<Play>(), changing = ref(false)
-  const front = ref(true), ratio = ref(0), now = ref(Date.now())
+  const front = ref(true), sizes = ref<{ local?: number; remote?: number }>({}), stage = ref<StartupStage>(), startedAt = ref(0), now = ref(Date.now())
   let camera: TryOnCamera | undefined, photo: SelfPhoto | undefined, applied: Prepared | undefined
   let attempt = 0, gone = false, pulsing = false, lastPulse = 0, stopping: Promise<void> | undefined, wanted: Play | undefined, working: Promise<void> | undefined
   const active = () => Boolean(session.value && !finished(session.value))
   const text = (e: unknown) => e instanceof Error && e.message ? e.message : '没有成功，请稍后再试。'
-  const fail = (e: unknown) => { if (gone) return; error.value = text(e); hooks.failed?.(e) }
+  const timing = new StartTiming(reportRealtimeStart)
+  const fail = (e: unknown) => { timing.finish('FAILED'); startedAt.value = 0; if (gone) return; error.value = text(e); hooks.failed?.(e) }
 
   const remaining = computed(() => {
     const s = session.value
@@ -48,16 +52,16 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
   async function setAspect(value: AspectValue) {
     if (value === aspect.value || !['closed', 'preview'].includes(phase.value)) return
     const before = aspect.value
-    aspect.value = value; ratio.value = aspectOf(value)?.ratio ?? ratio.value
-    try { await camera?.setAspect(presetOf(value)) } catch (e) { aspect.value = before; ratio.value = aspectOf(before)?.ratio ?? ratio.value; fail(e) }
+    aspect.value = value; sizes.value = {}
+    try { await camera?.setAspect(presetOf(value)) } catch (e) { aspect.value = before; fail(e) }
   }
   async function open(cap: Capabilities | null) {
     if (phase.value !== 'closed' || !host.value) return
     const mine = ++attempt
     phase.value = 'opening'; error.value = ''
     try {
-      camera ??= new TryOnCamera(host.value, () => { if (active()) { phase.value = 'live'; hooks.live?.(); void pulse() } }, e => { fail(e); void stop() })
-      camera.onSize = (source, width, height) => { if (source === 'local' || phase.value === 'live') ratio.value = width / height }
+      camera ??= new TryOnCamera(host.value, () => { if (active()) { timing.finish('OK'); startedAt.value = 0; phase.value = 'live'; hooks.live?.(); void pulse() } }, e => { fail(e); void stop() }, s => { stage.value = s; if (active()) void pulse() })
+      camera.onSize = (source, width, height) => { sizes.value = { ...sizes.value, [source]: width / height } }
       await camera.setAspect(presetOf(aspect.value))
       await camera.open(undefined, cap?.limits.standardModel)
       if (gone || mine !== attempt || document.hidden) { await camera.release(); if (!gone) phase.value = 'closed'; return }
@@ -95,9 +99,10 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
   async function start(play: Play) {
     if (!camera?.ready || !['preview', 'offered'].includes(phase.value)) return
     const mine = ++attempt, offer = phase.value === 'offered' ? session.value : undefined
-    phase.value = 'starting'; error.value = ''; photo = offer ? photo : undefined
+    phase.value = 'starting'; error.value = ''; stage.value = undefined; photo = offer ? photo : undefined
     try {
       if (offer && queued) {
+        startedAt.value = timing.begin('STANDARD')
         const s = await tryOnApi.accept(offer.id)
         if (mine !== attempt || gone) { emergencyStop(s.id); return }
         session.value = s; lastPulse = Date.now()
@@ -105,10 +110,11 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
       } else {
         const p = await prepare(play)
         if (mine !== attempt || gone || document.hidden) return
+        startedAt.value = timing.begin('STANDARD')
         const s = await tryOnApi.start(p.prepared, createUuid(), 'STANDARD')
         if (mine !== attempt || gone || document.hidden) { emergencyStop(s.id); return }
         session.value = s; playing.value = play; lastPulse = Date.now(); queued = p
-        if (s.state === 'QUEUED') { phase.value = 'queued'; return }
+        if (s.state === 'QUEUED') { timing.discard(); startedAt.value = 0; phase.value = 'queued'; return }
         if (s.state !== 'RESERVED') throw new Error('另一个页面还在用镜头，先把它结束再来。')
         await connect(s, p, mine)
       }
@@ -136,6 +142,8 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
   }
   function stop(): Promise<void> {
     return stopping ??= (async () => {
+      if (phase.value === 'live') hooks.ending?.()
+      timing.finish('CANCELLED'); startedAt.value = 0
       attempt++; wanted = undefined; queued = undefined
       const s = session.value
       phase.value = camera?.ready ? 'stopping' : 'closed'
@@ -146,7 +154,7 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
     })().finally(() => { stopping = undefined })
   }
   /** 镜头和画面节点一起丢掉：下次打开时舞台可能是新的元素。 */
-  async function close() { await stop(); const old = camera; camera = undefined; await old?.dispose(); if (!gone) { phase.value = 'closed'; ratio.value = 0 } }
+  async function close() { await stop(); const old = camera; camera = undefined; await old?.dispose(); if (!gone) { phase.value = 'closed'; sizes.value = {} } }
   async function pulse() {
     const s = session.value
     if (!s || finished(s) || pulsing || stopping || gone || document.hidden) return
@@ -166,6 +174,9 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
       await stop()
     } finally { pulsing = false }
   }
+  /** 连接状态面板用：分辨率读播放器，码率和丢包来自实时统计。 */
+  const stats = () => camera && phase.value !== 'closed' ? { diagnostic: camera.diagnostic, preview: camera.previewStats, uplink: camera.uplinkStats, received: camera.receivedStats, quality: camera.resultQualityLevel } : undefined
+  const setQuality = async (level: 1 | 2 | 4) => { if (phase.value === 'live') await camera?.setResultQualityLevel(level) }
   async function flip() {
     if (!camera?.ready || !['preview', 'live'].includes(phase.value)) return
     try { await camera.switchCamera(); front.value = camera.isFront; photo = undefined } catch (e) { fail(e) }
@@ -188,5 +199,5 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
     document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', leave)
     void stop().finally(() => { void camera?.dispose(); void refreshTryOnAccess() })
   })
-  return { aspect, setAspect, diagnostic: () => camera?.diagnostic, phase, session, error, playing, changing, front, ratio, remaining, share, waiting, access: tryOnAccess, video: () => camera?.video, open, start, change, stop, close, flip, recover }
+  return { aspect, setAspect, stats, setQuality, localVideo: () => camera?.localVideo, phase, session, error, playing, changing, front, sizes, stage, startedAt, remaining, share, waiting, access: tryOnAccess, video: () => camera?.video, open, start, change, stop, close, flip, recover }
 }

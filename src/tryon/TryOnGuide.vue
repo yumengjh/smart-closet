@@ -20,7 +20,7 @@ defineProps<{ scope: Scope; parts: readonly { part: Part; label: string; on: boo
 </template>
 
 <style scoped>
-.tryon-guide { --mint: #9fe8c3; position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.tryon-guide { --mint: #ffd84d; position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 
 /* 目标框：开机时从整块舞台收拢到目标位置；就绪后变薄荷绿并亮一下。 */
 .guide-target { position: absolute; inset: 14% 22% 30%; transition: inset .5s cubic-bezier(.22, 1, .36, 1); animation: guide-gather .7s cubic-bezier(.22, 1, .36, 1) .15s backwards; }
@@ -34,14 +34,14 @@ defineProps<{ scope: Scope; parts: readonly { part: Part; label: string; on: boo
 .guide-target i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
 .guide-target i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px; }
 .is-ready .guide-target { animation: guide-lock .6s ease-out; }
-.is-ready .guide-target i { border-color: var(--mint); filter: drop-shadow(0 0 8px #9fe8c399); }
+.is-ready .guide-target i { border-color: var(--mint); filter: drop-shadow(0 0 8px #ffd84d99); }
 
 /* 部位刻度：贴右侧竖排，从上到下。 */
 .guide-parts { position: absolute; right: 12px; top: 50%; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 8px 6px; list-style: none; background: #10171480; border-radius: 16px; backdrop-filter: blur(10px); transform: translateY(-50%); animation: guide-fade .4s ease .3s backwards; }
 .guide-parts li { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 24px; font-size: 11px; line-height: 1; color: #ffffff8c; transition: color .3s ease; }
 .guide-parts i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #ffffff80; transition: background .3s ease, box-shadow .3s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1); }
 .guide-parts li.on { color: #fff; }
-.guide-parts li.on i { background: var(--mint); box-shadow: 0 0 0 3px #9fe8c333, 0 0 8px #9fe8c3aa; transform: scale(1.25); }
+.guide-parts li.on i { background: var(--mint); box-shadow: 0 0 0 3px #ffd84d33, 0 0 8px #ffd84daa; transform: scale(1.25); }
 
 /* 远距离大字：两三米外也看得清。 */
 .guide-big { position: absolute; left: 50%; top: 42%; width: min(86%, 560px); margin: 0; padding: 14px 20px; font-size: clamp(22px, 6.4vw, 40px); font-weight: 650; line-height: 1.35; color: #fff; text-align: center; letter-spacing: .02em; text-shadow: 0 2px 12px #000a; background: #0b0f0d73; border-radius: 20px; backdrop-filter: blur(6px); transform: translate(-50%, -50%); }

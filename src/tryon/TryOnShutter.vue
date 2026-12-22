@@ -53,7 +53,7 @@ const ring = computed(() => `${Math.round(Math.min(1, Math.max(0, props.progress
   transition: background .3s ease;
 }
 .has-progress .shutter-ring { background: conic-gradient(#ff5a4e var(--ring), #ffffff59 0); }
-.is-accept.has-progress .shutter-ring { background: conic-gradient(#9fe8c3 var(--ring), #ffffff59 0); }
+.is-accept.has-progress .shutter-ring { background: conic-gradient(#ffd84d var(--ring), #ffffff59 0); }
 .is-spinning .shutter-ring {
   background: conic-gradient(from 0deg, #fff0 10%, #fff 90%);
   animation: shutter-spin 1s linear infinite;
@@ -61,9 +61,9 @@ const ring = computed(() => `${Math.round(Math.min(1, Math.max(0, props.progress
 /* 连接中：外圈按连接步骤走成进度环，不再只是转圈。 */
 @property --ring { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 .tryon-shutter { transition: --ring .6s cubic-bezier(.22, 1, .36, 1); }
-.is-cancel.has-progress .shutter-ring { background: conic-gradient(#9fe8c3 var(--ring), #ffffff40 0); animation: none; }
+.is-cancel.has-progress .shutter-ring { background: conic-gradient(#ffd84d var(--ring), #ffffff40 0); animation: none; }
 /* 取景就绪：外圈薄荷绿呼吸，提示可以点开始。 */
-.is-ready::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 0 2px #9fe8c3, 0 0 18px 4px #9fe8c366; animation: shutter-ready 1.8s ease-in-out infinite; pointer-events: none; }
+.is-ready::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 0 2px #ffd84d, 0 0 18px 4px #ffd84d66; animation: shutter-ready 1.8s ease-in-out infinite; pointer-events: none; }
 
 .shutter-core {
   position: absolute;
@@ -79,7 +79,7 @@ const ring = computed(() => `${Math.round(Math.min(1, Math.max(0, props.progress
 .shutter-text { font-size: 15px; font-weight: 600; letter-spacing: .04em; }
 
 .is-start .shutter-core,
-.is-accept .shutter-core { background: #9fe8c3; }
+.is-accept .shutter-core { background: #ffd84d; }
 .is-accept .shutter-core { animation: shutter-call 1.1s ease-in-out infinite; }
 .is-cancel .shutter-core,
 .is-wait .shutter-core { inset: 14px; color: #fff; background: #ffffff33; backdrop-filter: blur(8px); }

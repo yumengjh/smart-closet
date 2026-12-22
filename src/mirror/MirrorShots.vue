@@ -2,19 +2,21 @@
 /** 我拍的：镜头里拍下的照片和录像。点开看大图，可以保存或删除。 */
 import { computed, onMounted, ref } from 'vue'
 import MIcon from './MIcon.vue'
-import { mediaUrl, tryOnApi, type Media } from '../tryon/api'
+import { mediaUrl, tryOnApi, duration, type Media, type Session } from '../tryon/api'
 import { isNative, saveImageWithNotice } from '../services/native'
 
 const props = defineProps<{ fresh: Media[]; startAt?: string }>()
 const emit = defineEmits<{ close: []; removed: [id: string] }>()
 const box = ref<HTMLDialogElement>(), older = ref<Media[]>([]), page = ref(0), more = ref(true), busy = ref(false), error = ref('')
 const open = ref<string | undefined>(props.startAt), sure = ref(false)
-const items = computed(() => { const seen = new Set<string>(); return [...props.fresh, ...older.value].filter(m => m.state === 'READY' && !seen.has(m.id) && seen.add(m.id)) })
+const kind = ref<'ALL' | 'PHOTO' | 'VIDEO'>('ALL'), sessions = ref<Session[]>([])
+const usable = (m: Media) => m.state === 'READY' || m.state === 'PARTIAL'
+const items = computed(() => { const seen = new Set<string>(); return [...props.fresh, ...older.value].filter(m => (kind.value === 'ALL' || m.type === kind.value) && !seen.has(m.id) && seen.add(m.id)) })
 const shown = computed(() => items.value.find(m => m.id === open.value))
 async function load() {
   if (busy.value || !more.value) return
   busy.value = true; error.value = ''
-  try { const result = await tryOnApi.history(page.value + 1); page.value++; older.value.push(...result.media); more.value = result.media.length >= 30 }
+  try { const result = await tryOnApi.history(page.value + 1); page.value++; older.value.push(...result.media); if (page.value === 1) sessions.value = result.sessions; more.value = result.media.length >= 30 }
   catch (e) { error.value = e instanceof Error ? e.message : '没有加载出来，再试一次。' }
   finally { busy.value = false }
 }
@@ -40,14 +42,17 @@ onMounted(() => { box.value?.showModal(); void load() })
     <header><button type="button" class="tap" :aria-label="shown ? '返回列表' : '关闭'" @click="back"><MIcon :name="shown ? 'back' : 'close'" /></button><h2>{{ shown ? day(shown.createdAtMs) : '我拍的' }}</h2><span class="tap" /></header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div v-if="shown" class="big">
-      <video v-if="shown.type === 'VIDEO'" :src="mediaUrl(shown.url)" controls playsinline autoplay loop />
+      <p v-if="!usable(shown)" class="none">{{ shown.state === 'UNRECOVERABLE' ? '这段录像不完整，恢复不了，可以删除。' : '这段录像还在恢复，过一会儿再来看。' }}</p>
+      <video v-else-if="shown.type === 'VIDEO'" :src="mediaUrl(shown.url)" controls playsinline autoplay loop />
       <img v-else :src="mediaUrl(shown.url)" alt="拍下的照片" />
-      <div class="acts"><a :href="mediaUrl(shown.downloadUrl)" download @click="save($event, shown)"><MIcon name="save" />保存</a><button type="button" :class="{ sure }" :disabled="busy" @click="remove(shown)"><MIcon name="trash" />{{ sure ? '再点一次删除' : '删除' }}</button></div>
+      <div class="acts"><a v-if="usable(shown)" :href="mediaUrl(shown.downloadUrl)" download @click="save($event, shown)"><MIcon name="save" />保存</a><button type="button" :class="{ sure }" :disabled="busy" @click="remove(shown)"><MIcon name="trash" />{{ sure ? '再点一次删除' : '删除' }}</button></div>
     </div>
     <div v-else class="list">
-      <div v-if="items.length" class="grid"><button v-for="m in items" :key="m.id" type="button" :aria-label="`${m.type === 'VIDEO' ? '录像' : '照片'}，${day(m.createdAtMs)}`" @click="open = m.id"><video v-if="m.type === 'VIDEO'" :src="mediaUrl(m.url)" muted playsinline preload="metadata" /><img v-else :src="mediaUrl(m.url)" alt="" loading="lazy" /><MIcon v-if="m.type === 'VIDEO'" name="video" class="badge" /></button></div>
+      <div class="kinds" role="group" aria-label="筛选"><button v-for="[k, name] in ([['ALL', '全部'], ['PHOTO', '照片'], ['VIDEO', '视频']] as const)" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k">{{ name }}</button></div>
+      <div v-if="items.length" class="grid"><button v-for="m in items" :key="m.id" type="button" :aria-label="`${m.type === 'VIDEO' ? '录像' : '照片'}，${day(m.createdAtMs)}`" @click="open = m.id"><span v-if="!usable(m)" class="wait">{{ m.state === 'UNRECOVERABLE' ? '片段不完整，可以删除' : '正在恢复片段' }}</span><video v-else-if="m.type === 'VIDEO'" :src="mediaUrl(m.url)" muted playsinline preload="metadata" /><img v-else :src="mediaUrl(m.url)" alt="" loading="lazy" /><MIcon v-if="m.type === 'VIDEO'" name="video" class="badge" /></button></div>
       <p v-else-if="!busy && !error" class="none">还没有拍过。去照一照，喜欢就拍下来。</p>
       <button v-if="page && more || error" type="button" class="more" :disabled="busy" @click="load">{{ busy ? '加载中' : error ? '重试' : '看更早的' }}</button>
+      <details v-if="sessions.length"><summary>用量记录</summary><p v-for="s in sessions" :key="s.id">{{ day(s.createdAtMs) }}，用了 {{ duration(s.userSeconds) }}</p></details>
     </div>
   </dialog>
 </template>
@@ -64,6 +69,9 @@ h2 { font-size: 18px; font-weight: 700; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-width: 1100px; margin: 0 auto; }
 .grid button { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: #242424; border-radius: 12px; }
 .grid img, .grid video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.kinds { display: flex; justify-content: center; gap: 8px; padding: 0 0 14px; } .kinds button { height: 38px; padding: 0 18px; font-size: 14px; background: #2c2c2c; border-radius: 12px; } .kinds button[aria-pressed='true'] { color: #111; background: #fff; }
+.wait { display: grid; place-items: center; height: 100%; padding: 10px; font-size: 13px; color: #c9c9c9; }
+details { max-width: 420px; margin: 28px auto 0; font-size: 13px; line-height: 2; color: #c9c9c9; } summary { cursor: pointer; }
 .badge { position: absolute; right: 8px; bottom: 8px; padding: 3px; background: #111b; border-radius: 6px; }
 .none { padding: 30vh 24px 0; text-align: center; color: #c9c9c9; }
 .more { display: block; min-width: 140px; height: 44px; margin: 18px auto 0; background: #2c2c2c; border-radius: 12px; }

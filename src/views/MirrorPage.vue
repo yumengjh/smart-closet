@@ -13,7 +13,8 @@ import { useMirrorSession } from '../mirror/session'
 import { goBack } from '../shell/goBack'
 import { refreshTryOnAccess, tryOnAccess } from '../tryon/access'
 import { useRealtimeOffer } from '../tryon/realtimeOffer'
-import { CAMERA_LAYOUT_QUERY, defaultAspect } from '../tryon/stage'
+import { CAMERA_LAYOUT_QUERY, aspectOf, defaultAspect, type AspectValue } from '../tryon/stage'
+import { saveData } from '../tryon/network'
 import { photo, startRecording, type Recorder } from '../tryon/recording'
 import { tryOnApi, type Media } from '../tryon/api'
 import { useBillingStore } from '../billing/store'
@@ -28,11 +29,21 @@ const list = shallowRef<PlayList>(), loadError = ref(''), play = shallowRef<Play
 const stage = ref<InstanceType<typeof MirrorStage>>(), host = computed(() => stage.value?.host)
 let reported = false
 const mirror = useMirrorSession(host, {
+  ending: () => stage.value?.freeze(),
   live: () => { playSound('success'); haptic('success', 18); report('ready') },
   failed: e => { report('fail'); if ((e as { code?: string })?.code === 'TRYON_QUOTA_EXCEEDED' && offer.paid.value && !isNative()) billing.purchase = 'tryon' },
 })
-mirror.aspect.value = defaultAspect(matchMedia(CAMERA_LAYOUT_QUERY).matches || matchMedia('(orientation: portrait)').matches)
-const { aspect, phase, error, playing, changing, ratio, remaining, share, waiting } = mirror
+// 比例和对镜试衣共用同一份记忆，手机与电脑分开记。
+const camera = matchMedia(CAMERA_LAYOUT_QUERY).matches, ASPECT_KEY = `yuda.tryon.aspect.${camera ? 'camera' : 'wide'}`
+mirror.aspect.value = (() => { try { const saved = localStorage.getItem(ASPECT_KEY); if (saved && aspectOf(saved)) return saved as AspectValue } catch { /* 用默认 */ } return defaultAspect(camera) })()
+async function setAspect(value: AspectValue) { await mirror.setAspect(value); if (aspect.value === value) try { localStorage.setItem(ASPECT_KEY, value) } catch { /* 只是偏好 */ } }
+/** 空闲时先下载实时 SDK，点“打开相机”时不用再等。 */
+function prewarm() {
+  if (saveData() || !tryOnAccess.value?.enabled) return
+  const run = () => { void import('@xmaxai/web-sdk').catch(() => {}); void import('agora-rtc-sdk-ng').catch(() => {}) }
+  if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 1500)
+}
+const { aspect, phase, error, playing, changing, sizes, remaining, share, waiting, stage: startup, startedAt, front } = mirror
 const offer = useRealtimeOffer(tryOnAccess, ref<Tier>('STANDARD'))
 function report(result: 'ready' | 'fail') { if (reported) return; reported = true; track('mirror_result', { result }) }
 
@@ -91,23 +102,25 @@ async function pick(next: Play) {
 }
 
 // 拍照与录像
-const shots = ref<Media[]>([]), gallery = ref(false), flash = ref(0), recording = ref(false), recorded = ref(0), saving = ref(false), said = ref('')
+const shots = ref<Media[]>([]), gallery = ref(false), flash = ref(0), recording = ref(false), recorded = ref(0), uploaded = ref(0), saving = ref(false), said = ref('')
 let recorder: Recorder | undefined, sayTimer = 0
 function say(text: string) { said.value = text; clearTimeout(sayTimer); sayTimer = window.setTimeout(() => { said.value = '' }, 2400) }
 async function takePhoto() {
   const video = mirror.video(), s = mirror.session.value
   if (phase.value !== 'live' || !video || !s) return
   flash.value++; playSound('tick'); haptic('medium', 12)
-  try { shots.value.unshift(await tryOnApi.photo(s.id, await photo(video))); say('拍好了') } catch (e) { error.value = e instanceof Error ? e.message : '没有拍下来，再试一次。' }
+  try { const blob = await photo(video); stage.value?.fly(blob); shots.value.unshift(await tryOnApi.photo(s.id, blob)); say('拍好了') } catch (e) { error.value = e instanceof Error ? e.message : '没有拍下来，再试一次。' }
 }
-async function record() {
+async function record(silent = false) {
   const video = mirror.video(), s = mirror.session.value, cap = tryOnAccess.value
   if (phase.value !== 'live' || !video || !s || !cap || recording.value || saving.value) return
   saving.value = true; let mic: MediaStream | undefined
   try {
-    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }) } catch { say('没有麦克风权限，这段没有声音') }
+    if (!silent) try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }) } catch { micDialog.value?.showModal(); return }
+    const track = mic?.getAudioTracks()[0]
+    if (track) track.onended = () => { if (recording.value) { error.value = '麦克风断开了，这一段已经保存。'; void stopRecord(true) } }
     if (phase.value !== 'live') { mic?.getTracks().forEach(t => t.stop()); return }
-    const next = await startRecording(video, s.id, cap.limits, mic, seconds => { recorded.value = seconds }, () => { void stopRecord() }, e => { error.value = e.message; void stopRecord(true) }, 'AI 生成')
+    const next = await startRecording(video, s.id, cap.limits, mic, (seconds, bytes) => { recorded.value = seconds; uploaded.value = bytes }, () => { void stopRecord() }, e => { error.value = e.message; void stopRecord(true) }, 'AI 生成')
     recorded.value = 0; recorder = next; recording.value = true
     if (phase.value !== 'live') void stopRecord(true)
   } catch (e) { mic?.getTracks().forEach(t => t.stop()); error.value = e instanceof Error ? e.message : '现在录不了，稍后再试。' }
@@ -123,15 +136,20 @@ async function stopRecord(interrupted = false) {
 }
 watch(phase, (now, before) => { if (before === 'live' && now !== 'live') void stopRecord(true) }, { flush: 'sync' })
 
+/** 看照片时不需要继续计时，先结束。 */
+async function openShots() { if (mirror.session.value) await mirror.stop(); gallery.value = true }
+async function absent() { await mirror.stop(); error.value = '画面里一直没有人，已经自动结束，以免继续计时。' }
+const micDialog = ref<HTMLDialogElement>()
+function micReply(silent: boolean) { micDialog.value?.close(); void record(silent) }
 async function cancel() { await mirror.stop() }
-onMounted(() => { void load(); if (!tryOnAccess.value) void refreshTryOnAccess(); void mirror.recover() })
+onMounted(async () => { void load(); if (!tryOnAccess.value) await refreshTryOnAccess(); prewarm(); void mirror.recover() })
 onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
 </script>
 
 <template>
   <div class="mirror-page">
-    <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :ratio="ratio" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note" :aspect="aspect" :diagnostic="mirror.diagnostic"
-      @pick="pick" @aspect="mirror.setAspect" @shut="mirror.close" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record" @stop-record="stopRecord()" @shots="gallery = true" @dismiss="error = ''" />
+    <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :sizes="sizes" :startup-stage="startup" :started-at="startedAt" :front="front" :uploaded="uploaded" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note" :aspect="aspect" :stats="mirror.stats" :set-quality="mirror.setQuality" :local-video="mirror.localVideo" :result-video="mirror.video"
+      @pick="pick" @aspect="setAspect" @absent="absent" @say="say" @shut="mirror.close" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record()" @stop-record="stopRecord()" @shots="openShots" @dismiss="error = ''" />
     <div v-else class="blank">
       <button type="button" class="leave" @click="goBack(router, '/try')">返回</button>
       <template v-if="loadError"><h1>魔镜没有打开</h1><p>{{ loadError }}</p><button type="button" class="again" @click="load">再试一次</button></template>
@@ -147,6 +165,10 @@ onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
       <p>这个玩法会在开始时拍一张镜头里的画面，发给实时生成服务，让变出来的脸更像你。</p>
       <p>我们保存的这张照片 1 小时后过期并删除，不会用在别的地方。</p>
       <div><button type="button" class="no" @click="reply(false)">不用了</button><button type="button" class="yes" @click="reply(true)">同意，继续</button></div>
+    </dialog>
+    <dialog ref="micDialog" class="consent" aria-labelledby="mirror-mic">
+      <h2 id="mirror-mic">用不了麦克风</h2><p>可以在浏览器设置里允许使用麦克风再试，也可以先录没有声音的。</p>
+      <div><button type="button" class="no" @click="micReply(false)">再试一次</button><button type="button" class="yes" @click="micReply(true)">录无声的</button></div>
     </dialog>
   </div>
 </template>
