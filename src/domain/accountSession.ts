@@ -79,7 +79,7 @@ export function assertAccountCurrent() { if (stale) throw new AccountSwitchedErr
 
 /** Header that binds a write to the account this page shows. Empty when nobody is signed in or for sign-in itself. */
 export function accountHeaders(path = ''): Record<string, string> {
-  if (!account || /^\/api\/auth\/(login|register|portable-login)$/.test(path.split('?')[0])) return {}
+  if (!account || /^\/api\/auth\/(login|reactivate|register|portable-login)$/.test(path.split('?')[0])) return {}
   return { [header]: account }
 }
 

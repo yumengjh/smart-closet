@@ -1,3 +1,4 @@
+import { AVATARS } from '../figure/avatars'
 import { ApiError } from '../domain/apiError'
 import type { SessionUser } from '../domain/session'
 import { createUuid } from '../domain/id'
@@ -143,13 +144,15 @@ export type RegisteredVia = 'ADMIN' | 'INVITE' | 'OPEN'
 /** emailRequired 只在邮件开启时出现（server#296）。 */
 export type Registration = { mode: RegistrationMode; emailRequired?: boolean }
 export type RegisterRequest = { username: string; password: string; displayName?: string; inviteCode?: string; email?: string; emailCode?: string }
-export type AccountProfile = { username: string; displayName: string | null; role: UserRole; createdAtMs: number; lastLoginAtMs: number | null; registeredVia: RegisteredVia }
-export type ProfileUpdate = { displayName: string | null }
+export type AccountProfile = { username: string; displayName: string | null; role: UserRole; createdAtMs: number; lastLoginAtMs: number | null; registeredVia: RegisteredVia; avatar?: string | null }
+/** 只改带了的字段。 */
+export type ProfileUpdate = { displayName?: string | null; avatar?: string }
+export type ClosingPreview = { garments: number; outfits: number; points: number; closingDays: number; purgeAtMs: number }
 export type PasswordChange = { currentPassword: string; newPassword: string; signOutOthers?: boolean }
 export type AccountDeactivation = { currentPassword: string }
 export type AccountSession = { sessionRef: string; device: string; createdAtMs: number; lastAccessAtMs: number; expiresAtMs: number; portable: boolean; current: boolean }
 export type RevokedSessions = { revokedSessions: number }
-export type AdminUser = AccountProfile & { enabled: boolean; mustChangePassword: boolean; deactivatedAtMs: number | null; garmentCount: number; emailMasked?: string }
+export type AdminUser = AccountProfile & { enabled: boolean; mustChangePassword: boolean; deactivatedAtMs: number | null; purgeAtMs?: number | null; garmentCount: number; emailMasked?: string }
 export type AdminUsersQuery = { q?: string; status?: 'ENABLED' | 'DISABLED'; role?: UserRole; page: number; size: number }
 export type AdminUsersPage = { items: AdminUser[]; total: number; page: number; size: number }
 export type AdminUserCreate = { username: string; displayName?: string; role: UserRole }
@@ -274,10 +277,11 @@ const delay = (ms = 160) => new Promise((resolve) => setTimeout(resolve, ms))
 
 type MockAccounts = { users: AdminUser[]; invites: InviteCreated[]; events: Record<string, AccountEvent[]>; quotas: Record<string, AccountQuota> }
 const mockAccountsKey = 'yixu.mock-accounts.v1'
+const mockAvatar = () => AVATARS[Math.floor(Math.random() * AVATARS.length)].key
 function readMockAccounts(): MockAccounts {
   const stored = localStorage.getItem(mockAccountsKey)
   if (stored) { try { return JSON.parse(stored) as MockAccounts } catch { /* 重置无效的演示数据。 */ } }
-  const state: MockAccounts = { users: [{ username: 'admin', displayName: '演示管理员', role: 'ADMIN', enabled: true, mustChangePassword: false, registeredVia: 'ADMIN', createdAtMs: Date.now() - 86400000, lastLoginAtMs: Date.now(), deactivatedAtMs: null, garmentCount: 12 }], invites: [], events: {}, quotas: {} }
+  const state: MockAccounts = { users: [{ username: 'admin', displayName: '演示管理员', role: 'ADMIN', enabled: true, mustChangePassword: false, registeredVia: 'ADMIN', avatar: 'twin', createdAtMs: Date.now() - 86400000, lastLoginAtMs: Date.now(), deactivatedAtMs: null, garmentCount: 12 }], invites: [], events: {}, quotas: {} }
   const username = localStorage.getItem('yixu.mock-user')
   if (username && username !== 'admin') state.users.push({ username, displayName: null, role: 'USER', enabled: true, mustChangePassword: localStorage.getItem('yixu.mock-first-login') === '1', registeredVia: 'ADMIN', createdAtMs: Date.now(), lastLoginAtMs: Date.now(), deactivatedAtMs: null, garmentCount: 0 })
   writeMockAccounts(state); return state
@@ -326,13 +330,13 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     }
   }
   if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { code?: string; message?: string; detail?: string }
+    const data = await response.json().catch(() => ({})) as { code?: string; message?: string; detail?: string; purgeAtMs?: number }
     // The start-up /api/auth/me only notes why (the login page shows it); other protected requests also leave the page.
     if (response.status === 401 && path === '/api/auth/me') noteSessionLost(data.code)
-    else if (response.status === 401 && !['/api/auth/login', '/api/auth/portable-login'].includes(path)) signalSessionExpired(data.code)
+    else if (response.status === 401 && !['/api/auth/login', '/api/auth/reactivate', '/api/auth/portable-login'].includes(path)) signalSessionExpired(data.code)
     if (response.status === 403 && data.code === 'PASSWORD_CHANGE_REQUIRED') window.dispatchEvent(new Event('closet-password-change-required'))
     if (response.status === 409 && data.code === 'ACCOUNT_MISMATCH') window.dispatchEvent(new Event('closet-account-mismatch'))
-    throw new ApiError(data.message || data.detail || `请求失败 (${response.status})`, response.status, data.code, response.headers.get('Retry-After'))
+    throw new ApiError(data.message || data.detail || `请求失败 (${response.status})`, response.status, data.code, response.headers.get('Retry-After'), data.purgeAtMs)
   }
   // A change to a garment makes the shared closet load (services/activeCloset) stale (smart-closet-server#198).
   if (write && typeof window !== 'undefined' && /^\/api\/(closet|garments|workflows)\//.test(path)) {
@@ -736,10 +740,10 @@ export const closetApi = {
     const invite = state.invites.find(i => i.code === payload.inviteCode && inviteStatus(i) === 'ACTIVE')
     if (!invite) throw new Error('请输入有效的邀请码。')
     invite.usedCount++
-    const user: AdminUser = { username: payload.username, displayName: payload.displayName?.trim() || null, role: 'USER', createdAtMs: Date.now(), lastLoginAtMs: Date.now(), registeredVia: 'INVITE', enabled: true, mustChangePassword: false, deactivatedAtMs: null, garmentCount: 0 }
+    const user: AdminUser = { username: payload.username, displayName: payload.displayName?.trim() || null, role: 'USER', createdAtMs: Date.now(), lastLoginAtMs: Date.now(), avatar: mockAvatar(), registeredVia: 'INVITE', enabled: true, mustChangePassword: false, deactivatedAtMs: null, garmentCount: 0 }
     state.users.push(user); mockEvent(state, user.username, 'REGISTERED', user.username); writeMockAccounts(state)
     localStorage.setItem('yixu.mock-user', user.username); localStorage.setItem('yixu.mock-first-login', '0')
-    return { username: user.username, displayName: user.displayName, role: user.role, mustChangePassword: false }
+    return { username: user.username, displayName: user.displayName, avatar: user.avatar, role: user.role, mustChangePassword: false }
   },
   async profile(): Promise<AccountProfile> {
     if (!usingMocks) return request('/api/auth/profile')
@@ -747,7 +751,9 @@ export const closetApi = {
   },
   async updateProfile(payload: ProfileUpdate): Promise<AccountProfile> {
     if (!usingMocks) return request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) })
-    await delay(); const state = readMockAccounts(); const user = mockAccount(state); user.displayName = payload.displayName?.trim() || null
+    await delay(); const state = readMockAccounts(); const user = mockAccount(state)
+    if (payload.displayName !== undefined) user.displayName = payload.displayName?.trim() || null
+    if (payload.avatar) user.avatar = payload.avatar
     mockEvent(state, user.username, 'PROFILE_UPDATED'); writeMockAccounts(state); return user
   },
   async sessions(): Promise<AccountSession[]> {
@@ -758,12 +764,29 @@ export const closetApi = {
     if (!usingMocks) return request('/api/auth/sessions/others', { method: 'DELETE' })
     await delay(); const state = readMockAccounts(); mockEvent(state, mockAccount(state).username, 'SESSIONS_REVOKED'); writeMockAccounts(state); return { revokedSessions: 0 }
   },
-  async deactivate(currentPassword: string): Promise<void> {
-    if (!usingMocks) { await request<void>('/api/auth/deactivate', { method: 'POST', body: JSON.stringify({ currentPassword } satisfies AccountDeactivation) }); forgetCsrfToken(); return }
+  async signOutSession(sessionRef: string): Promise<void> {
+    if (!usingMocks) return request(`/api/auth/sessions/${encodeURIComponent(sessionRef)}`, { method: 'DELETE' })
+    await delay()
+  },
+  async closingPreview(): Promise<ClosingPreview> {
+    if (!usingMocks) return request('/api/auth/closing-preview')
+    await delay(); return { garments: 86, outfits: 24, points: 120, closingDays: 15, purgeAtMs: Date.now() + 15 * 86400000 }
+  },
+  /** 停用并退出全部设备；purgeAtMs 之前用原密码登录可以取消。 */
+  async deactivate(currentPassword: string): Promise<{ purgeAtMs: number }> {
+    if (!usingMocks) { const result = await request<{ purgeAtMs: number }>('/api/auth/deactivate', { method: 'POST', body: JSON.stringify({ currentPassword } satisfies AccountDeactivation) }); forgetCsrfToken(); return result }
     await delay(); if (!currentPassword) throw new Error('请输入当前密码。')
     const state = readMockAccounts(); const user = mockAccount(state)
     if (user.role === 'ADMIN' && state.users.filter(u => u.role === 'ADMIN' && u.enabled).length === 1) throw new Error('最后一个启用的管理员不能注销账号。')
-    user.enabled = false; user.deactivatedAtMs = Date.now(); mockEvent(state, user.username, 'DEACTIVATED'); writeMockAccounts(state); localStorage.removeItem('yixu.mock-user')
+    user.enabled = false; user.deactivatedAtMs = Date.now(); user.purgeAtMs = Date.now() + 15 * 86400000
+    mockEvent(state, user.username, 'DEACTIVATED'); writeMockAccounts(state); localStorage.removeItem('yixu.mock-user'); return { purgeAtMs: user.purgeAtMs }
+  },
+  /** 取消注销并登录。 */
+  async reactivate(username: string, password: string): Promise<SessionUser> {
+    if (!usingMocks) { const result = await request<SessionUser>('/api/auth/reactivate', { method: 'POST', body: JSON.stringify({ username, password }) }); forgetCsrfToken(); return result }
+    const state = readMockAccounts(); const user = mockAccount(state, username.trim())
+    user.enabled = true; user.deactivatedAtMs = null; user.purgeAtMs = null; writeMockAccounts(state)
+    return closetApi.login(username, password)
   },
   async adminUsers(query: AdminUsersQuery): Promise<AdminUsersPage> {
     if (!usingMocks) { const params = new URLSearchParams(); for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value)); return request(`/api/admin/users?${params}`) }
@@ -859,12 +882,13 @@ export const closetApi = {
     if (!username.trim() || !password.trim()) throw new Error('请输入用户名和密码。')
     const state = readMockAccounts()
     let account = state.users.find(u => u.username === username.trim())
-    if (!account) { account = { username: username.trim(), displayName: null, role: 'USER', enabled: true, mustChangePassword: password === 'welcome123', registeredVia: 'ADMIN', createdAtMs: Date.now(), lastLoginAtMs: null, deactivatedAtMs: null, garmentCount: 0 }; state.users.push(account) }
+    if (!account) { account = { username: username.trim(), avatar: mockAvatar(), displayName: null, role: 'USER', enabled: true, mustChangePassword: password === 'welcome123', registeredVia: 'ADMIN', createdAtMs: Date.now(), lastLoginAtMs: null, deactivatedAtMs: null, garmentCount: 0 }; state.users.push(account) }
+    if (!account.enabled && account.purgeAtMs) throw new ApiError('这个账号正在注销。', 409, 'ACCOUNT_CLOSING', null, account.purgeAtMs)
     if (!account.enabled) throw new Error('账号或密码不正确。')
     account.lastLoginAtMs = Date.now(); mockEvent(state, account.username, 'LOGIN_SUCCEEDED', account.username); writeMockAccounts(state)
     localStorage.setItem('yixu.mock-user', username.trim())
     localStorage.setItem('yixu.mock-first-login', account.mustChangePassword || password === 'welcome123' ? '1' : '0')
-    return { username: account.username, displayName: account.displayName, role: account.role, mustChangePassword: account.mustChangePassword || password === 'welcome123' }
+    return { username: account.username, displayName: account.displayName, avatar: account.avatar, role: account.role, mustChangePassword: account.mustChangePassword || password === 'welcome123' }
   },
   async createPortableLoginLink(currentPassword: string) {
     if (usingMocks) throw new Error('演示模式不支持便携登录。')
@@ -890,7 +914,7 @@ export const closetApi = {
     if (!username) return null
     const account = readMockAccounts().users.find(u => u.username === username)
     if (account && !account.enabled) return null
-    return { username, displayName: account?.displayName, role: account?.role, mustChangePassword: localStorage.getItem('yixu.mock-first-login') === '1' }
+    return { username, displayName: account?.displayName, avatar: account?.avatar, role: account?.role, mustChangePassword: localStorage.getItem('yixu.mock-first-login') === '1' }
   },
   async logout() {
     if (!usingMocks) { await request('/api/auth/logout', { method: 'POST' }); forgetCsrfToken() }

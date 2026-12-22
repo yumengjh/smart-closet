@@ -1,4 +1,4 @@
-export type SessionUser = { username: string; displayName?: string | null; role?: 'ADMIN' | 'USER'; mustChangePassword: boolean; portableLogin?: boolean; /** 行为分析：统计开启时由 /api/auth/me 返回；管理员恒为 optOut=true。 */ analytics?: { optOut: boolean }; /** 邮件开启时由 /api/auth/me 返回（server#296）。 */ emailBound?: boolean; emailMasked?: string | null }
+export type SessionUser = { username: string; displayName?: string | null; /** 内置头像的 key；旧服务端没有。 */ avatar?: string | null; role?: 'ADMIN' | 'USER'; mustChangePassword: boolean; portableLogin?: boolean; /** 行为分析：统计开启时由 /api/auth/me 返回；管理员恒为 optOut=true。 */ analytics?: { optOut: boolean }; /** 邮件开启时由 /api/auth/me 返回（server#296）。 */ emailBound?: boolean; emailMasked?: string | null }
 
 /** 游客体验开启、没登录时放行的页面（设计“第二版”：就是原页面）；其余页面照常跳登录。/start 是游客的试搭页。 */
 export const GUEST_PATHS = ['/', '/today', '/wardrobe', '/outfits', '/outfits/workspace', '/try', '/fitting', '/try/album', '/settings', '/help', '/start']

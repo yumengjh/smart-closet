@@ -83,7 +83,7 @@ async function submit() {
   } finally { busy.value = false }
 }
 const titles = ['创建你的账号', '设置一个密码', '我们怎么称呼你？']
-const intros = computed(() => [needsEmail.value ? '用户名注册后不能修改，邮箱用来找回密码。' : '用户名用来登录，注册后不能修改。', '只有你自己知道，之后可以在“我的”里修改。', '昵称会显示在衣柜里，可以先不填。'])
+const intros = computed(() => [needsEmail.value ? '邮箱用来找回密码。' : '先起一个用户名。', '只有你自己知道，之后可以在“我的”里修改。', '昵称会显示在衣柜里，可以先不填。'])
 </script>
 
 <template>
@@ -91,7 +91,8 @@ const intros = computed(() => [needsEmail.value ? '用户名注册后不能修�
     <template #top><div v-if="mode !== 'CLOSED'" class="register-progress" aria-hidden="true"><span v-for="(_, i) in STEPS" :key="i" :class="{ done: i < step, current: i === step }"></span></div></template>
     <form v-if="mode !== 'CLOSED'" class="auth-form" @submit.prevent="submit">
       <template v-if="step === 0">
-        <label for="register-username">用户名</label><a-input id="register-username" v-model:value="username" size="large" :maxlength="80" autocomplete="username" placeholder="2–80 位字母、数字或 _ . -" autofocus />
+        <label for="register-username">用户名</label><a-input id="register-username" v-model:value="username" size="large" :maxlength="80" autocomplete="username" placeholder="2–80 位字母、数字或 _ . -" autofocus aria-describedby="register-username-tip" />
+        <p id="register-username-tip" class="register-tip">用于登录，注册后不能修改</p>
         <template v-if="mode !== 'OPEN' || inviteCode">
           <label for="register-invite">邀请码{{ mode === 'OPEN' ? '（可选）' : '' }}</label><a-input id="register-invite" v-model:value="inviteCode" size="large" autocomplete="off" placeholder="输入管理员提供的邀请码" />
         </template>
@@ -110,6 +111,7 @@ const intros = computed(() => [needsEmail.value ? '用户名注册后不能修�
       </template>
       <template v-else>
         <label for="register-name">昵称（可选）</label><a-input id="register-name" v-model:value="displayName" size="large" :maxlength="40" autocomplete="nickname" placeholder="希望我们如何称呼你" autofocus />
+        <p class="register-tip">显示在鱼搭里，随时能改</p>
       </template>
       <a-alert v-if="error" type="error" :message="error" show-icon />
       <a-button type="primary" html-type="submit" size="large" block class="auth-submit" :disabled="!mode" :loading="busy || modeLoading">{{ step < 2 ? '下一步' : '注册并开始' }}</a-button>
@@ -128,6 +130,7 @@ const intros = computed(() => [needsEmail.value ? '用户名注册后不能修�
 .register-progress { display: flex; gap: 6px; margin-bottom: 20px; }
 .register-progress span { flex: 1; height: 4px; border-radius: 4px; background: var(--line); transition: background .3s; }
 .register-progress span.done, .register-progress span.current { background: var(--accent); }
+.register-tip { margin: -2px 0 4px; color: var(--muted); font-size: 13px; }
 .register-sent { margin: 0; color: var(--muted-subtle); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .register-progress span { transition: none; } }
 </style>
