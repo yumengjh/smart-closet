@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CameraOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import MIcon from '../mirror/MIcon.vue'
 import type { ShutterIntent } from './stage'
 
 /** ready：取景就绪，快门外圈呼吸发光，提示可以开始（只是提示，不自动开始）。 */
@@ -12,19 +12,19 @@ const ring = computed(() => `${Math.round(Math.min(1, Math.max(0, props.progress
 </script>
 
 <template>
-  <a-button class="tryon-shutter" :class="[`is-${intent}`, { 'is-spinning': spinning, 'has-progress': progress !== undefined, 'is-ready': ready }]" :style="{ '--ring': ring }" shape="circle" :disabled="inert" :aria-label="label" @click="$emit('press')">
+  <button type="button" class="tryon-shutter" :class="[`is-${intent}`, { 'is-spinning': spinning, 'has-progress': progress !== undefined, 'is-ready': ready }]" :style="{ '--ring': ring }" :disabled="inert" :aria-label="label" @click="$emit('press')">
     <span class="shutter-ring" aria-hidden="true"></span>
     <span class="shutter-core" aria-hidden="true">
-      <CameraOutlined v-if="intent === 'open'" />
-      <PlusOutlined v-else-if="intent === 'pick'" />
-      <CloseOutlined v-else-if="intent === 'cancel'" />
+      <MIcon name="camera" v-if="intent === 'open'" />
+      <MIcon name="plus" v-else-if="intent === 'pick'" />
+      <MIcon name="close" v-else-if="intent === 'cancel'" />
       <span v-else-if="text" class="shutter-text">{{ text }}</span>
     </span>
-  </a-button>
+  </button>
 </template>
 
 <style scoped>
-.tryon-shutter.ant-btn {
+.tryon-shutter {
   --size: 76px;
   position: relative;
   display: grid;
@@ -38,10 +38,10 @@ const ring = computed(() => `${Math.round(Math.min(1, Math.max(0, props.progress
   box-shadow: none;
   touch-action: manipulation;
 }
-.tryon-shutter.ant-btn:not(:disabled):hover,
-.tryon-shutter.ant-btn:not(:disabled):focus-visible { color: #17211c; background: transparent; }
-.tryon-shutter.ant-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.tryon-shutter.ant-btn:disabled { color: #17211c; background: transparent; opacity: .55; }
+.tryon-shutter:not(:disabled):hover,
+.tryon-shutter:not(:disabled):focus-visible { color: #17211c; background: transparent; }
+.tryon-shutter:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.tryon-shutter:disabled { color: #17211c; background: transparent; opacity: .55; }
 
 .shutter-ring {
   position: absolute;
@@ -60,7 +60,7 @@ const ring = computed(() => `${Math.round(Math.min(1, Math.max(0, props.progress
 }
 /* 连接中：外圈按连接步骤走成进度环，不再只是转圈。 */
 @property --ring { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-.tryon-shutter.ant-btn { transition: --ring .6s cubic-bezier(.22, 1, .36, 1); }
+.tryon-shutter { transition: --ring .6s cubic-bezier(.22, 1, .36, 1); }
 .is-cancel.has-progress .shutter-ring { background: conic-gradient(#9fe8c3 var(--ring), #ffffff40 0); animation: none; }
 /* 取景就绪：外圈薄荷绿呼吸，提示可以点开始。 */
 .is-ready::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 0 2px #9fe8c3, 0 0 18px 4px #9fe8c366; animation: shutter-ready 1.8s ease-in-out infinite; pointer-events: none; }

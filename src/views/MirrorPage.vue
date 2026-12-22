@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * 百变魔镜（server 设计 2026-12-22）：选一个玩法，开镜头，马上变样。全屏页面，外壳的顶栏和导航不显示；控件全部自制，不用组件库。
+ * 百变魔镜（server 设计 2026-12-22）：选一个玩法，开镜头，马上变样。界面与对镜试衣（/try-on）是同一套，见 MirrorStage；控件全部自制，不用组件库。
  * 打开镜头只是本地预览，不计时；点“开始”才连接。提示词只在后台管理，这里不显示。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import MirrorHub from '../mirror/MirrorHub.vue'
 import MirrorStage from '../mirror/MirrorStage.vue'
 import MirrorShots from '../mirror/MirrorShots.vue'
 import { mirrorApi } from '../mirror/api'
@@ -25,7 +24,7 @@ import type { Tier } from '../services/modelTiers'
 
 const PLAY_KEY = 'yuda.mirror.play', CONSENT_KEY = 'yuda.mirror.photo.v1'
 const route = useRoute(), router = useRouter(), billing = useBillingStore()
-const list = shallowRef<PlayList>(), loadError = ref(''), play = shallowRef<Play>(), staged = ref(false)
+const list = shallowRef<PlayList>(), loadError = ref(''), play = shallowRef<Play>()
 const stage = ref<InstanceType<typeof MirrorStage>>(), host = computed(() => stage.value?.host)
 let reported = false
 const mirror = useMirrorSession(host, {
@@ -42,7 +41,7 @@ const note = computed(() => {
   if (!tryOnAccess.value.enabled) return '镜头功能还没有对你开放。'
   if (offer.needsPoints.value) return '今天的免费时间用完了。'
   if (!offer.ready.value) return offer.remaining.value <= 0 ? '今天的时间用完了，明天再来玩。' : '魔镜暂时在休息，稍后再来。'
-  if (offer.remaining.value > 0) return `今天还能玩 ${playTime(offer.remaining.value)}，点“开始”才计时`
+  if (offer.remaining.value > 0) return `今天还能玩 ${playTime(offer.remaining.value)}，打开相机不计时，点“开始”才算`
   return `会使用点数${offer.price.value ? ` · ${offer.price.value}` : ''}`
 })
 const charge = computed(() => offer.needsPoints.value && !isNative())
@@ -72,9 +71,6 @@ async function allowed(target: Play): Promise<boolean> {
 function reply(yes: boolean) { answer?.(yes); answer = undefined; consent.value?.close() }
 
 async function go() {
-  if (charge.value) { billing.purchase = 'tryon'; return }
-  staged.value = true
-  await nextTick()
   await mirror.open(tryOnAccess.value, matchMedia(CAMERA_LAYOUT_QUERY).matches || matchMedia('(orientation: portrait)').matches)
 }
 async function start() {
@@ -127,19 +123,14 @@ async function stopRecord(interrupted = false) {
 watch(phase, (now, before) => { if (before === 'live' && now !== 'live') void stopRecord(true) }, { flush: 'sync' })
 
 async function cancel() { await mirror.stop() }
-async function closeStage() { await stopRecord(true); await mirror.close(); staged.value = false }
 onMounted(() => { void load(); if (!tryOnAccess.value) void refreshTryOnAccess(); void mirror.recover() })
 onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
 </script>
 
 <template>
   <div class="mirror-page">
-    <template v-if="play && list">
-      <MirrorHub v-if="!staged" :plays="plays" :categories="list.categories" :play="play" :note="note" :action="charge ? '充值点数' : '照照看'" :blocked="!canGo" @pick="choose" @back="goBack(router, '/try')" @shots="gallery = true" @go="go" />
-      <MirrorStage v-else ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :ratio="ratio" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :note="note"
-        @pick="pick" @close="closeStage" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record" @stop-record="stopRecord()" @shots="gallery = true" @dismiss="error = ''" />
-      <button v-if="staged && phase === 'closed'" type="button" class="reopen" @click="go">重新打开镜头</button>
-    </template>
+    <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :ratio="ratio" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note"
+      @pick="pick" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record" @stop-record="stopRecord()" @shots="gallery = true" @dismiss="error = ''" />
     <div v-else class="blank">
       <button type="button" class="leave" @click="goBack(router, '/try')">返回</button>
       <template v-if="loadError"><h1>魔镜没有打开</h1><p>{{ loadError }}</p><button type="button" class="again" @click="load">再试一次</button></template>
@@ -160,15 +151,14 @@ onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
 </template>
 
 <style scoped>
-.mirror-page { position: fixed; inset: 0; z-index: 900; overflow: hidden; background: #111; font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif; }
+.mirror-page { position: relative; min-height: 100dvh; }
 button { font: inherit; border: 0; }
-.blank { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: #2a0a18; background: #ff9ec2; }
+.blank { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--ink); background: var(--paper); }
 .leave { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 16px; height: 44px; padding: 0 8px; color: inherit; background: none; }
-.again { height: 48px; padding: 0 24px; font-weight: 700; color: #ff9ec2; background: #2a0a18; border-radius: 14px; }
-.reopen { position: absolute; top: 50%; left: 50%; height: 52px; padding: 0 26px; font-size: 17px; font-weight: 700; color: #111; background: #fff; border-radius: 16px; transform: translate(-50%, -50%); }
-.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .35s ease-out; }
+.again { height: 48px; padding: 0 24px; font-weight: 700; color: var(--action-fg); background: var(--ink); border-radius: 14px; }
+.flash { position: fixed; z-index: 50; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .35s ease-out; }
 @keyframes flash { from { opacity: .9; } }
-.said { position: absolute; top: max(72px, calc(env(safe-area-inset-top) + 64px)); left: 50%; padding: 8px 16px; font-size: 15px; color: #fff; background: #111111d9; border-radius: 12px; transform: translateX(-50%); pointer-events: none; }
+.said { position: fixed; z-index: 51; top: max(72px, calc(env(safe-area-inset-top) + 64px)); left: 50%; padding: 8px 16px; font-size: 15px; color: #fff; background: #111111d9; border-radius: 12px; transform: translateX(-50%); pointer-events: none; }
 .say-enter-active, .say-leave-active { transition: opacity .2s; } .say-enter-from, .say-leave-to { opacity: 0; }
 .consent { width: min(400px, calc(100vw - 32px)); padding: 24px; color: #111; background: #fff; border: 0; border-radius: 22px; }
 .consent::backdrop { background: #0009; }

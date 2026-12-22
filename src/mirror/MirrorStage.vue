@@ -1,187 +1,209 @@
 <script setup lang="ts">
-/** 镜头中：画面铺满整个屏幕，控件浮在上面；选玩法的面板点开才出现，点一下画面可以把控件都收起来。 */
+/**
+ * 百变魔镜的镜头界面：和对镜试衣（/try-on）是同一套，样式直接用 tryon/stage.css、快门用 TryOnShutter，只是“选衣服”换成“选玩法”。
+ * 按钮是原生 button（不用组件库）；类名里的 ant-btn 只为命中共用样式里的选择器，不带组件库样式。
+ */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MIcon from './MIcon.vue'
 import PlayFace from './PlayFace.vue'
+import TryOnShutter from '../tryon/TryOnShutter.vue'
 import { neighbor, playTime, type Play, type PlayCategory } from './plays'
 import type { MirrorPhase } from './session'
 import type { Media } from '../tryon/api'
 import { mediaUrl } from '../services/urls'
-import { autoFit, swipeDirection, type Fit } from '../tryon/stage'
+import { CAMERA_LAYOUT_QUERY, autoFit, cornerPosition, pipSize, shutterIntent, swipeDirection, type CaptureMode, type Fit, type TryOnPhase } from '../tryon/stage'
 
-const props = defineProps<{ plays: Play[]; categories: PlayCategory[]; play: Play; phase: MirrorPhase; remaining: number; share: number; waiting: number; ratio: number; changing: boolean; error: string; recording: boolean; recorded: number; saving: boolean; last?: Media; canStart: boolean; note: string }>()
-const emit = defineEmits<{ pick: [play: Play]; close: []; start: []; cancel: []; flip: []; photo: []; record: []; stopRecord: []; shots: []; dismiss: [] }>()
-const root = ref<HTMLElement>(), host = ref<HTMLElement>(), tray = ref<HTMLElement>()
+const props = defineProps<{ plays: Play[]; categories: PlayCategory[]; play: Play; phase: MirrorPhase; remaining: number; share: number; waiting: number; ratio: number; changing: boolean; error: string; recording: boolean; recorded: number; recordLimit: number; saving: boolean; last?: Media; canStart: boolean; charge: boolean; note: string }>()
+const emit = defineEmits<{ pick: [play: Play]; back: []; open: []; charge: []; start: []; cancel: []; flip: []; photo: []; record: []; stopRecord: []; shots: []; dismiss: [] }>()
+const root = ref<HTMLElement>(), host = ref<HTMLElement>(), topbar = ref<HTMLElement>(), dock = ref<HTMLElement>(), list = ref<HTMLElement>()
 defineExpose({ host })
-const live = computed(() => props.phase === 'live')
-const choosing = ref(false), bare = ref(false), raw = ref(false), fitChoice = ref<Fit>(), size = ref({ width: innerWidth, height: innerHeight }), full = ref(false)
-const fit = computed<Fit>(() => fitChoice.value ?? (props.ratio ? autoFit(size.value.width, size.value.height, props.ratio) : 'cover'))
-const canFull = Boolean(document.fullscreenEnabled) && matchMedia('(pointer: fine)').matches
-const quiet = computed(() => bare.value && live.value && !props.error)
+
+const PHASE: Record<MirrorPhase, TryOnPhase> = { closed: 'cover', opening: 'cover', preview: 'preview', starting: 'connecting', queued: 'queued', offered: 'offered', live: 'live', stopping: 'stopping' }
+const phase = computed<TryOnPhase>(() => props.recording ? 'recording' : PHASE[props.phase])
+const cover = computed(() => phase.value === 'cover'), live = computed(() => phase.value === 'live' || phase.value === 'recording')
+const mode = ref<CaptureMode>('拍照')
+const intent = computed(() => shutterIntent(phase.value, mode.value, true, props.canStart))
+const shutterLabel = computed(() => ({ disabled: props.note || '现在不能开始', open: '打开相机预览', pick: '', start: '开始变', accept: `开始变，还剩 ${props.waiting} 秒`, cancel: '取消', wait: '正在结束', photo: '拍照', record: '开始录像', 'stop-record': '结束录像' }[intent.value]))
+function press() {
+  switch (intent.value) {
+    case 'start': case 'accept': emit('start'); break
+    case 'cancel': emit('cancel'); break
+    case 'photo': emit('photo'); break
+    case 'record': emit('record'); break
+    case 'stop-record': emit('stopRecord'); break
+  }
+}
 const status = computed(() => {
-  switch (props.phase) {
-    case 'opening': return '正在打开镜头'
-    case 'starting': return '魔镜准备中'
-    case 'queued': return `前面还有人，最多再等 ${props.waiting} 秒`
-    case 'offered': return `轮到你了，${props.waiting} 秒内点开始`
+  switch (phase.value) {
+    case 'preview': return '相机预览 · 不计时'
+    case 'connecting': return '正在变，请站在画面里'
+    case 'queued': return `排队中 · ${props.waiting} 秒`
+    case 'offered': return `轮到你了 · ${props.waiting} 秒`
+    case 'live': case 'recording': return `变身中 · 还剩 ${playTime(props.remaining)}`
     case 'stopping': return '正在结束'
-    default: return ''
+    default: return '百变魔镜'
   }
 })
-const main = computed(() => {
-  switch (props.phase) {
-    case 'preview': return { label: '开始变', word: '开始', act: () => emit('start'), off: !props.canStart }
-    case 'offered': return { label: '开始变', word: '开始', act: () => emit('start'), off: false }
-    case 'starting': case 'queued': return { label: '取消', icon: 'close' as const, act: () => emit('cancel'), off: false }
-    case 'live': return props.recording ? { label: '结束录像', icon: 'stop' as const, act: () => emit('stopRecord'), off: false } : { label: '拍照', act: () => emit('photo'), off: false }
-    default: return { label: '请稍等', act: () => {}, off: true }
+const hint = computed(() => {
+  switch (phase.value) {
+    case 'preview': return `${props.play.hint}。准备好就点“开始”。${props.canStart ? '' : props.note}`
+    case 'connecting': return '第一次出画面要等几秒。'
+    case 'queued': return '前面还有人，排队不计时。'
+    case 'offered': return '点“开始”接上，超时名额会让给别人。'
+    case 'live': return props.changing ? `正在换成${props.play.name}` : swapped.value ? '正在看原来的样子，拍下的还是变过的。' : `${props.play.hint}。左右滑也能换玩法。`
+    case 'recording': return `录像 ${Math.floor(props.recorded)} 秒，再点一下结束。`
+    default: return props.note
   }
 })
-// 快门：点一下拍照，按住录像、松手结束。麦克风授权弹窗会打断按住的动作，那时改成再点一下结束。
-let hold = 0, held = false, skip = false
-function shutterDown() { skip = false; if (!live.value || props.recording || props.saving) return; held = false; hold = window.setTimeout(() => { held = true; skip = true; emit('record') }, 450) }
-function shutterUp() { clearTimeout(hold); if (held && props.recording) emit('stopRecord'); held = false }
-function shutterClick() { if (skip) { skip = false; return } if (!props.saving) main.value.act() }
-// 画面手势：左右滑换玩法；点一下先收面板，再点收起或显示全部控件。
+
+// 玩法列表：电脑在左侧，手机在快门上方；开始变之后手机上自动收起，把画面让出来。
+const narrow = ref(matchMedia(CAMERA_LAYOUT_QUERY).matches), picking = ref(true)
+watch(live, on => { swapped.value = false; mode.value = '拍照'; if (narrow.value) picking.value = !on })
+const groups = computed(() => props.categories.map(c => ({ ...c, items: props.plays.filter(p => p.category === c.key) })).filter(g => g.items.length))
+const group = ref(props.play.category)
+watch(() => props.play.id, async () => { group.value = props.play.category; await nextTick(); reveal() })
+const shown = computed(() => groups.value.find(g => g.key === group.value)?.items ?? props.plays)
+const locked = computed(() => !['cover', 'preview', 'live'].includes(phase.value) || props.phase === 'opening')
+function reveal() { list.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }
+
+// 画面：铺满或看全、原画小窗。和对镜试衣同一套计算。
+const size = ref({ width: innerWidth, height: innerHeight }), insets = ref({ top: 72, bottom: 200 })
+const fitChoice = ref<Fit>(), swapped = ref(false)
+const fit = computed<Fit>(() => fitChoice.value ?? (props.ratio ? autoFit(size.value.width, size.value.height, props.ratio) : 'cover'))
+const pip = computed(() => pipSize(size.value, props.ratio || 9 / 16, narrow.value))
+const stageStyle = computed(() => {
+  const at = cornerPosition('top-right', size.value, pip.value, { ...insets.value, left: 12, right: 12 })
+  return { '--pip-x': `${at.x}px`, '--pip-y': `${at.y}px`, '--pip-w': `${pip.value.width}px`, '--pip-h': `${pip.value.height}px` }
+})
+function measure() {
+  narrow.value = matchMedia(CAMERA_LAYOUT_QUERY).matches
+  const box = root.value?.getBoundingClientRect(), bar = topbar.value?.getBoundingClientRect(), controls = dock.value?.getBoundingClientRect()
+  if (!box || !bar || !controls) return
+  size.value = { width: box.width, height: box.height }
+  insets.value = { top: Math.round(bar.bottom - box.top) + 4, bottom: controls.height > box.height * .7 ? 12 : Math.round(box.bottom - controls.top) + 8 }
+}
 let down: { x: number; y: number } | undefined
 function release(e: PointerEvent) {
   if (!down) return
-  const dx = e.clientX - down.x, dy = e.clientY - down.y, way = swipeDirection(dx, dy); down = undefined
-  if (way) { const next = neighbor(props.plays, props.play.id, way === 'left' ? 1 : -1); if (next && ['preview', 'live'].includes(props.phase)) emit('pick', next); return }
-  if (Math.hypot(dx, dy) > 12) return
-  if (choosing.value) choosing.value = false
-  else if (live.value) bare.value = !bare.value
+  const way = swipeDirection(e.clientX - down.x, e.clientY - down.y); down = undefined
+  if (!way || locked.value || props.recording) return
+  const next = neighbor(props.plays, props.play.id, way === 'left' ? 1 : -1)
+  if (next) emit('pick', next)
 }
-async function toggleTray() { choosing.value = !choosing.value; if (choosing.value) { await nextTick(); reveal(false) } }
-function reveal(smooth = true) {
-  const row = tray.value, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
-  if (row && on) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' })
-}
-function toCategory(key: string) { const first = props.plays.find(p => p.category === key); tray.value?.querySelector<HTMLElement>(`[data-id="${first?.id}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'smooth' }) }
-// 换到新玩法时把名字打在画面上两秒。
-const banner = ref(''); let bannerTimer = 0
-function announce() { banner.value = props.play.name; clearTimeout(bannerTimer); bannerTimer = window.setTimeout(() => { banner.value = '' }, 2000) }
-watch(() => props.play.id, async () => { announce(); await nextTick(); reveal() })
-watch(live, on => { bare.value = false; raw.value = false; if (on) announce() })
+const full = ref(false), canFull = Boolean(document.fullscreenEnabled)
 async function toggleFull() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await root.value?.requestFullscreen() } catch { /* 全屏只是增强 */ } }
-const measure = () => { size.value = { width: root.value?.clientWidth || innerWidth, height: root.value?.clientHeight || innerHeight } }
 const fullChanged = () => { full.value = document.fullscreenElement === root.value }
-const keys = (e: KeyboardEvent) => { if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return; if (choosing.value) choosing.value = false; else if (bare.value) bare.value = false }
 let watcher: ResizeObserver | undefined
-onMounted(() => { watcher = new ResizeObserver(measure); watcher.observe(root.value!); document.addEventListener('fullscreenchange', fullChanged); window.addEventListener('keydown', keys) })
-onBeforeUnmount(() => { watcher?.disconnect(); clearTimeout(hold); clearTimeout(bannerTimer); document.removeEventListener('fullscreenchange', fullChanged); window.removeEventListener('keydown', keys); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) })
+onMounted(() => { watcher = new ResizeObserver(measure); for (const el of [root.value, dock.value]) if (el) watcher.observe(el); document.addEventListener('fullscreenchange', fullChanged); reveal() })
+onBeforeUnmount(() => { watcher?.disconnect(); document.removeEventListener('fullscreenchange', fullChanged); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) })
 </script>
 
 <template>
-  <div ref="root" class="stage" :class="{ live, raw, quiet, recording }" :style="{ '--fit': fit }">
-    <div ref="host" class="host" />
-    <div class="touch" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @pointerup="release" @pointercancel="down = undefined" />
+  <section class="tryon-page mirror" :class="`phase-${phase}`">
+    <div class="tryon-body"><div class="tryon-stage-area">
+      <div ref="root" class="tryon-stage" :class="[`fit-${fit}`, { 'is-pip': live, 'is-swapped': swapped, 'is-working': phase === 'connecting' || phase === 'queued', 'camera-on': !cover, 'is-cover': cover }]" :style="stageStyle">
+        <div ref="host" class="tryon-video-host" aria-label="镜头画面"></div>
+        <div v-if="!cover" class="tryon-gesture" aria-hidden="true" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @pointerup="release" @pointercancel="down = undefined"></div>
+        <div class="tryon-viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="tryon-scan"></span></div>
+        <button v-if="live" type="button" class="tryon-pip-hit ant-btn" :aria-label="swapped ? '看变过的' : '看原来的样子'" @click="swapped = !swapped"><span class="tryon-pip-tag">{{ swapped ? '看变过的' : '看原样' }}</span></button>
 
-    <header>
-      <button type="button" class="tool ui" :aria-label="live ? '结束并返回' : '返回'" @click="emit('close')"><MIcon name="close" /></button>
-      <div v-if="live" class="time" :class="{ low: remaining <= 15 }" role="timer" :aria-label="`还剩 ${playTime(remaining)}`"><i :style="{ transform: `scaleX(${share})` }" /><b>{{ recording ? `录像 ${Math.floor(recorded)} 秒` : playTime(remaining) }}</b></div>
-      <div v-else-if="status" class="time" role="status"><b>{{ status }}</b></div>
-      <div class="tools ui">
-        <button type="button" class="tool" aria-label="切换前后镜头" title="切换前后镜头" :disabled="recording || !['preview', 'live'].includes(phase)" @click="emit('flip')"><MIcon name="flip" /></button>
-        <button v-if="live" type="button" class="tool" :aria-pressed="raw" :aria-label="raw ? '看效果' : '看原样'" :title="raw ? '看效果' : '看原样'" @click="raw = !raw"><MIcon name="compare" /></button>
-        <button type="button" class="tool" :aria-label="fit === 'cover' ? '显示完整画面' : '铺满屏幕'" :title="fit === 'cover' ? '显示完整画面' : '铺满屏幕'" @click="fitChoice = fit === 'cover' ? 'contain' : 'cover'"><MIcon name="fit" /></button>
-        <button v-if="live && !recording" type="button" class="tool" aria-label="录像" title="录像" :disabled="saving" @click="emit('record')"><MIcon name="video" /></button>
-        <button v-if="canFull" type="button" class="tool" :aria-label="full ? '退出全屏' : '全屏'" :title="full ? '退出全屏' : '全屏'" @click="toggleFull"><MIcon name="full" /></button>
-      </div>
-    </header>
-
-    <Transition name="pop"><p v-if="live && banner && !raw" :key="banner" class="banner" aria-live="polite">{{ banner }}</p></Transition>
-    <p v-if="raw && live" class="banner plain">原来的样子</p>
-
-    <div class="bottom">
-      <div v-if="error" class="notice bad" role="alert"><span>{{ error }}</span><button type="button" aria-label="关闭提示" @click="emit('dismiss')"><MIcon name="close" :size="20" /></button></div>
-      <div v-else-if="phase === 'preview' && !choosing" class="notice tip"><strong>{{ play.name }}</strong><span>{{ play.hint }}</span></div>
-      <Transition name="rise">
-        <div v-if="choosing && !recording" class="tray ui">
-          <nav aria-label="玩法分类"><button v-for="c in categories" :key="c.key" type="button" :aria-pressed="c.key === play.category" @click="toCategory(c.key)">{{ c.name }}</button></nav>
-          <div ref="tray" class="row" role="group" aria-label="全部玩法">
-            <button v-for="p in plays" :key="p.id" type="button" :data-id="p.id" :aria-pressed="p.id === play.id" :disabled="!['preview', 'live'].includes(phase)" @click="emit('pick', p)"><i><PlayFace :play="p" thumb /></i><span>{{ p.name }}</span></button>
+        <div v-if="cover" class="tryon-stage-cover">
+          <span class="tryon-cover-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <div class="tryon-cover-body">
+            <div class="cover-art"><PlayFace :key="play.id" :play="play" /></div>
+            <h2>{{ play.name }}</h2>
+            <p>{{ play.hint }}<template v-if="play.preview">（未上架，仅管理员可见）</template></p>
+            <div class="tryon-cover-actions">
+              <button v-if="charge" type="button" class="main" @click="emit('charge')">充值点数</button>
+              <button v-else type="button" class="main" :disabled="!canStart || props.phase === 'opening'" @click="emit('open')"><MIcon name="camera" :size="20" />{{ props.phase === 'opening' ? '正在打开相机' : '打开相机' }}</button>
+              <button type="button" @click="emit('shots')"><MIcon name="photo" :size="20" />我拍的</button>
+            </div>
           </div>
         </div>
-      </Transition>
-      <div class="deck">
-        <button type="button" class="corner ui" :class="{ busy: changing }" :aria-expanded="choosing" :aria-label="`换玩法，现在是${play.name}`" :disabled="recording" @click="toggleTray"><i><PlayFace :play="play" thumb /></i><span>换玩法</span></button>
-        <button type="button" class="shutter" :class="[phase, { recording }]" :aria-label="main.label" :disabled="main.off" :aria-busy="saving" @pointerdown="shutterDown" @pointerup="shutterUp" @pointercancel="shutterUp" @pointerleave="shutterUp" @contextmenu.prevent @click="shutterClick"><b><MIcon v-if="main.icon" :name="main.icon" /><template v-else-if="main.word">{{ main.word }}</template></b></button>
-        <button type="button" class="corner shot ui" aria-label="我拍的" :disabled="recording" @click="emit('shots')"><i><img v-if="last?.type === 'PHOTO'" :src="mediaUrl(last.url)" alt="" /><video v-else-if="last" :src="mediaUrl(last.url)" muted playsinline preload="metadata" /><MIcon v-else name="photo" /></i><span>我拍的</span></button>
+
+        <header ref="topbar" class="tryon-topbar">
+          <button type="button" class="camera-tool ant-btn" aria-label="返回" @click="emit('back')"><MIcon name="back" /></button>
+          <div v-if="!narrow || !live" class="tryon-status" :class="{ live, waiting: ['connecting', 'queued', 'offered', 'stopping'].includes(phase) }"><i></i><span>{{ status }}</span></div>
+          <div v-else class="tryon-timer" :class="remaining <= 20 ? 'is-urgent' : remaining <= 60 ? 'is-low' : 'is-ok'" role="timer" :aria-label="`还剩 ${playTime(remaining)}`"><span>{{ playTime(remaining) }}</span><b aria-hidden="true"><em :style="{ transform: `scaleX(${share})` }"></em></b></div>
+          <div class="tryon-tools">
+            <button v-if="!cover" type="button" class="word" @click="fitChoice = fit === 'cover' ? 'contain' : 'cover'"><MIcon name="fit" :size="20" />{{ fit === 'cover' ? '看完整画面' : '铺满屏幕' }}</button>
+            <button v-if="canFull && !narrow && !cover" type="button" class="word" @click="toggleFull"><MIcon name="full" :size="20" />{{ full ? '退出全屏' : '全屏' }}</button>
+          </div>
+        </header>
+
+        <div v-if="recording" class="tryon-recording-status" role="status"><i></i>REC {{ Math.floor(recorded) }} 秒</div>
+
+        <aside v-if="!narrow" class="tryon-rail-slot">
+          <section v-if="picking" class="rail" aria-label="选玩法">
+            <header><strong>选玩法</strong><button type="button" @click="picking = false">收起</button></header>
+            <nav aria-label="玩法分类"><button v-for="g in groups" :key="g.key" type="button" :aria-pressed="g.key === group" @click="group = g.key">{{ g.name }}</button></nav>
+            <div ref="list" class="plays"><button v-for="p in shown" :key="p.id" type="button" class="play" :aria-pressed="p.id === play.id" :disabled="locked || recording" @click="emit('pick', p)"><i><PlayFace :play="p" thumb /></i><span>{{ p.name }}</span></button></div>
+          </section>
+          <button v-else type="button" class="word solid" @click="picking = true"><MIcon name="photo" :size="20" />选玩法</button>
+        </aside>
+
+        <div ref="dock" class="tryon-dock">
+          <div class="tryon-notice-area" aria-live="polite">
+            <div v-if="error" class="tryon-notice is-error" role="alert"><p>{{ error }}</p><button type="button" class="text" @click="emit('dismiss')">知道了</button></div>
+            <p v-else class="tryon-start-hint">{{ hint }}</p>
+          </div>
+          <section v-if="narrow && picking && !recording" class="sheet" aria-label="选玩法">
+            <nav aria-label="玩法分类"><button v-for="g in groups" :key="g.key" type="button" :aria-pressed="g.key === group" @click="group = g.key">{{ g.name }}</button></nav>
+            <div ref="list" class="plays"><button v-for="p in shown" :key="p.id" type="button" class="play" :aria-pressed="p.id === play.id" :disabled="locked" @click="emit('pick', p)"><i><PlayFace :play="p" thumb /></i><span>{{ p.name }}</span></button></div>
+          </section>
+          <div class="tryon-controls">
+            <div class="tryon-selection-row">
+              <button v-if="narrow && !cover" type="button" class="tryon-current ant-btn" :aria-expanded="picking" :disabled="recording" @click="picking = !picking"><span class="tryon-current-image thumb"><PlayFace :play="play" thumb /></span><span class="tryon-current-copy"><strong>{{ play.name }}</strong><small>{{ picking ? '点这里收起玩法' : '点这里换玩法' }}</small></span></button>
+              <button v-if="live || phase === 'offered'" type="button" class="tryon-end ant-btn" @click="emit('cancel')">{{ phase === 'offered' ? '放弃' : '结束' }}</button>
+            </div>
+            <div class="tryon-mode"><div class="seg" role="group" aria-label="拍摄方式"><button v-for="m in (['拍照', '录像'] as const)" :key="m" type="button" :aria-pressed="mode === m" :disabled="recording || saving" @click="mode = m">{{ m }}</button></div></div>
+            <div class="tryon-slot-history"><button type="button" class="tryon-history-thumb ant-btn" aria-label="我拍的" :disabled="recording" @click="emit('shots')"><img v-if="last?.type === 'PHOTO'" :src="mediaUrl(last.url)" alt="" /><video v-else-if="last" :src="mediaUrl(last.url)" muted playsinline preload="metadata" /><MIcon v-else name="photo" /></button><small class="tryon-slot-label">我拍的</small></div>
+            <TryOnShutter class="tryon-slot-shutter" :intent="intent" :label="shutterLabel" :text="intent === 'start' ? '开始' : intent === 'accept' ? String(waiting) : undefined" :progress="intent === 'stop-record' ? recorded / recordLimit : undefined" :busy="saving" @press="press" />
+            <div class="tryon-slot-flip"><button type="button" class="tryon-flip ant-btn" aria-label="切换前后摄像头" :disabled="recording || !['preview', 'live'].includes(phase)" @click="emit('flip')"><MIcon name="flip" /></button><small class="tryon-slot-label">翻转</small></div>
+          </div>
+        </div>
       </div>
-      <p class="hint ui">{{ live ? recording ? '再点一下结束录像' : '点一下拍照，按住录像' : note }}</p>
-    </div>
-  </div>
+    </div></div>
+  </section>
 </template>
 
+<style scoped src="../tryon/stage.css"></style>
 <style scoped>
-.stage { position: absolute; inset: 0; overflow: hidden; color: #fff; background: #111; }
-.host { position: absolute; inset: 0; }
-.host :deep(.tryon-local), .host :deep(.tryon-remote) { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
-.host :deep(video) { width: 100% !important; height: 100% !important; object-fit: var(--fit) !important; }
-.host :deep(.tryon-remote) { visibility: hidden; }
-.live:not(.raw) .host.has-result :deep(.tryon-remote) { visibility: visible; animation: develop .7s ease-out; }
-.live:not(.raw) .host.has-result :deep(.tryon-local) { visibility: hidden; }
-@keyframes develop { from { filter: blur(18px) brightness(1.5); } }
-.touch { position: absolute; inset: 0; touch-action: none; }
 button { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-button:disabled { opacity: .45; }
-.ui { transition: opacity .2s, visibility .2s; }
-.quiet .ui { opacity: 0; visibility: hidden; }
-header { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
-header > * { pointer-events: auto; }
-.tool { display: grid; place-items: center; width: 44px; height: 44px; background: #1111118c; border-radius: 14px; }
-.tool[aria-pressed='true'] { color: #111; background: #fff; }
-.tools { display: grid; gap: 8px; }
-.time { position: relative; display: grid; place-items: center; min-width: 116px; height: 36px; margin-top: 4px; padding: 0 14px; overflow: hidden; font-size: 15px; font-variant-numeric: tabular-nums; background: #1111118c; border-radius: 12px; }
-.time i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #fff; transform-origin: 0 50%; transition: transform .3s linear; }
-.time.low, .recording .time { background: #c7253a; }
-.banner { position: absolute; top: 24%; left: 50%; max-width: 86%; padding: 6px 18px; font-size: 32px; line-height: 1.25; font-weight: 800; text-align: center; color: #111; background: #fff; border-radius: 14px; transform: translateX(-50%); pointer-events: none; }
-.banner.plain { font-size: 18px; top: auto; bottom: 200px; }
-.bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); pointer-events: none; }
-.bottom > * { pointer-events: auto; }
-.notice { display: flex; align-items: center; gap: 10px; max-width: min(100%, 460px); padding: 12px 16px; font-size: 15px; line-height: 1.45; background: #111111b8; border-radius: 16px; }
-.notice.tip { flex-direction: column; gap: 2px; text-align: center; color: #111; background: #fff; pointer-events: none; }
-.notice.tip strong { font-size: 20px; }
-.notice.bad { background: #a51d30; }
-.notice.bad button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -10px -12px -10px 0; }
-.tray { width: 100%; max-width: 640px; padding: 6px 0 12px; background: #111111c7; border-radius: 22px; backdrop-filter: blur(14px); }
-.tray nav { display: flex; gap: 20px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
-.tray nav button { flex: none; height: 44px; font-size: 14px; color: #d0d0d0; }
-.tray nav button[aria-pressed='true'] { font-weight: 700; color: #fff; }
-.row { position: relative; display: flex; gap: 12px; padding: 4px 18px; overflow-x: auto; scrollbar-width: none; }
-.row::-webkit-scrollbar, .tray nav::-webkit-scrollbar { display: none; }
-.row button { flex: none; width: 66px; font-size: 13px; line-height: 1.3; }
-.row i { position: relative; display: block; width: 60px; height: 74px; margin: 3px auto 6px; overflow: hidden; border-radius: 16px; }
-.row [aria-pressed='true'] i { box-shadow: 0 0 0 3px #fff; }
-.row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.deck { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; max-width: 420px; }
-.corner { justify-self: center; width: 64px; font-size: 13px; line-height: 1.3; text-shadow: 0 1px 3px #000a; }
-.corner i { position: relative; display: grid; place-items: center; width: 50px; height: 50px; margin: 0 auto 4px; overflow: hidden; background: #1111118c; border-radius: 14px; box-shadow: 0 0 0 2px #fff; }
-.corner img, .corner video { width: 100%; height: 100%; object-fit: cover; }
-.corner.busy i { animation: breathe .8s ease-in-out infinite alternate; }
-@keyframes breathe { to { opacity: .4; } }
-.shutter { position: relative; width: 82px; height: 82px; border: 5px solid #fff; border-radius: 50%; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
-.shutter b { position: absolute; inset: 4px; display: grid; place-items: center; font-size: 17px; font-weight: 800; color: #111; background: #fff; border-radius: 50%; transition: transform .12s; }
-.shutter:active b { transform: scale(.9); }
-.shutter.starting, .shutter.queued { border-color: #ffffff59; }
-.shutter.starting b, .shutter.queued b { color: #fff; background: #1111118c; }
-.shutter.starting::after, .shutter.queued::after { content: ''; position: absolute; inset: -5px; border: 5px solid transparent; border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
-.shutter.recording b { color: #fff; background: #d92c43; }
-@keyframes spin { to { transform: rotate(1turn); } }
-.hint { min-height: 1.5em; font-size: 13px; line-height: 1.5; text-align: center; text-shadow: 0 1px 3px #000c; pointer-events: none; }
-.pop-enter-active { animation: land .4s cubic-bezier(.3, 1.45, .45, 1); } .pop-leave-active { transition: opacity .25s; } .pop-leave-to { opacity: 0; }
-@keyframes land { from { opacity: 0; transform: translateX(-50%) scale(.7) rotate(-3deg); } }
-.rise-enter-active, .rise-leave-active { transition: opacity .2s, transform .25s cubic-bezier(.22, 1, .36, 1); } .rise-enter-from, .rise-leave-to { opacity: 0; transform: translateY(16px); }
-/* 矮屏：快门一列移到右边，画面留给人。 */
-@media (max-height: 560px) and (orientation: landscape) {
-  header { right: 108px; } .tools { grid-auto-flow: column; }
-  .bottom { top: 0; padding-top: 10px; align-items: flex-end; justify-content: center; }
-  .deck { grid-template: auto auto auto / auto; gap: 12px; width: 92px; justify-items: center; order: 2; }
-  .hint { display: none; } .shutter { width: 70px; height: 70px; }
-  .tray, .notice { position: absolute; left: 12px; right: 116px; bottom: 12px; width: auto; }
-  .banner { font-size: 24px; }
-}
-@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+button:disabled { opacity: .5; }
+.tryon-stage :is(.tryon-flip, .tryon-history-thumb) { display: grid; place-items: center; border-radius: 50%; }
+.tryon-stage .tryon-history-thumb { border-radius: 12px; }
+.tryon-history-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.camera-tool { display: grid; place-items: center; border-radius: 10px; }
+.tryon-tools { gap: 8px; }
+.word { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; font-size: 13px; color: var(--cam-fg); background: var(--cam-pill); border-radius: 12px; }
+.word.solid { color: var(--ink); background: var(--overlay); box-shadow: 0 0 0 1px var(--line); }
+.tryon-end { padding: 0 20px; font-size: 14px; font-weight: 600; color: #c7253a; background: #fff; border-radius: 22px; }
+.text { min-height: 36px; padding: 0 12px; font-size: 14px; font-weight: 600; }
+.seg { display: flex; pointer-events: auto; }
+.seg button { min-width: 56px; height: 34px; padding: 0 14px; font-size: 13px; color: #ffffffd9; border-radius: 10px; }
+.seg button[aria-pressed='true'] { color: #17211c; background: #fff; }
+.cover-art { position: relative; height: min(38dvh, 340px); aspect-ratio: 3 / 4; overflow: hidden; border-radius: 16px; }
+.tryon-cover-actions button { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; font-size: 15px; background: var(--surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
+.tryon-cover-actions .main { color: var(--action-fg); background: var(--ink); box-shadow: none; }
+.rail { display: flex; flex-direction: column; gap: 10px; width: 232px; max-height: 100%; padding: 14px; color: var(--ink); background: var(--overlay); border: 1px solid var(--line); border-radius: var(--radius-lg); backdrop-filter: blur(14px); }
+.rail header { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.rail header button { height: 32px; padding: 0 6px; font-size: 13px; color: var(--muted-strong); }
+nav { display: flex; flex-wrap: wrap; gap: 6px; }
+nav button { height: 34px; padding: 0 10px; font-size: 13px; color: var(--muted-strong); background: var(--surface-alt); border-radius: 10px; }
+nav button[aria-pressed='true'] { color: var(--action-fg); background: var(--ink); }
+.plays { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; min-height: 0; padding: 3px; overflow-y: auto; }
+.play { min-width: 0; font-size: 12px; line-height: 1.35; }
+.play i { position: relative; display: block; aspect-ratio: 5 / 6; margin-bottom: 5px; overflow: hidden; border-radius: 12px; }
+.play span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play[aria-pressed='true'] { font-weight: 700; }
+.play[aria-pressed='true'] i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.sheet { display: flex; flex-direction: column; gap: 10px; padding: 12px; color: var(--ink); background: var(--overlay); border-radius: 18px; backdrop-filter: blur(14px); pointer-events: auto; }
+.sheet nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.sheet nav button { flex: none; height: 38px; padding: 0 13px; }
+.sheet .plays { display: flex; overflow-x: auto; scrollbar-width: none; }
+.sheet .play { flex: 0 0 64px; }
+.thumb { position: relative; }
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) { .cover-art { height: min(30dvh, 260px); } .is-cover .sheet { padding: 12px 0 0; background: none; } }
+@media (max-height: 500px) { .cover-art { display: none; } }
 </style>

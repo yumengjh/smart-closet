@@ -98,22 +98,22 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'looks', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '精选整套，衣柜空着也能试',
     description: '挑好的整套搭配，点一下就能直接上身试。',
-    targets: [{ selector: '.fit-looks-tab' }],
+    targets: [{ selector: '.try-live-looks' }],
   },
   {
     id: 'upload', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '传一张试试',
     description: '网上看到的、手机里的衣服图都能直接试。只用来试穿，7 天后自动删除。',
-    targets: [{ selector: '.fit-upload' }],
+    targets: [{ selector: '.try-live-upload' }],
   },
   {
     id: 'pick', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '从自己的衣服开始',
     description: '选一件或一整套搭配；不选也行，进了镜头还能换。',
-    targets: [{ selector: '.fit-rail' }],
+    targets: [{ selector: '.try-live-pick:not(.try-live-looks):not(.try-live-upload)' }],
   },
   {
-    id: 'camera', route: '/try', query: { mode: 'live' }, needs: 'live', kicker: '看', title: '点下面的按钮才开镜头',
-    description: '点了才会打开摄像头、开始计时，画面只在试穿时传给试穿服务。今天还剩多少时长、怎么算，都写在按钮下面。',
-    targets: [{ selector: '.fit-go' }],
+    id: 'camera', route: '/try', query: { mode: 'live' }, needs: 'live', kicker: '看', title: '点“打开镜头”才开始',
+    description: '点了才会打开摄像头、开始计时，画面只在试穿时传给试穿服务。今天还剩多少时长、怎么算，都写在上面。',
+    targets: [{ selector: '.try-live-cta' }],
   },
   {
     id: 'assistant', kicker: '问', title: '不会就问鱼搭',
