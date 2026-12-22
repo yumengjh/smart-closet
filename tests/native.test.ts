@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { APP_UPDATE_REQUIRED, CLIENT_HEADER, cacheFileName, clientHeaderValue, clientVersion, isShareCancel, isUpdateRequired } from '../src/domain/native-client.ts'
 import { closeTopBackLayer, hasBackLayer, pushBackLayer } from '../src/domain/back-layers.ts'
+import { keyboardTracker } from '../src/domain/native-keyboard.ts'
 import { ROOT_PATHS, backAction, isAdminPath } from '../src/domain/native-routes.ts'
 
 const root = new URL('..', import.meta.url).pathname
@@ -116,6 +117,15 @@ test('守护：返回键认得的自制弹层类名都还在源码里，改名�
     const pattern = selector === 'dialog[open]' ? /<dialog\b/ : selector[0] === '#' ? new RegExp(`id="${selector.slice(1)}"`) : new RegExp(`class="${selector.slice(1)}[ "]`)
     assert.match(sources, pattern, selector)
   }
+})
+
+test('软键盘：正在输入且同宽度下明显变矮才算，转屏不算', () => {
+  const opened = keyboardTracker()
+  assert.equal(opened({ width: 400, height: 860 }, true), false)
+  assert.equal(opened({ width: 400, height: 520 }, true), true)
+  assert.equal(opened({ width: 400, height: 520 }, false), false)
+  assert.equal(opened({ width: 860, height: 380 }, true), false)
+  assert.equal(opened({ width: 400, height: 800 }, true), false)
 })
 
 test('管理后台路径：/admin 与其子页面', () => {

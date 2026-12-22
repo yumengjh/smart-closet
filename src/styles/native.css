@@ -1,0 +1,5 @@
+/* 只在原生应用里加载（services/native.ts）。 */
+/* 键盘弹出时页面被压矮，贴底的导航会顶到键盘上方、盖住正在输入的内容。 */
+.keyboard-open .mobile-nav, .keyboard-open .outfit-mobile-controls { display: none !important; }
+/* 正在输入的框滚进来时，上下留一点边距，连同边框和下面的按钮一起露出来。 */
+.keyboard-open input, .keyboard-open textarea { scroll-margin: 24px 0 96px; }

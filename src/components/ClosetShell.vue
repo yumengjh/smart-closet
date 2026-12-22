@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ConnectionGate from '../shell/ConnectionGate.vue'
+import { isNative } from '../services/native'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme as antTheme } from 'ant-design-vue'
@@ -211,7 +213,10 @@ function accountChanged() {
 }
 const stopWatchingAccount = onAccountChange(accountChanged)
 function accountMismatch() { markAccountStale() }
-function wakeUp() { if (document.visibilityState === 'visible') void closet.verifyAccount() }
+// 应用常驻后台，隔天再打开时“今天”还是昨天的：日期变了就让今天页重新加载。网页不变。
+const nativeApp = isNative()
+const day = ref(new Date().toDateString())
+function wakeUp() { if (document.visibilityState !== 'visible') return; if (nativeApp) day.value = new Date().toDateString(); void closet.verifyAccount() }
 function reloadPage() { window.location.reload() }
 // 原生应用版本过低（服务端 426 APP_UPDATE_REQUIRED，设计 N6）：只提示一次，clientFetch 保证事件只派发一次。网页不会收到。
 const updateRequired = ref(isAppUpdateRequired())
@@ -249,6 +254,7 @@ async function signOut() {
         <template #footer><a-button type="primary" @click="updateRequired = false">知道了</a-button></template>
       </a-modal>
       <div class="route-progress" :class="{ active: showProgress }" role="progressbar" aria-label="页面加载中" :aria-hidden="!showProgress"><span></span></div>
+      <ConnectionGate v-if="nativeApp" />
       <TransferModal />
       <div v-if="isLogin" class="login-frame"><RouterView /></div>
       <div v-else-if="showsApp" class="app-frame" :class="{ 'outfit-editing': isOutfitEditor, 'tryon-camera-mode': tryonRoute }" :style="frameStyle">
@@ -286,7 +292,7 @@ async function signOut() {
             </div>
           </header>
           <NoticeTicker v-if="accountUi && !tryonRoute && !isOutfitEditor" />
-          <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><GuestFrame v-if="guestShown && !isOutfitEditor" /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView><p v-if="guestShown" class="guest-privacy">{{ PRIVACY_NOTE }}<RouterLink to="/help?article=05-account">隐私政策</RouterLink></p></section>
+          <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><GuestFrame v-if="guestShown && !isOutfitEditor" /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="nativeApp && route.path === '/today' ? `${viewKey(Component)} ${day}` : viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView><p v-if="guestShown" class="guest-privacy">{{ PRIVACY_NOTE }}<RouterLink to="/help?article=05-account">隐私政策</RouterLink></p></section>
           <PurchaseDrawer v-if="accountUi" />
           <WaitingGame v-if="accountUi" />
           <WaitingStarted v-if="accountUi" /><RenderSendOff v-if="accountUi" />

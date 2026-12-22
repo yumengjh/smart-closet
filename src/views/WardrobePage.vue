@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useReconnect } from '../shell/useReconnect'
 import { useBackLayer } from '../shell/useBackLayer'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { App as AntApp } from 'ant-design-vue'
@@ -456,6 +457,7 @@ void loadAccountPreferences().then(view => {
 const presetsOpen = ref(false)
 const presetPicker = ref<InstanceType<typeof PresetPicker> | null>(null)
 watch(presetsOpen, open => { if (open) track('add_source', { source: 'preset' }) })
+useReconnect(() => { if (error.value) void load() })
 function presetsImported() { presetsOpen.value = false; void load() }
 // 新用户引导：衣柜为空且本机没关过时弹出一次（预设衣物库设计 6.1）。
 const ONBOARDING_KEY = 'yuda.preset-onboarding.v1'

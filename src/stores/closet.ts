@@ -4,12 +4,15 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { closetApi, usingMocks } from '../services/api'
 import { forgetActiveCloset } from '../services/activeCloset'
+import { isTransientRequestFailure } from '../domain/network'
 import { canUseCloset, type SessionUser } from '../domain/session'
 import { AccountSwitchedError, connectAccountTransport, markAccountStale, setActiveAccount } from '../domain/accountSession'
 
 export const useClosetStore = defineStore('closet', () => {
   const user = ref<SessionUser | null>(null)
   const loadingUser = ref(false)
+  /** 最近一次查登录状态时服务器没有回答：不知道是否登录，不等于没登录。只有原生应用用它（shell/ConnectionGate）。 */
+  const unreachable = ref(false)
   let userInitialized = false
   let userRequest: Promise<void> | null = null
   const taskCount = ref(0)
@@ -25,8 +28,8 @@ export const useClosetStore = defineStore('closet', () => {
     if (userRequest) return userRequest
     userRequest = (async () => {
       loadingUser.value = true
-      try { user.value = await closetApi.currentUser() }
-      catch (cause) { if (!(cause instanceof AccountSwitchedError)) user.value = null }
+      try { user.value = await closetApi.currentUser(); unreachable.value = false }
+      catch (cause) { if (!(cause instanceof AccountSwitchedError)) { user.value = null; unreachable.value = isTransientRequestFailure(cause) } }
       finally { loadingUser.value = false; userInitialized = true; userRequest = null }
     })()
     return userRequest
@@ -66,5 +69,5 @@ export const useClosetStore = defineStore('closet', () => {
     pendingCount.value = 0
     for (const key of Object.keys(localStorage)) if (key === 'closetWorkflow' || key === 'yixu.mock-first-login') localStorage.removeItem(key)
   }
-  return { user, loadingUser, isSignedIn, taskCount, pendingCount, refreshUser, ensureUser, verifyAccount, refreshCounts, signOut, clearSession, usingMocks }
+  return { user, loadingUser, unreachable, isSignedIn, taskCount, pendingCount, refreshUser, ensureUser, verifyAccount, refreshCounts, signOut, clearSession, usingMocks }
 })

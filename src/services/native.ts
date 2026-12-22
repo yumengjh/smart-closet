@@ -5,6 +5,7 @@
 import type { Router } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { cacheFileName, clientHeaderValue, isShareCancel, type NativePlatform } from '../domain/native-client'
+import { keyboardTracker } from '../domain/native-keyboard'
 import { closeTopBackLayer, hasBackLayer } from '../domain/back-layers'
 import { backAction, isAdminPath } from '../domain/native-routes'
 import { clientFetch, setClientHeader } from './clientFetch'
@@ -168,6 +169,21 @@ async function statusBarFollowsTheme() {
   }
 }
 
+/** 键盘弹出时给 <html> 加 keyboard-open（styles/native.css 收起贴底导航），并把正在输入的框滚进可见区域。 */
+async function followKeyboard() {
+  if (NATIVE_BUILD) {
+    await import('../styles/native.css')
+    const opened = keyboardTracker()
+    const typing = () => { const el = document.activeElement; return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLElement && el.isContentEditable }
+    const update = () => {
+      const open = opened({ width: window.innerWidth, height: window.innerHeight }, typing())
+      if (open && !document.documentElement.classList.contains('keyboard-open')) requestAnimationFrame(() => document.activeElement?.scrollIntoView({ block: 'nearest' }))
+      document.documentElement.classList.toggle('keyboard-open', open)
+    }
+    update(); window.addEventListener('resize', update)
+  }
+}
+
 /** /admin* 在应用内暂不开放（N7），路由守卫调用：返回 true 表示拦下，并提示去网页版。 */
 export function blockedInApp(path: string): boolean {
   if (!isNative() || !isAdminPath(path)) return false
@@ -183,6 +199,7 @@ export function setupNativeShell(router: Router) {
   if (NATIVE_BUILD && isNative()) {
     setClientHeader(clientHeader())
     void statusBarFollowsTheme().catch(() => {})
+    void followKeyboard().catch(() => {})
     void onBackButton(() => { void handleBack(router) }).catch(() => {})
   }
 }
