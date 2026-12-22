@@ -6,7 +6,7 @@ import type { Prepared } from './api'
 import { tryOnPrompt } from './context'
 import { observeFirstFrame } from './firstFrame'
 import { StartupDiagnostic, type StartupStage } from './diagnostic'
-import { CAMERA_LAYOUT_QUERY, defaultAspect, presetOf, type CameraPresetKey } from './stage'
+import { CAMERA_LAYOUT_QUERY, defaultAspect, isFlashModel, presetOf, sdkPreset, type CameraPresetKey } from './stage'
 
 /** 只给本页“连接状态”看的画质数字，不进连接诊断、不上传（2026-11-06 加载提速设计 §3.6）。 */
 export type StreamStats = { width?: number; height?: number; fps?: number; kbps?: number; loss?: number; delayMs?: number }
@@ -23,6 +23,8 @@ export class TryOnCamera implements TryOnVendor {
   private lease = ''
   private environment = 'china'
   private front = true
+  /** 服务端建会话时决定真正的模型；这里只区分画布大小（SDK 2.2 的 X2.2 沿用 X2.1 的画幅规则，Flash 同理）。 */
+  private flash = false
   private disposed = false
   private revision = 0
   private reportedLease = ''
@@ -68,11 +70,11 @@ export class TryOnCamera implements TryOnVendor {
     const before = this.preset
     this.preset = preset
     if (!this.manager || !this.local) return
-    try { const sdk = await import('@xmaxai/web-sdk'); await this.manager.updateCameraFormat(sdk.RealtimeCameraPreset[preset]) }
+    try { const sdk = await import('@xmaxai/web-sdk'); await this.manager.updateCameraFormat(sdk.RealtimeCameraPreset[sdkPreset(preset, this.flash)]) }
     catch (cause) { this.preset = before; throw cause }
   }
-  async open(environment: 'china' | 'global' = 'china') {
-    this.sessionVersion++
+  async open(environment: 'china' | 'global' = 'china', model?: string | null) {
+    this.sessionVersion++; this.flash = isFlashModel(model)
     await this.openPreview(environment)
   }
   private async openPreview(environment: 'china' | 'global') {
@@ -83,7 +85,7 @@ export class TryOnCamera implements TryOnVendor {
     this.environment = environment
     // A deliberately non-provider placeholder. The bridge must be installed before any session operation.
     const client = new sdk.XmaxClient(new sdk.XmaxConfiguration({ apiKey: 'fish-closet-server-controlled', environment: environment === 'china' ? sdk.XmaxEnvironment.china : sdk.XmaxEnvironment.global, loggerOptions: 0 }))
-    const manager = client.createRealtimeManager(new sdk.RealtimeConfiguration({ model: sdk.RealtimeModel.x2_1 }))
+    const manager = client.createRealtimeManager(new sdk.RealtimeConfiguration({ model: this.flash ? sdk.RealtimeModel.x2_1_flash : sdk.RealtimeModel.x2_1 }))
     try { bindControlPlane(manager, () => this.lease, async (path, init) => { const started = performance.now(); const data = await request(path, init); if (init.method === 'POST') this.trace.created(performance.now() - started); return data }); tolerateSenderRace(manager, () => console.warn('实时发送参数未生效，已沿用浏览器当前编码设置。')) } catch (cause) { await manager.close(); throw cause }
     this.manager = manager
     this.localView = new sdk.XmaxRealtimeVideoView({ videoContentMode: sdk.VideoContentMode.fit, isInteractionEnabled: false, fadeInDurationMs: 0 })
@@ -110,14 +112,16 @@ export class TryOnCamera implements TryOnVendor {
       this.downlinkStats = { width: finite(stats.width), height: finite(stats.height), fps: finite(stats.renderFrameRate ?? stats.decodeFrameRate), kbps: finite(stats.bitrateKbps), loss: finite(stats.packetLossPercent), delayMs: finite(stats.endToEndDelayMs) }
     })
     await manager.setRemoteAudioVolume(0)
-    const local = await manager.createLocalCameraStream({ position: this.front ? sdk.CameraPosition.front : sdk.CameraPosition.back, useMicrophone: false, preset: sdk.RealtimeCameraPreset[this.preset] })
+    const local = await manager.createLocalCameraStream({ position: this.front ? sdk.CameraPosition.front : sdk.CameraPosition.back, useMicrophone: false, preset: sdk.RealtimeCameraPreset[sdkPreset(this.preset, this.flash)] })
     if (this.disposed || revision !== this.revision) { await manager.close(); return }
     this.local = local; this.localView.track = local.videoTrack
   }
   async start(lease: string, environment: 'china' | 'global', prepared: Prepared, options?: TryOnStartOptions) {
     const version = ++this.sessionVersion
     // Premium only needs the preview track. The region selects the standard SDK's control plane.
-    if (!this.manager || !this.local || (options?.vendor !== 'DECART' && this.environment !== environment)) await this.openPreview(environment)
+    // 预览打开后后台换过模型时，按这次会话的模型重开预览。
+    const flash = options?.vendor === 'DECART' || options?.model == null ? this.flash : isFlashModel(options.model)
+    if (!this.manager || !this.local || (options?.vendor !== 'DECART' && (this.environment !== environment || this.flash !== flash))) { this.flash = flash; await this.openPreview(environment) }
     if (version !== this.sessionVersion || this.disposed) throw new Error('试穿已停止。')
     if (!this.manager || !this.local) throw new Error('摄像头尚未就绪。')
     this.lease = lease; this.trace.start()

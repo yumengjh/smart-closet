@@ -589,7 +589,7 @@ async function openCamera() {
     camera.onSize = (source, width, height) => { sizes.value = { ...sizes.value, [source]: width / height } }
     await camera.setAspect(presetOf(aspect.value))
     if (attempt !== action || disposed || document.hidden) return
-    await camera.open()
+    await camera.open(undefined, cap.value.limits.standardModel)
     if (attempt !== action || disposed || document.hidden) { await camera.release(); return }
     cameraReady.value = camera.ready
     if (cameraReady.value) schedulePose()
@@ -622,7 +622,7 @@ async function connect(s: Session, p: Prepared, attempt: number) {
     const capacityRetryBudgetMs = Math.max(0, Math.min(queueDeadline, s.deadlineAtMs) - now)
     await camera.start(s.id, s.environment, ready, { vendor: 'DECART', credential, renewCredential: () => tryOnApi.decartToken(s.id), capacityRetryBudgetMs })
   } else {
-    await camera.start(s.id, s.environment, ready)
+    await camera.start(s.id, s.environment, ready, { vendor: 'XMAX', model: s.model })
   }
 }
 async function begin() {

@@ -49,6 +49,13 @@ export const ASPECTS: readonly { value: AspectValue; preset: CameraPresetKey; ra
 ]
 export const defaultAspect = (narrow: boolean): AspectValue => narrow ? '9:16' : '16:9'
 export const aspectOf = (value: string) => ASPECTS.find(a => a.value === value)
+/** Flash 模型只收小一号的画布，比例与上面一一对应。 */
+const FLASH_PRESETS = {
+  resolution1080x1920: 'resolution704x1280', resolution1152x1536: 'resolution768x1024', resolution1408x1408: 'resolution960x960',
+  resolution1536x1152: 'resolution1024x768', resolution1920x1080: 'resolution1280x704',
+} as const satisfies Record<CameraPresetKey, string>
+export const isFlashModel = (model?: string | null) => Boolean(model?.endsWith('-flash'))
+export const sdkPreset = (preset: CameraPresetKey, flash: boolean) => flash ? FLASH_PRESETS[preset] : preset
 export const presetOf = (value: AspectValue) => aspectOf(value)!.preset
 
 export type Fit = 'cover' | 'contain'
