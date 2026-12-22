@@ -409,8 +409,9 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .tm-steps .done i { color: var(--action-fg); background: var(--ink); }
 .tm-steps [aria-current] { font-weight: 700; color: var(--ink); border-bottom-color: var(--ink); } .tm-steps [aria-current] i { color: #111; background: #ffd84d; }
 .tm-steps button:disabled:not([aria-current]) { opacity: .55; }
-.tm-photo { display: grid; place-items: center; height: min(46dvh, 460px); overflow: hidden; font-size: 34px; color: #8a8a86; background: #f1f1ef; border-radius: 28px; }
-.tm-photo img { width: 100%; height: 100%; object-fit: cover; object-position: top; } .tm-photo :deep(canvas) { width: 100%; height: 100%; padding: 24px; object-fit: contain; }
+.tm-photo { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; height: min(46dvh, 460px); overflow: hidden; font-size: 34px; color: #8a8a86; background: #f1f1ef; border-radius: 28px; }
+.tm-photo { padding: 12px; } .tm-photo > * { min-width: 0; min-height: 0; }
+.tm-photo img { width: 100%; height: 100%; object-fit: contain; } .tm-photo :deep(canvas) { width: 100%; height: 100%; padding: 24px; object-fit: contain; }
 .tm-name strong { display: block; overflow: hidden; font-size: 24px; line-height: 1.35; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; } .tm-name span { font-size: 13px; color: var(--muted-strong); }
 .tm-alert { margin-bottom: 12px; }
 .tm-label { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
@@ -419,7 +420,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .tm-effects { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 22px 16px; }
 .tm-card.ant-btn { display: block; height: auto; padding: 0; white-space: normal; text-align: left; color: var(--ink); }
 .tm-card-art { position: relative; display: grid; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 3 / 4; border-radius: 20px; background: #f1f1ef; color: #8a8a86; font-size: 28px; }
-.tm-card-art img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.tm-card-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tm-card.on .tm-card-art { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); }
 .tm-card strong { display: block; margin-top: 12px; font-size: 16px; }
 .tm-card small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--muted-strong); }
@@ -453,7 +454,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .tm-tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 20px; background: #f1f1ef; transition: box-shadow .2s ease; }
 .tm-tile:hover .tm-tile-media, .tm-tile:focus-visible .tm-tile-media { box-shadow: 0 0 0 2px var(--ink); }
 .tm-tile:focus-visible { outline: none; }
-.tm-tile-media > img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.tm-tile-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tm-tile.empty .tm-tile-media { box-shadow: inset 0 0 0 1.5px var(--line); background: transparent; }
 .tm-tile-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; color: var(--muted); text-align: center; font-size: 26px; }
 .tm-tile-empty b { font-size: 13px; font-weight: 500; }
