@@ -43,7 +43,7 @@ watch(() => props.play.id, async () => {
     </div>
     <div class="words" aria-live="polite"><h2>{{ play.name }}</h2><p>{{ play.hint }}<template v-if="play.preview">（未上架，仅管理员可见）</template></p></div>
     <div ref="strip" class="strip" role="group" aria-label="全部玩法">
-      <button v-for="p in plays" :key="p.id" type="button" class="mini" :aria-label="p.name" :title="p.name" :aria-pressed="p.id === play.id" @click="emit('pick', p)"><PlayFace :play="p" thumb /></button>
+      <button v-for="p in plays" :key="p.id" type="button" class="mini" :aria-pressed="p.id === play.id" @click="emit('pick', p)"><i><PlayFace :play="p" thumb /></i><span>{{ p.name }}</span></button>
     </div>
     <div class="foot"><button type="button" class="go" :disabled="blocked" @click="emit('go')"><MIcon name="camera" />{{ action }}</button><p>{{ note }}</p></div>
   </div>
@@ -68,10 +68,13 @@ h1 { font-size: 20px; font-weight: 800; letter-spacing: 0; }
 .words { padding: 14px 24px 0; text-align: center; }
 h2 { font-size: 36px; line-height: 1.15; font-weight: 800; letter-spacing: 0; }
 .words p { margin-top: 6px; font-size: 15px; line-height: 1.5; min-height: 1.5em; }
-.strip { display: flex; gap: 14px; position: relative; padding: 14px 24px 18px; overflow-x: auto; scrollbar-width: none; }
+.strip { display: flex; gap: 8px; position: relative; padding: 14px 20px 14px; overflow-x: auto; scrollbar-width: none; }
 .cats::-webkit-scrollbar, .strip::-webkit-scrollbar { display: none; }
-.mini { position: relative; flex: none; width: 54px; height: 66px; overflow: hidden; border-radius: 27px 27px 10px 10px; }
-.mini[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--on); }
+.mini { flex: none; width: 68px; font-size: 13px; line-height: 1.3; }
+.mini i { position: relative; display: block; width: 60px; height: 72px; margin: 0 auto 8px; overflow: hidden; border-radius: 16px; }
+.mini span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini[aria-pressed='true'] { font-weight: 800; }
+.mini[aria-pressed='true'] i { box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--on); }
 .foot { padding: 0 24px; text-align: center; }
 .go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 420px; height: 56px; margin: 0 auto; font-size: 18px; font-weight: 700; color: var(--ground); background: var(--on); border-radius: 16px; transition: transform .12s; }
 .go:active { transform: scale(.98); }

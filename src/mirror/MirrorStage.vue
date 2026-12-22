@@ -105,7 +105,7 @@ onBeforeUnmount(() => { watcher?.disconnect(); clearTimeout(hold); clearTimeout(
         </div>
       </Transition>
       <div class="deck">
-        <button type="button" class="corner arch ui" :class="{ busy: changing }" :aria-expanded="choosing" :aria-label="`换玩法，现在是${play.name}`" :disabled="recording" @click="toggleTray"><i><PlayFace :play="play" thumb /></i><span>换玩法</span></button>
+        <button type="button" class="corner ui" :class="{ busy: changing }" :aria-expanded="choosing" :aria-label="`换玩法，现在是${play.name}`" :disabled="recording" @click="toggleTray"><i><PlayFace :play="play" thumb /></i><span>换玩法</span></button>
         <button type="button" class="shutter" :class="[phase, { recording }]" :aria-label="main.label" :disabled="main.off" :aria-busy="saving" @pointerdown="shutterDown" @pointerup="shutterUp" @pointercancel="shutterUp" @pointerleave="shutterUp" @contextmenu.prevent @click="shutterClick"><b><MIcon v-if="main.icon" :name="main.icon" /><template v-else-if="main.word">{{ main.word }}</template></b></button>
         <button type="button" class="corner shot ui" aria-label="我拍的" :disabled="recording" @click="emit('shots')"><i><img v-if="last?.type === 'PHOTO'" :src="mediaUrl(last.url)" alt="" /><video v-else-if="last" :src="mediaUrl(last.url)" muted playsinline preload="metadata" /><MIcon v-else name="photo" /></i><span>我拍的</span></button>
       </div>
@@ -153,13 +153,12 @@ header > * { pointer-events: auto; }
 .row { position: relative; display: flex; gap: 12px; padding: 4px 18px; overflow-x: auto; scrollbar-width: none; }
 .row::-webkit-scrollbar, .tray nav::-webkit-scrollbar { display: none; }
 .row button { flex: none; width: 66px; font-size: 13px; line-height: 1.3; }
-.row i { position: relative; display: block; width: 60px; height: 74px; margin: 3px auto 6px; overflow: hidden; border-radius: 30px 30px 11px 11px; }
+.row i { position: relative; display: block; width: 60px; height: 74px; margin: 3px auto 6px; overflow: hidden; border-radius: 16px; }
 .row [aria-pressed='true'] i { box-shadow: 0 0 0 3px #fff; }
 .row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; max-width: 420px; }
 .corner { justify-self: center; width: 64px; font-size: 13px; line-height: 1.3; text-shadow: 0 1px 3px #000a; }
 .corner i { position: relative; display: grid; place-items: center; width: 50px; height: 50px; margin: 0 auto 4px; overflow: hidden; background: #1111118c; border-radius: 14px; box-shadow: 0 0 0 2px #fff; }
-.corner.arch i { height: 60px; border-radius: 25px 25px 10px 10px; }
 .corner img, .corner video { width: 100%; height: 100%; object-fit: cover; }
 .corner.busy i { animation: breathe .8s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .4; } }

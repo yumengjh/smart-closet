@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { neighbor, playTime } from '../src/mirror/plays.ts'
-import { artOf } from '../src/mirror/art.ts'
+import { artOf, thumbOf } from '../src/mirror/art.ts'
 
 const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
 test('mirror: swiping wraps around both ends and survives an unknown play', () => {
@@ -27,4 +27,11 @@ test('mirror: text is readable on every ground colour', () => {
     const { ground, ink } = artOf(`00000000-0000-4000-8000-0000000103${String(i).padStart(2, '0')}`), [hi, lo] = [lum(ground), lum(ink)].sort((a, b) => b - a)
     assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `play ${i}`)
   }
+})
+test('mirror: thumbnails show what changes, not the same head every time', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-0000000103${String(n).padStart(2, '0')}`
+  const hair = thumbOf(id(1)).box
+  for (let n = 7; n <= 20; n++) assert.notEqual(thumbOf(id(n)).box, hair, `play ${n}`)
+  for (const n of [15, 16, 17]) assert.notEqual(thumbOf(id(n)).svg, artOf(id(n)).svg)
+  assert.equal(thumbOf('new-play').box, hair)
 })

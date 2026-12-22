@@ -66,3 +66,16 @@ export function artOf(id: string): Art {
   const [ground, ink, outer, inner] = PLAIN[hash % PLAIN.length]
   return art(ground, ink, halo(outer, inner) + person('#2f2a6b', '#201c4e'))
 }
+
+/** 小图只露出“变的那样东西”：不然一排全是同一张脸，看着都像头饰。发型用整个头，其余取局部；换场景只画风景。 */
+const HEAD_BOX = '50 70 200 250'
+const DETAIL: Record<string, string> = {
+  '307': '96 118 108 132', '308': '75 34 150 183', '309': '193 262 90 110', '310': '166 150 70 86',
+  '311': '82 238 136 162', '312': '82 238 136 162', '313': '82 238 136 162', '314': '82 238 136 162',
+  '318': '186 194 110 134', '319': '99 277 104 123', '320': '186 168 110 134',
+}
+const SCENERY: Record<string, string> = { '315': SNOW, '316': SEA, '317': SHOW }
+export function thumbOf(id: string): { box: string; svg: string } {
+  const key = SEED.exec(id)?.[1] ?? ''
+  return SCENERY[key] ? { box: '0 0 300 400', svg: SCENERY[key] } : { box: DETAIL[key] ?? HEAD_BOX, svg: artOf(id).svg }
+}
