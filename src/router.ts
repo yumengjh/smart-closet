@@ -17,6 +17,7 @@ export const router = createRouter({
     { path: '/today', component: () => import('./views/TodayPage.vue') },
     { path: '/vip', component: () => import('./views/VipPage.vue') },
     { path: '/try', component: () => import('./views/TryHubPage.vue') },
+    { path: '/fitting', component: () => import('./views/TryHubPage.vue') },
     { path: '/try/album', component: () => import('./views/TryAlbumPage.vue') },
     // 试穿与创作合并（server#271）：旧地址保留跳转。
     { path: '/creation', redirect: to => legacyCreation(to.query) },

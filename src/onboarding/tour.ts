@@ -11,8 +11,6 @@ export type TourStep = {
   id: string
   /** 这一步所在的页面；不写就留在当前页（底部导航、问鱼搭这类每页都有的入口）。 */
   route?: string
-  /** 页面参数，比如镜头试穿是 /try?mode=live；同一路径参数不同也要换页。 */
-  query?: Record<string, string>
   /** 元素不在屏上就跳过这一步（衣柜空着时没有“全部 / 已拥有”和“衣架 / 平铺”）。 */
   optional?: boolean
   /** 只对开了镜头试穿的账号播放。 */
@@ -96,22 +94,22 @@ export const TOUR_STEPS: TourStep[] = [
     targets: [{ selector: '.try-hub-switch' }],
   },
   {
-    id: 'looks', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '精选整套，衣柜空着也能试',
+    id: 'looks', route: '/fitting', needs: 'live', optional: true, kicker: '看', title: '精选整套，衣柜空着也能试',
     description: '挑好的整套搭配，点一下就能直接上身试。',
     targets: [{ selector: '.fit-looks-tab' }],
   },
   {
-    id: 'upload', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '传一张试试',
+    id: 'upload', route: '/fitting', needs: 'live', optional: true, kicker: '看', title: '传一张试试',
     description: '网上看到的、手机里的衣服图都能直接试。只用来试穿，7 天后自动删除。',
     targets: [{ selector: '.fit-upload' }],
   },
   {
-    id: 'pick', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '从自己的衣服开始',
+    id: 'pick', route: '/fitting', needs: 'live', optional: true, kicker: '看', title: '从自己的衣服开始',
     description: '选一件或一整套搭配；不选也行，进了镜头还能换。',
     targets: [{ selector: '.fit-grid' }],
   },
   {
-    id: 'camera', route: '/try', query: { mode: 'live' }, needs: 'live', kicker: '看', title: '点“打开镜头”才开始',
+    id: 'camera', route: '/fitting', needs: 'live', kicker: '看', title: '点“打开镜头”才开始',
     description: '点了才会打开摄像头、开始计时，画面只在试穿时传给试穿服务。今天还剩多少时长、怎么算，都写在按钮旁边。',
     targets: [{ selector: '.fit-go' }],
   },
@@ -133,13 +131,9 @@ export function planSteps(options: { live: boolean }, steps: readonly TourStep[]
   return steps.filter(step => step.needs !== 'live' || options.live)
 }
 
-/** 这一步要不要先换页：路径不同，或者 query 和要求的不一样（只认步骤里写的键；没写 query 的步骤要求不带 mode）。 */
-export function needsNavigation(step: TourStep, path: string, query: Record<string, unknown>): boolean {
-  if (!step.route) return false
-  if (path !== step.route) return true
-  const wanted = step.query ?? {}
-  if (!step.query && query.mode) return true
-  return Object.entries(wanted).some(([key, value]) => query[key] !== value)
+/** 这一步要不要先换页。 */
+export function needsNavigation(step: TourStep, path: string): boolean {
+  return Boolean(step.route) && path !== step.route
 }
 
 export type ResolvedStep = { kicker: string; title: string; description: string; selector: string | null }

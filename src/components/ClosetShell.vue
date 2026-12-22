@@ -119,7 +119,7 @@ const navItems: NavItem[] = [
   { path: '/settings', label: '我的', glyph: 'me', mobile: 40 },
 ]
 // 搭配、穿搭收藏和合集在衣柜页的标签里（ClosetTabs），胶囊上算“衣柜”。
-const ACTIVE_PREFIXES: Record<string, string[]> = { '/today': ['/today'], '/wardrobe': ['/wardrobe', '/garment', '/pending', '/review', '/batches', '/outfits', '/inspirations', '/collections'], '/try': ['/try', '/mirror', '/ootd', '/creation'], '/settings': ['/settings', '/help', '/admin', '/vip', '/trash', '/calendar'] }
+const ACTIVE_PREFIXES: Record<string, string[]> = { '/today': ['/today'], '/wardrobe': ['/wardrobe', '/garment', '/pending', '/review', '/batches', '/outfits', '/inspirations', '/collections'], '/try': ['/try', '/fitting', '/mirror', '/ootd', '/creation'], '/settings': ['/settings', '/help', '/admin', '/vip', '/trash', '/calendar'] }
 // Highlight the clicked destination immediately; on slow networks the route itself resolves later.
 const navPath = computed(() => pendingPath.value ?? route.path)
 function isNavActive(path: string) {

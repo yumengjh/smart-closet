@@ -125,6 +125,10 @@ export const analyticsPages: readonly { readonly path: string; readonly name: st
     "name": "试穿"
   },
   {
+    "path": "/fitting",
+    "name": "对镜试衣"
+  },
+  {
     "path": "/try/album",
     "name": "我的图"
   },

@@ -150,11 +150,11 @@ onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
 <template>
   <div class="mirror-page">
     <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :sizes="sizes" :startup-stage="startup" :started-at="startedAt" :front="front" :uploaded="uploaded" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note" :aspect="aspect" :stats="mirror.stats" :set-quality="mirror.setQuality" :local-video="mirror.localVideo" :result-video="mirror.video"
-      @pick="pick" @aspect="setAspect" @absent="absent" @say="say" @shut="mirror.close" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record()" @stop-record="stopRecord()" @shots="openShots" @dismiss="error = ''">
+      @pick="pick" @aspect="setAspect" @absent="absent" @say="say" @shut="mirror.close" @back="goBack(router, '/fitting')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record()" @stop-record="stopRecord()" @shots="openShots" @dismiss="error = ''">
       <TryOnSwitch :state="switching.state.value" :stalled="switching.stalled.value" :now="switching.now.value" @retry="mirror.resend" />
     </MirrorStage>
     <div v-else class="blank">
-      <button type="button" class="leave" @click="goBack(router, '/try')">返回</button>
+      <button type="button" class="leave" @click="goBack(router, '/fitting')">返回</button>
       <template v-if="loadError"><h1>魔镜没有打开</h1><p>{{ loadError }}</p><button type="button" class="again" @click="load">再试一次</button></template>
       <template v-else-if="list"><h1>魔镜还在准备</h1><p>玩法很快就来，过几天再来看看。</p></template>
       <p v-else role="status">正在打开魔镜</p>

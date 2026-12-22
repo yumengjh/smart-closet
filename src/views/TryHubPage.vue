@@ -25,7 +25,7 @@ import type { Outfit } from '../domain/outfit'
 import { mediaUrl, thumbUrl } from '../services/urls'
 import { liveWorks, refreshWorks } from '../creation/works'
 import { useProcessingStore } from '../stores/processing'
-import { ALBUM_PATH } from '../try/routes'
+import { ALBUM_PATH, FITTING_PATH, TRY_PATH } from '../try/routes'
 import { isPictureEntry } from '../domain/waiting'
 import { revealNavigate } from '../shell/revealNavigate'
 import { partsFor, scopeOf, setupTip, type Device, type Scope } from '../tryon/guide'
@@ -39,15 +39,14 @@ const billing = useBillingStore(), processing = useProcessingStore()
 // 游客（没登录）：镜头试穿入口照常显示，“打开镜头”弹注册面板；不能传图（传图要账号）。
 const guest = useGuestStore()
 const isGuest = computed(() => guest.active)
-onMounted(() => { void refreshWorks(1); if (guest.active) void refreshTryOnAccess() })
+// 直接打开 /fitting 时权限可能还没取到：取完再说能不能用。
+const accessChecked = ref(false)
+onMounted(() => { void refreshWorks(1); void (guest.active || !tryOnAccess.value ? refreshTryOnAccess() : Promise.resolve()).finally(() => { accessChecked.value = true }) })
 // 上身图的进度在整理中心（processing store）里，作品的进度在 works；任一有进行中的就点亮。
 const albumBusy = computed(() => liveWorks.value > 0 || processing.entries.some(entry => isPictureEntry(entry) && entry.state === 'processing' && entry.href.startsWith(ALBUM_PATH)))
 const route = useRoute(), router = useRouter()
 const liveAvailable = computed(() => Boolean(tryOnAccess.value?.enabled))
-const mode = computed<'image' | 'live'>({
-  get: () => liveAvailable.value && route.query.mode === 'live' ? 'live' : 'image',
-  set: value => { void router.replace({ query: { ...route.query, mode: value === 'live' ? 'live' : undefined } }) },
-})
+const mode = computed<'image' | 'live'>(() => route.path === FITTING_PATH ? 'live' : 'image')
 const cap = computed(() => mode.value === 'live' ? tryOnAccess.value : null)
 const garments = ref<Candidate[]>([]); const outfits = ref<Outfit[]>([]); const loaded = ref(false)
 const looks = ref<Look[]>([]); const lookCategories = ref<LookCategory[]>([]); const lookCategory = ref(''); const looksLoading = ref(false)
@@ -66,7 +65,7 @@ async function loadChoices() {
   if (l.status === 'fulfilled') { looks.value = l.value.items; lookCategories.value = l.value.categories }
   loadingChoices.value = false
 }
-watch(mode, value => { if (value === 'live') void loadChoices() }, { immediate: true })
+watch(() => mode.value === 'live' && liveAvailable.value, on => { if (on) void loadChoices() }, { immediate: true })
 /** 切分类时按分类重新取；已选的那套不在新分类里也保留选择。 */
 let lookRequest = 0
 async function changeCategory(value: string | number) {
@@ -148,14 +147,15 @@ async function loadMore() {
   <div class="try-hub">
     <PageTitle title="试穿" />
     <header class="try-hub-top">
-      <nav v-if="liveAvailable" class="try-hub-switch" aria-label="试穿方式">
-        <button type="button" :aria-pressed="mode === 'image'" @click="mode = 'image'">做张图</button>
-        <button type="button" :aria-pressed="mode === 'live'" @click="mode = 'live'">对镜试衣</button>
+      <nav v-if="liveAvailable || mode === 'live'" class="try-hub-switch" aria-label="试穿方式">
+        <RouterLink :to="TRY_PATH" replace>做张图</RouterLink>
+        <RouterLink :to="FITTING_PATH" replace>对镜试衣</RouterLink>
       </nav>
       <h2 v-else class="try-hub-only">做张图</h2>
       <RouterLink :to="ALBUM_PATH" class="try-hub-album"><MIcon name="photo" :size="20" />我的图<i v-if="albumBusy" aria-label="有图正在做"></i></RouterLink>
     </header>
-    <div v-if="mode === 'live'" class="fit">
+    <p v-if="mode === 'live' && !liveAvailable" class="fit-closed" role="status">{{ !accessChecked ? '正在准备对镜试衣' : tryOnAccess ? '对镜试衣暂时没有开放。' : '没有连上，刷新页面再试一次。' }}</p>
+    <div v-else-if="mode === 'live'" class="fit">
       <aside class="fit-now" aria-live="polite">
         <div class="fit-photo" :class="{ busy: uploading }">
           <Transition name="fit-swap" mode="out-in">
@@ -218,14 +218,14 @@ async function loadMore() {
 .try-hub { color: var(--ink); }
 .try-hub-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1240px; margin: 8px auto 28px; }
 .try-hub-switch { display: flex; align-items: baseline; gap: 28px; }
-.try-hub-switch button, .try-hub-only { padding: 0; font: inherit; font-size: 30px; line-height: 1.35; font-weight: 700; color: var(--ink); background: none; border: 0; }
-.try-hub-switch button { color: var(--muted); transition: color .15s; }
-.try-hub-switch button:hover { color: var(--muted-strong); }
-.try-hub-switch button[aria-pressed='true'] { color: var(--ink); }
+.try-hub-switch a, .try-hub-only { padding: 0; font: inherit; font-size: 30px; line-height: 1.35; font-weight: 700; color: var(--ink); background: none; border: 0; }
+.try-hub-switch a { color: var(--muted); transition: color .15s; }
+.try-hub-switch a:hover { color: var(--muted-strong); }
+.try-hub-switch a.router-link-exact-active { color: var(--ink); }
 .try-hub-album { position: relative; display: flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 16px; font-size: 15px; color: var(--ink); background: var(--surface-alt); border-radius: 14px; }
 .try-hub-album:hover { color: var(--ink); }
 .try-hub-album i { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; background: #e5484d; border-radius: 50%; }
-@media (max-width: 899px) { .try-hub-top { margin: 0 auto 20px; } .try-hub-switch { gap: 18px; } .try-hub-switch button, .try-hub-only { min-height: 44px; font-size: 23px; } .try-hub-album { padding: 0 12px; font-size: 14px; } }
+@media (max-width: 899px) { .try-hub-top { margin: 0 auto 20px; } .try-hub-switch { gap: 18px; } .try-hub-switch a, .try-hub-only { min-height: 44px; font-size: 23px; } .try-hub-album { padding: 0 12px; font-size: 14px; } }
 /* 对镜试衣：左边是要试的这件和唯一的大按钮，右边是玩法和衣服。手机上左边那块变成贴在底部的一条。 */
 .fit { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; gap: 48px; max-width: 1240px; margin: 0 auto; color: var(--ink); }
 .fit button { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
@@ -273,6 +273,7 @@ async function loadMore() {
 .fit-upload label:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 2px; } .fit-upload.off { opacity: .5; }
 .fit-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .fit-upload b { font-weight: 600; } .fit-upload small { font-size: 12px; color: var(--muted-strong); }
 .fit-error { margin-bottom: 14px; padding: 10px 14px; color: #fff; background: #a51d30; border-radius: 12px; }
+.fit-closed { max-width: 1240px; margin: 0 auto; padding: 48px 0; font-size: 16px; color: var(--muted-strong); }
 .fit-empty { margin-top: 18px; font-size: 14px; color: var(--muted-strong); }
 .fit .fit-more { display: block; height: 46px; margin: 24px auto 0; padding: 0 28px; background: var(--surface-alt); border-radius: 14px; }
 @media (max-width: 899px) {
