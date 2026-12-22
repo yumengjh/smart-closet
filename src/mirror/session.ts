@@ -10,6 +10,7 @@ import { createUuid } from '../domain/id'
 import { ApiError } from '../domain/apiError'
 import { isTransientRequestFailure } from '../domain/network'
 import { accountIsStale, onAccountChange } from '../domain/accountSession'
+import { useSwitching } from '../tryon/switching'
 import { defaultAspect, presetOf, type AspectValue } from '../tryon/stage'
 import { asPrepared, mirrorApi, type SelfPhoto } from './api'
 import type { Play } from './plays'
@@ -34,6 +35,7 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
   const front = ref(true), sizes = ref<{ local?: number; remote?: number }>({}), stage = ref<StartupStage>(), startedAt = ref(0), now = ref(Date.now())
   let camera: TryOnCamera | undefined, photo: SelfPhoto | undefined, applied: Prepared | undefined
   let attempt = 0, gone = false, pulsing = false, lastPulse = 0, stopping: Promise<void> | undefined, wanted: Play | undefined, working: Promise<void> | undefined
+  const switching = useSwitching(() => camera?.video, computed(() => phase.value === 'live'))
   const active = () => Boolean(session.value && !finished(session.value))
   const text = (e: unknown) => e instanceof Error && e.message ? e.message : '没有成功，请稍后再试。'
   const timing = new StartTiming(reportRealtimeStart)
@@ -127,18 +129,25 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
       changing.value = true
       try {
         while (wanted && phase.value === 'live') {
-          const next = wanted, s = session.value!, before = applied
+          const next = wanted, s = session.value!, before = applied, turn = switching.begin(next.name)
           wanted = undefined
           try {
             const p = await withPhoto(s.id, await prepare(next))
             if (wanted || session.value?.id !== s.id || phase.value !== 'live') continue
             await camera!.change(p)
             try { await tryOnApi.reference(s.id, p) } catch (e) { if (before && session.value?.id === s.id && phase.value === 'live') await camera!.change(before); throw e }
-            applied = p; playing.value = next; error.value = ''
-          } catch (e) { if (session.value?.id === s.id && phase.value === 'live') fail(e) }
+            applied = p; playing.value = next; error.value = ''; switching.sent(turn)
+          } catch (e) { switching.clear(turn); if (session.value?.id === s.id && phase.value === 'live') fail(playing.value ? new Error(`没换成「${next.name}」，现在还是「${playing.value.name}」。${text(e)}`) : e) }
         }
       } finally { working = undefined; wanted = undefined; changing.value = false }
     })()
+  }
+  /** 画面没跟着变时，把现在这个玩法再发一次。 */
+  async function resend() {
+    const play = playing.value, s = session.value, p = applied
+    if (phase.value !== 'live' || working || !play || !p) return
+    const turn = switching.begin(play.name)
+    try { await camera!.change(p); switching.sent(turn) } catch (e) { switching.clear(turn); if (session.value?.id === s?.id && phase.value === 'live') fail(e) }
   }
   function stop(): Promise<void> {
     return stopping ??= (async () => {
@@ -199,5 +208,5 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
     document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', leave)
     void stop().finally(() => { void camera?.dispose(); void refreshTryOnAccess() })
   })
-  return { aspect, setAspect, stats, setQuality, localVideo: () => camera?.localVideo, phase, session, error, playing, changing, front, sizes, stage, startedAt, remaining, share, waiting, access: tryOnAccess, video: () => camera?.video, open, start, change, stop, close, flip, recover }
+  return { aspect, setAspect, stats, setQuality, localVideo: () => camera?.localVideo, phase, session, error, playing, changing, front, sizes, stage, startedAt, remaining, share, waiting, access: tryOnAccess, video: () => camera?.video, open, start, change, resend, switching, stop, close, flip, recover }
 }

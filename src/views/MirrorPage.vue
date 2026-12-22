@@ -10,6 +10,7 @@ import MirrorShots from '../mirror/MirrorShots.vue'
 import { mirrorApi } from '../mirror/api'
 import { playTime, type Play, type PlayList } from '../mirror/plays'
 import { useMirrorSession } from '../mirror/session'
+import TryOnSwitch from '../tryon/TryOnSwitch.vue'
 import { goBack } from '../shell/goBack'
 import { refreshTryOnAccess, tryOnAccess } from '../tryon/access'
 import { useRealtimeOffer } from '../tryon/realtimeOffer'
@@ -43,7 +44,7 @@ function prewarm() {
   const run = () => { void import('@xmaxai/web-sdk').catch(() => {}); void import('agora-rtc-sdk-ng').catch(() => {}) }
   if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 1500)
 }
-const { aspect, phase, error, playing, changing, sizes, remaining, share, waiting, stage: startup, startedAt, front } = mirror
+const { aspect, phase, error, playing, changing, sizes, remaining, share, waiting, stage: startup, startedAt, front } = mirror, switching = mirror.switching
 const offer = useRealtimeOffer(tryOnAccess, ref<Tier>('STANDARD'))
 function report(result: 'ready' | 'fail') { if (reported) return; reported = true; track('mirror_result', { result }) }
 
@@ -149,7 +150,9 @@ onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
 <template>
   <div class="mirror-page">
     <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :sizes="sizes" :startup-stage="startup" :started-at="startedAt" :front="front" :uploaded="uploaded" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note" :aspect="aspect" :stats="mirror.stats" :set-quality="mirror.setQuality" :local-video="mirror.localVideo" :result-video="mirror.video"
-      @pick="pick" @aspect="setAspect" @absent="absent" @say="say" @shut="mirror.close" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record()" @stop-record="stopRecord()" @shots="openShots" @dismiss="error = ''" />
+      @pick="pick" @aspect="setAspect" @absent="absent" @say="say" @shut="mirror.close" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record()" @stop-record="stopRecord()" @shots="openShots" @dismiss="error = ''">
+      <TryOnSwitch :state="switching.state.value" :stalled="switching.stalled.value" :now="switching.now.value" @retry="mirror.resend" />
+    </MirrorStage>
     <div v-else class="blank">
       <button type="button" class="leave" @click="goBack(router, '/try')">返回</button>
       <template v-if="loadError"><h1>魔镜没有打开</h1><p>{{ loadError }}</p><button type="button" class="again" @click="load">再试一次</button></template>

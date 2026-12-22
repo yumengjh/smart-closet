@@ -209,6 +209,7 @@ onBeforeUnmount(() => { clearInterval(linkTimer); window.removeEventListener('ke
         <button v-if="live && pipOpen" type="button" class="tryon-pip-hit ant-btn" :aria-label="swapped ? '看变过的' : '看原来的样子'" @pointerdown="pipDown" @pointermove="pipMove" @pointerup="pipUp" @pointercancel="pipUp" @click="pipClick"><span class="tryon-pip-tag">{{ swapped ? '看变过的' : '看原样' }}</span></button>
 
         <TryOnFollow v-if="followPose && !cover" :pose="followPose" :box="followBox" :mirrored="followMirror" :matched="followMatched" />
+        <slot />
         <span v-if="revealing" class="tryon-sweep" aria-hidden="true"></span>
         <img v-if="flying" class="tryon-fly" :src="flying.url" alt="" :style="{ '--fly-x': `${flying.x}px`, '--fly-y': `${flying.y}px` }" @animationend="landed" />
 

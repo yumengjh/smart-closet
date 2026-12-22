@@ -38,6 +38,8 @@ import { LOOK_TAB, SWIPE_TIP_KEY, addSelection, droppedHint, hasLook, initialPic
 import { PoseHold, followable, matchScore, overlayBox } from '../tryon/pose/follow'
 import MIcon from '../mirror/MIcon.vue'
 import TryOnFollow from '../tryon/TryOnFollow.vue'
+import TryOnSwitch from '../tryon/TryOnSwitch.vue'
+import { useSwitching } from '../tryon/switching'
 import PoseFigure from '../ootd/PoseFigure.vue'
 import { platformRequest, type Pose, type PoseCatalog } from '../services/platform'
 import { track } from '../services/analytics'
@@ -99,6 +101,7 @@ const live = computed(() => !finished(lease.value))
 const queued = computed(() => lease.value?.state === 'QUEUED')
 const offered = computed(() => lease.value?.state === 'OFFERED')
 const generating = computed(() => frameReady.value && ['WAITING_FRAME', 'GENERATING'].includes(lease.value?.state || ''))
+const switching = useSwitching(() => camera?.video, generating), switchState = switching.state, switchStalled = switching.stalled, switchNow = switching.now
 const reclaiming = computed(() => live.value && (lease.value?.id === endingSessionId.value || ['STOPPING', 'UNKNOWN'].includes(lease.value?.state || '')))
 const visibleMedia = computed(() => media.value.filter(m => historyFilter.value === '全部' || m.type === (historyFilter.value === '照片' ? 'PHOTO' : 'VIDEO')))
 const remaining = computed(() => {
@@ -495,10 +498,10 @@ function swipeLook(direction: 'next' | 'prev') {
   selected.value = [{ type: 'LOOK', id: next.id }]
   clearTimeout(rebuildTimer)
   if (generating.value) {
-    rebuildTimer = window.setTimeout(() => { void rebuild() }, 300)
+    rebuildSoon()
     if (!swipeTipShown && !readSwipeTip()) { swipeTipShown = true; saveSwipeTip(); message.info({ content: '换衣不会暂停计时', duration: 3 }) }
   } else prepared.value = null
-  message.info({ content: next.name, duration: 1.2, key: 'look-swipe' })
+  if (!generating.value) message.info({ content: next.name, duration: 1.2, key: 'look-swipe' })
 }
 function readSwipeTip() { try { return localStorage.getItem(SWIPE_TIP_KEY) === '1' } catch { return false } }
 function saveSwipeTip() { try { localStorage.setItem(SWIPE_TIP_KEY, '1') } catch { /* 只是提示，存不了就每次进页面最多说一次 */ } }
@@ -738,15 +741,26 @@ function background(event?: Event) {
   }
   void stop(true); stopPose(); void camera?.release(); cameraReady.value = false
 }
+/** 画面没跟着变时，把现在这一身再发一次。 */
+async function resend() {
+  const p = prepared.value, id = lease.value?.id
+  if (!generating.value || !camera || !p || preparing.value || switchState.value?.kind === 'sending') return
+  const turn = switching.begin(switchName())
+  try { await camera.change(p); switching.sent(turn) } catch (e) { switching.clear(turn); if (lease.value?.id === id && generating.value) fail(e) }
+}
+/** 点了马上有提示，不等 300 毫秒的合并。 */
+const switchName = () => selected.value.length === 1 && !chosenOutfit.value ? selectionName(selected.value[0]) : selectionTitle.value
+function rebuildSoon() { switching.begin(switchName()); rebuildTimer = window.setTimeout(() => { void rebuild() }, 300) }
 async function rebuild(allowLatest = false) {
   if (!generating.value || !camera || !lease.value) { prepared.value = null; return }
-  const before = prepared.value, id = lease.value.id
+  const before = prepared.value, id = lease.value.id, turn = switching.begin(switchName())
   try {
     const p = await uploaded(id, await build(allowLatest))
     if (lease.value?.id !== id || !generating.value) return
     if (lease.value.vendor === 'DECART') { await tryOnApi.reference(id, p); if (lease.value?.id === id && generating.value) { try { await camera.change(p) } catch (e) { await stop(true); throw e } applyPrepared(p) } }
     else { await camera.change(p); try { await tryOnApi.reference(id, p); applyPrepared(p) } catch (e) { if (before) await camera.change(before); throw e } }
-  } catch (e) { fail(e) }
+    switching.sent(turn)
+  } catch (e) { switching.clear(turn); fail(e) }
 }
 /** 精选与其他选择互斥：换下了什么就轻提示一句。 */
 function applyChange(change: SelectionChange) {
@@ -761,12 +775,12 @@ function toggle(item: Selection) {
   clearTimeout(rebuildTimer)
   if (generating.value) {
     // 全部取消时不结束试穿：画面保持上一套，提示仍在计时，等用户选新衣物或自己结束。
-    if (selected.value.length) rebuildTimer = window.setTimeout(() => { void rebuild() }, 300)
+    if (selected.value.length) rebuildSoon(); else switching.clear()
   } else prepared.value = null
 }
 function clearSelection() {
   if (busy.value || preparing.value || reclaiming.value || queued.value || offered.value || !selected.value.length) return
-  clearTimeout(rebuildTimer); error.value = ''; pendingOutfit.value = null; selectedOutfit.value = null; selected.value = []
+  clearTimeout(rebuildTimer); error.value = ''; pendingOutfit.value = null; selectedOutfit.value = null; selected.value = []; switching.clear()
   if (!generating.value) prepared.value = null
 }
 function setRole(id: string, role: string | undefined) {
@@ -774,7 +788,7 @@ function setRole(id: string, role: string | undefined) {
   selected.value = selected.value.map(s => s.id === id ? { ...s, role } : s)
   temporary.value = temporary.value.map(t => t.id === id ? { ...t, role } : t)
   clearTimeout(rebuildTimer)
-  if (generating.value) rebuildTimer = window.setTimeout(() => { void rebuild() }, 300)
+  if (generating.value) rebuildSoon()
   else prepared.value = null
 }
 async function closeCamera() {
@@ -786,7 +800,8 @@ async function closeCamera() {
 async function selectOutfit(id: string, allowLatest = false, initial = false) {
   if ((!initial && (busy.value || reclaiming.value)) || preparing.value || queued.value || offered.value) return
   preparing.value = true; selectingOutfit.value = id; pendingOutfit.value = id; error.value = ''
-  const before = prepared.value
+  const before = prepared.value, outfitName = outfits.value.find(o => o.id === id)?.name || '搭配'
+  const turn = generating.value ? switching.begin(outfitName) : 0
   try {
     let p = await tryOnApi.prepare([], id, allowLatest)
     if (disposed) return
@@ -799,8 +814,9 @@ async function selectOutfit(id: string, allowLatest = false, initial = false) {
     }
     const hadLook = hasLook(selected.value)
     applyPrepared(p); selectedOutfit.value = id; pendingOutfit.value = null
-    message.success(`${hadLook ? '已换下精选整套，' : ''}已选择「${outfits.value.find(o => o.id === id)?.name || '搭配'}」，共 ${p.items.length} 件。`)
-  } catch (e) { fail(e) } finally { preparing.value = false; selectingOutfit.value = null }
+    if (turn) switching.sent(turn)
+    else message.success(`${hadLook ? '已换下精选整套，' : ''}已选择「${outfitName}」，共 ${p.items.length} 件。`)
+  } catch (e) { fail(e) } finally { if (turn && switchState.value?.kind === 'sending') switching.clear(turn); preparing.value = false; selectingOutfit.value = null }
 }
 // 选图后就在本机开始缩小（§3.1），用户选穿戴位置时压缩已在进行；入柜流程仍交原文件。
 let shrinking: { file: File; job: Promise<Shrunk> } | undefined
@@ -1042,6 +1058,7 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
 
           <div class="tryon-viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="tryon-scan"></span></div>
           <TryOnGuide v-if="showGuide" :scope="scope" :parts="guideMarks" :ready="guideReady" :big="bigText" />
+          <TryOnSwitch :state="switchState" :stalled="switchStalled" :now="switchNow" @retry="resend" />
           <TryOnFollow v-if="followPose && cameraReady" :pose="followPose" :box="followBox" :mirrored="followMirror" :matched="followMatched" />
           <span v-if="revealing" class="tryon-sweep" :style="sweepStyle" aria-hidden="true"></span>
           <span v-if="flashKey" :key="flashKey" class="tryon-flash" aria-hidden="true"></span>
