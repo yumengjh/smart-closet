@@ -11,10 +11,13 @@ import { neighbor, playTime, type Play, type PlayCategory } from './plays'
 import type { MirrorPhase } from './session'
 import type { Media } from '../tryon/api'
 import { mediaUrl } from '../services/urls'
-import { CAMERA_LAYOUT_QUERY, autoFit, cornerPosition, pipSize, shutterIntent, swipeDirection, type CaptureMode, type Fit, type TryOnPhase } from '../tryon/stage'
+import type { ConnectionDiagnostic } from '../tryon/diagnostic'
+import { describeProbe, probeNetwork, sdkQualityLabel, type NetworkProbe } from '../tryon/network'
+import { apiUrl } from '../services/urls'
+import { ASPECTS, CAMERA_LAYOUT_QUERY, autoFit, cornerPosition, pipSize, shutterIntent, swipeDirection, type AspectValue, type CaptureMode, type Fit, type TryOnPhase } from '../tryon/stage'
 
-const props = defineProps<{ plays: Play[]; categories: PlayCategory[]; play: Play; phase: MirrorPhase; remaining: number; share: number; waiting: number; ratio: number; changing: boolean; error: string; recording: boolean; recorded: number; recordLimit: number; saving: boolean; last?: Media; canStart: boolean; charge: boolean; note: string }>()
-const emit = defineEmits<{ pick: [play: Play]; back: []; open: []; charge: []; start: []; cancel: []; flip: []; photo: []; record: []; stopRecord: []; shots: []; dismiss: [] }>()
+const props = defineProps<{ plays: Play[]; categories: PlayCategory[]; play: Play; phase: MirrorPhase; remaining: number; share: number; waiting: number; ratio: number; changing: boolean; error: string; recording: boolean; recorded: number; recordLimit: number; saving: boolean; last?: Media; aspect: AspectValue; diagnostic: () => ConnectionDiagnostic | undefined; canStart: boolean; charge: boolean; note: string }>()
+const emit = defineEmits<{ aspect: [value: AspectValue]; shut: []; pick: [play: Play]; back: []; open: []; charge: []; start: []; cancel: []; flip: []; photo: []; record: []; stopRecord: []; shots: []; dismiss: [] }>()
 const root = ref<HTMLElement>(), host = ref<HTMLElement>(), topbar = ref<HTMLElement>(), dock = ref<HTMLElement>(), list = ref<HTMLElement>()
 defineExpose({ host })
 
@@ -86,26 +89,48 @@ let down: { x: number; y: number } | undefined
 function release(e: PointerEvent) {
   if (!down) return
   const way = swipeDirection(e.clientX - down.x, e.clientY - down.y); down = undefined
+  if (panel.value) { panel.value = ''; return }
   if (!way || locked.value || props.recording) return
   const next = neighbor(props.plays, props.play.id, way === 'left' ? 1 : -1)
   if (next) emit('pick', next)
 }
+// 右上角工具栏：和对镜试衣同样的一排；手机上只留最常用的，其余进“更多”。
+const pipOpen = ref(true), clean = ref(false), panel = ref<'' | 'aspect' | 'network' | 'info' | 'more'>('')
+const probe = ref<NetworkProbe>(), probing = ref(false), links = ref<{ label: string; text: string }[]>([])
+let linkTimer = 0
+function readLinks() {
+  const d = live.value ? props.diagnostic() : undefined
+  links.value = d ? [['上传', d.uplink], ['接收', d.downlink]].flatMap(([label, q]) => q ? [{ label: label!, text: sdkQualityLabel[q as keyof typeof sdkQualityLabel] || q }] : []) : []
+}
+async function check(force = false) {
+  if (probing.value || !force && probe.value && Date.now() - probe.value.at < 30_000) return
+  probing.value = true
+  try { probe.value = await probeNetwork(apiUrl('/api/health')) } finally { probing.value = false }
+}
+function toggle(name: typeof panel.value) { panel.value = panel.value === name ? '' : name }
+watch(panel, name => { clearInterval(linkTimer); if (name !== 'network' && name !== 'more') return; void check(); readLinks(); linkTimer = window.setInterval(readLinks, 1000) })
+function togglePip() { pipOpen.value = !pipOpen.value; if (!pipOpen.value) swapped.value = false }
+const beforeStart = computed(() => props.phase === 'closed' || props.phase === 'preview')
+const canShut = computed(() => !cover.value && !props.recording && phase.value !== 'stopping')
+const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { if (panel.value) panel.value = ''; else clean.value = false } }
+watch(cover, () => { panel.value = ''; clean.value = false })
 const full = ref(false), canFull = Boolean(document.fullscreenEnabled)
 async function toggleFull() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await root.value?.requestFullscreen() } catch { /* 全屏只是增强 */ } }
 const fullChanged = () => { full.value = document.fullscreenElement === root.value }
+function toggleFit() { fitChoice.value = fit.value === 'cover' ? 'contain' : 'cover' }
 let watcher: ResizeObserver | undefined
-onMounted(() => { watcher = new ResizeObserver(measure); for (const el of [root.value, dock.value]) if (el) watcher.observe(el); document.addEventListener('fullscreenchange', fullChanged); reveal() })
-onBeforeUnmount(() => { watcher?.disconnect(); document.removeEventListener('fullscreenchange', fullChanged); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) })
+onMounted(() => { watcher = new ResizeObserver(measure); for (const el of [root.value, dock.value]) if (el) watcher.observe(el); document.addEventListener('fullscreenchange', fullChanged); window.addEventListener('keydown', keys); reveal() })
+onBeforeUnmount(() => { clearInterval(linkTimer); window.removeEventListener('keydown', keys); watcher?.disconnect(); document.removeEventListener('fullscreenchange', fullChanged); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) })
 </script>
 
 <template>
-  <section class="tryon-page mirror" :class="`phase-${phase}`">
+  <section class="tryon-page mirror" :class="[`phase-${phase}`, { 'is-clean': clean }]">
     <div class="tryon-body"><div class="tryon-stage-area">
-      <div ref="root" class="tryon-stage" :class="[`fit-${fit}`, { 'is-pip': live, 'is-swapped': swapped, 'is-working': phase === 'connecting' || phase === 'queued', 'camera-on': !cover, 'is-cover': cover }]" :style="stageStyle">
+      <div ref="root" class="tryon-stage" :class="[`fit-${fit}`, { 'is-pip': live, 'is-swapped': swapped, 'pip-off': !pipOpen, 'is-working': phase === 'connecting' || phase === 'queued', 'camera-on': !cover, 'is-cover': cover }]" :style="stageStyle">
         <div ref="host" class="tryon-video-host" aria-label="镜头画面"></div>
         <div v-if="!cover" class="tryon-gesture" aria-hidden="true" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @pointerup="release" @pointercancel="down = undefined"></div>
         <div class="tryon-viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="tryon-scan"></span></div>
-        <button v-if="live" type="button" class="tryon-pip-hit ant-btn" :aria-label="swapped ? '看变过的' : '看原来的样子'" @click="swapped = !swapped"><span class="tryon-pip-tag">{{ swapped ? '看变过的' : '看原样' }}</span></button>
+        <button v-if="live && pipOpen" type="button" class="tryon-pip-hit ant-btn" :aria-label="swapped ? '看变过的' : '看原来的样子'" @click="swapped = !swapped"><span class="tryon-pip-tag">{{ swapped ? '看变过的' : '看原样' }}</span></button>
 
         <div v-if="cover" class="tryon-stage-cover">
           <span class="tryon-cover-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -126,9 +151,24 @@ onBeforeUnmount(() => { watcher?.disconnect(); document.removeEventListener('ful
           <div v-if="!narrow || !live" class="tryon-status" :class="{ live, waiting: ['connecting', 'queued', 'offered', 'stopping'].includes(phase) }"><i></i><span>{{ status }}</span></div>
           <div v-else class="tryon-timer" :class="remaining <= 20 ? 'is-urgent' : remaining <= 60 ? 'is-low' : 'is-ok'" role="timer" :aria-label="`还剩 ${playTime(remaining)}`"><span>{{ playTime(remaining) }}</span><b aria-hidden="true"><em :style="{ transform: `scaleX(${share})` }"></em></b></div>
           <div class="tryon-tools">
-            <button v-if="!cover" type="button" class="word" @click="fitChoice = fit === 'cover' ? 'contain' : 'cover'"><MIcon name="fit" :size="20" />{{ fit === 'cover' ? '看完整画面' : '铺满屏幕' }}</button>
-            <button v-if="canFull && !narrow && !cover" type="button" class="word" @click="toggleFull"><MIcon name="full" :size="20" />{{ full ? '退出全屏' : '全屏' }}</button>
+            <button v-if="live" type="button" class="tool" :aria-pressed="pipOpen" @click="togglePip"><MIcon name="eye" :size="20" /><small>{{ pipOpen ? '关小窗' : '开小窗' }}</small></button>
+            <template v-if="!narrow && !clean">
+              <button v-if="beforeStart" type="button" class="tool" :aria-expanded="panel === 'aspect'" @click="toggle('aspect')"><MIcon name="ratio" :size="20" /><small>{{ aspect }}</small></button>
+              <button v-if="!cover" type="button" class="tool" @click="toggleFit"><MIcon name="fit" :size="20" /><small>{{ fit === 'cover' ? '看完整' : '铺满' }}</small></button>
+              <button v-if="canFull && !cover" type="button" class="tool" @click="toggleFull"><MIcon name="full" :size="20" /><small>{{ full ? '退出全屏' : '全屏' }}</small></button>
+              <button v-if="!cover" type="button" class="tool" :disabled="!canShut" @click="emit('shut')"><MIcon name="power" :size="20" /><small>关相机</small></button>
+              <button type="button" class="tool" :aria-expanded="panel === 'network'" @click="toggle('network')"><MIcon name="wifi" :size="20" /><small>网络</small></button>
+              <button type="button" class="tool" :aria-expanded="panel === 'info'" @click="toggle('info')"><MIcon name="info" :size="20" /><small>说明</small></button>
+            </template>
+            <button v-if="!cover" type="button" class="tool" :aria-pressed="clean" @click="clean = !clean; panel = ''"><MIcon name="hide" :size="20" /><small>{{ clean ? '显示界面' : '隐藏界面' }}</small></button>
+            <button v-if="narrow && !clean" type="button" class="tool" :aria-expanded="panel === 'more'" @click="toggle('more')"><MIcon name="more" :size="20" /><small>更多</small></button>
           </div>
+          <section v-if="panel" class="panel" aria-label="镜头设置">
+            <template v-if="(panel === 'aspect' || panel === 'more') && beforeStart"><h3>画面比例</h3><div class="choices"><button v-for="a in ASPECTS" :key="a.value" type="button" :aria-pressed="aspect === a.value" @click="fitChoice = undefined; emit('aspect', a.value)">{{ a.value }}</button></div><p>拍全身用 9:16 或 3:4，开始后不能再换。</p></template>
+            <div v-if="panel === 'more' && !cover" class="choices"><button type="button" @click="toggleFit">{{ fit === 'cover' ? '看完整画面' : '铺满屏幕' }}</button><button type="button" :disabled="!canShut" @click="emit('shut')">关闭相机</button></div>
+            <template v-if="panel === 'network' || panel === 'more'"><h3>连接状态</h3><p>到鱼搭：{{ probing ? '检测中' : probe ? describeProbe(probe) : '还没检测' }}</p><p v-for="l in links" :key="l.label">实时画面{{ l.label }}：{{ l.text }}</p><button type="button" class="again" :disabled="probing" @click="check(true)">重新检测</button></template>
+            <template v-if="panel === 'info' || panel === 'more'"><h3>说明</h3><p>打开相机只在本机预览，不计时。点“开始”后，画面会发给实时生成服务，连接后计时。切到后台会自动结束。</p><p>录像的声音只在本机混进录像里。{{ note }}</p></template>
+          </section>
         </header>
 
         <div v-if="recording" class="tryon-recording-status" role="status"><i></i>REC {{ Math.floor(recorded) }} 秒</div>
@@ -175,7 +215,17 @@ button:disabled { opacity: .5; }
 .tryon-stage .tryon-history-thumb { border-radius: 12px; }
 .tryon-history-thumb video { width: 100%; height: 100%; object-fit: cover; }
 .camera-tool { display: grid; place-items: center; border-radius: 10px; }
-.tryon-tools { gap: 8px; }
+.tryon-tools { gap: 2px; }
+.tool { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 52px; height: 48px; padding: 0 4px; color: var(--cam-fg); border-radius: 10px; }
+.tool small { font-size: 12px; line-height: 1.3; white-space: nowrap; }
+.tool:hover, .tool[aria-expanded='true'] { background: var(--cam-glass); }
+.panel { position: absolute; top: 100%; right: 10px; display: grid; gap: 8px; width: min(320px, calc(100vw - 20px)); max-height: 60dvh; padding: 16px; overflow-y: auto; color: var(--ink); background: var(--surface); border-radius: 16px; box-shadow: 0 10px 30px #0003; }
+.panel h3 { font-size: 14px; font-weight: 600; } .panel p { font-size: 13px; line-height: 1.6; color: var(--muted-strong); }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button, .panel .again { height: 38px; padding: 0 12px; font-size: 13px; background: var(--surface-alt); border-radius: 10px; }
+.choices button[aria-pressed='true'] { color: var(--action-fg); background: var(--ink); }
+.panel .again { justify-self: start; }
+.is-clean .sheet { display: none; }
 .word { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; font-size: 13px; color: var(--cam-fg); background: var(--cam-pill); border-radius: 12px; }
 .word.solid { color: var(--ink); background: var(--overlay); box-shadow: 0 0 0 1px var(--line); }
 .tryon-end { padding: 0 20px; font-size: 14px; font-weight: 600; color: #c7253a; background: #fff; border-radius: 22px; }

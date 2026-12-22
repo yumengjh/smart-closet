@@ -7,7 +7,7 @@ import { createUuid } from '../domain/id'
 import { ApiError } from '../domain/apiError'
 import { isTransientRequestFailure } from '../domain/network'
 import { accountIsStale, onAccountChange } from '../domain/accountSession'
-import { presetOf } from '../tryon/stage'
+import { aspectOf, defaultAspect, presetOf, type AspectValue } from '../tryon/stage'
 import { asPrepared, mirrorApi, type SelfPhoto } from './api'
 import type { Play } from './plays'
 
@@ -43,14 +43,22 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
   const share = computed(() => session.value?.reservedPoints ? Math.min(1, remaining.value / session.value.reservedPoints) : 0)
   const waiting = computed(() => Math.max(0, Math.ceil(((session.value?.deadlineAtMs || 0) - now.value) / 1000)))
 
-  async function open(cap: Capabilities | null, narrow: boolean) {
+  const aspect = ref<AspectValue>(defaultAspect(false))
+  /** 只在开始之前能换；换的是本地预览，不计时。 */
+  async function setAspect(value: AspectValue) {
+    if (value === aspect.value || !['closed', 'preview'].includes(phase.value)) return
+    const before = aspect.value
+    aspect.value = value; ratio.value = aspectOf(value)?.ratio ?? ratio.value
+    try { await camera?.setAspect(presetOf(value)) } catch (e) { aspect.value = before; ratio.value = aspectOf(before)?.ratio ?? ratio.value; fail(e) }
+  }
+  async function open(cap: Capabilities | null) {
     if (phase.value !== 'closed' || !host.value) return
     const mine = ++attempt
     phase.value = 'opening'; error.value = ''
     try {
       camera ??= new TryOnCamera(host.value, () => { if (active()) { phase.value = 'live'; hooks.live?.(); void pulse() } }, e => { fail(e); void stop() })
       camera.onSize = (source, width, height) => { if (source === 'local' || phase.value === 'live') ratio.value = width / height }
-      await camera.setAspect(presetOf(narrow ? '9:16' : '16:9'))
+      await camera.setAspect(presetOf(aspect.value))
       await camera.open(undefined, cap?.limits.standardModel)
       if (gone || mine !== attempt || document.hidden) { await camera.release(); if (!gone) phase.value = 'closed'; return }
       front.value = camera.isFront
@@ -180,5 +188,5 @@ export function useMirrorSession(host: Ref<HTMLElement | undefined>, hooks: Hook
     document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', leave)
     void stop().finally(() => { void camera?.dispose(); void refreshTryOnAccess() })
   })
-  return { phase, session, error, playing, changing, front, ratio, remaining, share, waiting, access: tryOnAccess, video: () => camera?.video, open, start, change, stop, close, flip, recover }
+  return { aspect, setAspect, diagnostic: () => camera?.diagnostic, phase, session, error, playing, changing, front, ratio, remaining, share, waiting, access: tryOnAccess, video: () => camera?.video, open, start, change, stop, close, flip, recover }
 }

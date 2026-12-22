@@ -13,7 +13,7 @@ import { useMirrorSession } from '../mirror/session'
 import { goBack } from '../shell/goBack'
 import { refreshTryOnAccess, tryOnAccess } from '../tryon/access'
 import { useRealtimeOffer } from '../tryon/realtimeOffer'
-import { CAMERA_LAYOUT_QUERY } from '../tryon/stage'
+import { CAMERA_LAYOUT_QUERY, defaultAspect } from '../tryon/stage'
 import { photo, startRecording, type Recorder } from '../tryon/recording'
 import { tryOnApi, type Media } from '../tryon/api'
 import { useBillingStore } from '../billing/store'
@@ -31,7 +31,8 @@ const mirror = useMirrorSession(host, {
   live: () => { playSound('success'); haptic('success', 18); report('ready') },
   failed: e => { report('fail'); if ((e as { code?: string })?.code === 'TRYON_QUOTA_EXCEEDED' && offer.paid.value && !isNative()) billing.purchase = 'tryon' },
 })
-const { phase, error, playing, changing, ratio, remaining, share, waiting } = mirror
+mirror.aspect.value = defaultAspect(matchMedia(CAMERA_LAYOUT_QUERY).matches || matchMedia('(orientation: portrait)').matches)
+const { aspect, phase, error, playing, changing, ratio, remaining, share, waiting } = mirror
 const offer = useRealtimeOffer(tryOnAccess, ref<Tier>('STANDARD'))
 function report(result: 'ready' | 'fail') { if (reported) return; reported = true; track('mirror_result', { result }) }
 
@@ -71,7 +72,7 @@ async function allowed(target: Play): Promise<boolean> {
 function reply(yes: boolean) { answer?.(yes); answer = undefined; consent.value?.close() }
 
 async function go() {
-  await mirror.open(tryOnAccess.value, matchMedia(CAMERA_LAYOUT_QUERY).matches || matchMedia('(orientation: portrait)').matches)
+  await mirror.open(tryOnAccess.value)
 }
 async function start() {
   const target = play.value
@@ -129,8 +130,8 @@ onBeforeUnmount(() => { clearTimeout(sayTimer); void stopRecord(true) })
 
 <template>
   <div class="mirror-page">
-    <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :ratio="ratio" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note"
-      @pick="pick" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record" @stop-record="stopRecord()" @shots="gallery = true" @dismiss="error = ''" />
+    <MirrorStage v-if="play && list" ref="stage" :plays="plays" :categories="list.categories" :play="play" :phase="phase" :remaining="remaining" :share="share" :waiting="waiting" :ratio="ratio" :changing="changing" :error="error" :recording="recording" :recorded="recorded" :record-limit="tryOnAccess?.limits.recordingSeconds || 60" :saving="saving" :last="shots[0]" :can-start="canGo && !charge" :charge="charge" :note="note" :aspect="aspect" :diagnostic="mirror.diagnostic"
+      @pick="pick" @aspect="mirror.setAspect" @shut="mirror.close" @back="goBack(router, '/try')" @open="go" @charge="billing.purchase = 'tryon'" @start="start" @cancel="cancel" @flip="mirror.flip" @photo="takePhoto" @record="record" @stop-record="stopRecord()" @shots="gallery = true" @dismiss="error = ''" />
     <div v-else class="blank">
       <button type="button" class="leave" @click="goBack(router, '/try')">返回</button>
       <template v-if="loadError"><h1>魔镜没有打开</h1><p>{{ loadError }}</p><button type="button" class="again" @click="load">再试一次</button></template>
