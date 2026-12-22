@@ -5,6 +5,7 @@
 import type { Router } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { cacheFileName, clientHeaderValue, isShareCancel, type NativePlatform } from '../domain/native-client'
+import { closeTopBackLayer, hasBackLayer } from '../domain/back-layers'
 import { backAction, isAdminPath } from '../domain/native-routes'
 import { clientFetch, setClientHeader } from './clientFetch'
 
@@ -107,25 +108,36 @@ export async function onBackButton(handler: (event: { canGoBack: boolean }) => v
   return () => {}
 }
 
-/** 打开着的弹层：Ant Design Vue 的对话框、抽屉、图片预览，以及衣物速览、助手、添加菜单、送出动画这些自绘弹层。 */
-const OVERLAYS = '.ant-modal-wrap, .ant-drawer-open, .ant-image-preview-wrap, .garment-quick, .send-off, #closet-assistant, .mobile-add.open'
+/**
+ * 打开着的弹层：Ant Design Vue 的对话框、抽屉、图片预览，自制的原生 dialog，以及衣物速览、助手、添加菜单、公告详情、送出动画。
+ * 改名或新增弹层要同步这里（tests/native.test.ts 检查每个类名都还在源码里）；不是弹层的状态用 shell/useBackLayer 登记。
+ */
+const OVERLAYS = '.ant-modal-wrap, .ant-drawer-open, .ant-image-preview-wrap, .garment-quick, .send-off, #closet-assistant, .add-sheet, .nl, dialog[open]'
 
 function topOverlay(): HTMLElement | undefined {
-  return [...document.querySelectorAll<HTMLElement>(OVERLAYS)].filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none').at(-1)
+  const open = [...document.querySelectorAll<HTMLElement>(OVERLAYS)].filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none')
+  // 原生 dialog 由浏览器放在最顶层，与它在文档里的位置无关。
+  return open.filter(el => el instanceof HTMLDialogElement).at(-1) ?? open.at(-1)
 }
 
 /** 用 Esc 关闭：这些弹层本来就响应 Esc；不允许 Esc 关闭的（如账号已切换）照旧不关。 */
 function closeOverlay(overlay: HTMLElement) {
+  // 脚本派发的 Esc 不会触发 dialog 的 cancel，这里按浏览器的做法补上：没有被拦下就关闭。
+  if (overlay instanceof HTMLDialogElement) {
+    if (overlay.dispatchEvent(new Event('cancel', { cancelable: true })) && overlay.open) overlay.close()
+    return
+  }
   const target = overlay.querySelector<HTMLElement>('.ant-modal, .ant-drawer-content-wrapper') ?? overlay
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }))
 }
 
-async function handleBack(router: Router, canGoBack: boolean) {
+async function handleBack(router: Router) {
   const overlay = topOverlay()
   // vue-router 在 history.state.back 记着上一页；没有就说明这是应用内的第一页。
-  const hasPrevious = canGoBack && Boolean((window.history.state as { back?: unknown } | null)?.back)
-  const action = backAction({ overlayOpen: Boolean(overlay), path: router.currentRoute.value.path, canGoBack: hasPrevious })
-  if (action === 'close-overlay' && overlay) closeOverlay(overlay)
+  // 不看 WebView 的 canGoBack：它会跳过没有用户点击就产生的历史记录（跳转、异步导航），明明有上一页也答没有。
+  const hasPrevious = Boolean((window.history.state as { back?: unknown } | null)?.back)
+  const action = backAction({ overlayOpen: Boolean(overlay) || hasBackLayer(), path: router.currentRoute.value.path, canGoBack: hasPrevious })
+  if (action === 'close-overlay') { if (overlay) closeOverlay(overlay); else closeTopBackLayer() }
   else if (action === 'back') router.back()
   else if (action === 'home') void router.replace('/')
   else if (action === 'minimize' && NATIVE_BUILD) { const { App } = await import('@capacitor/app'); await App.minimizeApp() }
@@ -141,6 +153,12 @@ async function statusBarFollowsTheme() {
       void StatusBar.setBackgroundColor({ color: dark ? '#0d0d0d' : '#fafaf9' }).catch(() => {})
     }
     apply()
+    // 系统启动图退出时，安卓会按应用主题重设状态栏图标颜色，盖掉上面的设置；收起启动图后再设一次。
+    if (nativePlatform() === 'android') {
+      const { SplashScreen } = await import('@capacitor/splash-screen')
+      await SplashScreen.hide().catch(() => {})
+      apply(); window.setTimeout(apply, 800)
+    }
     if (nativePlatform() === 'ios') await StatusBar.setOverlaysWebView({ overlay: false })
     new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   }
@@ -161,6 +179,6 @@ export function setupNativeShell(router: Router) {
   if (NATIVE_BUILD && isNative()) {
     setClientHeader(clientHeader())
     void statusBarFollowsTheme().catch(() => {})
-    void onBackButton(({ canGoBack }) => { void handleBack(router, canGoBack) }).catch(() => {})
+    void onBackButton(() => { void handleBack(router) }).catch(() => {})
   }
 }

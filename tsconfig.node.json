@@ -13,5 +13,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "capacitor.config.ts"]
+  "include": ["vite.config.ts", "capacitor.config.ts", "scripts/legacy-webview-css.ts"]
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackLayer } from '../shell/useBackLayer'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { App } from 'ant-design-vue'
@@ -55,6 +56,7 @@ const key = (e: { kind: CollectionKind; id: string }) => `${e.kind}:${e.id}`
 const selecting = ref(false)
 const chosen = ref(new Set<string>())
 function toggleSelecting() { selecting.value = !selecting.value; chosen.value = new Set(); playSound('tick') }
+useBackLayer(selecting, toggleSelecting)
 function tapEntry(entry: Entry, event: MouseEvent) {
   if (!selecting.value) return
   event.preventDefault()

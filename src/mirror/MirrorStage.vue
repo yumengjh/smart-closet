@@ -3,6 +3,7 @@
  * 百变魔镜的镜头界面：和对镜试衣（/try-on）是同一套，样式直接用 tryon/stage.css、快门用 TryOnShutter，只是“选衣服”换成“选玩法”。
  * 按钮是原生 button（不用组件库）；类名里的 ant-btn 只为命中共用样式里的选择器，不带组件库样式。
  */
+import { useBackLayer } from '../shell/useBackLayer'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MIcon from './MIcon.vue'
 import PlayFace from './PlayFace.vue'
@@ -187,6 +188,7 @@ onBeforeUnmount(landed)
 defineExpose({ host, freeze, fly })
 const canShut = computed(() => !cover.value && !props.recording && phase.value !== 'stopping')
 const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { if (panel.value) panel.value = ''; else clean.value = false } }
+useBackLayer(() => Boolean(panel.value), () => { panel.value = '' })
 watch(cover, () => { panel.value = '' })
 watch(clean, on => { try { localStorage.setItem('yuda.tryon.clean', on ? '1' : '0') } catch { /* 只是偏好 */ } })
 const full = ref(false), canFull = Boolean(document.fullscreenEnabled)

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与网页浅色主题的 paper 色、capacitor.config.ts 的启动图底色一致 -->
+    <color name="yuda_paper">#fafaf9</color>
+</resources>

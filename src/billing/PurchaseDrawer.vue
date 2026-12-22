@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { screenHeight } from '../domain/screen-height'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useBillingStore } from './store'
 import ShopSection from './ShopSection.vue'
@@ -21,7 +22,7 @@ async function paid() {
 </script>
 
 <template>
-  <a-drawer :open="!!billing.purchase" :title="imageOnly ? '今天的次数用完了' : '点数不够了'" :placement="narrow ? 'bottom' : 'right'" height="min(80dvh, 760px)" :width="480" :destroy-on-close="true" root-class-name="billing-purchase-drawer" @close="billing.purchase = ''">
+  <a-drawer :open="!!billing.purchase" :title="imageOnly ? '今天的次数用完了' : '点数不够了'" :placement="narrow ? 'bottom' : 'right'" :height="screenHeight('min(80dvh, 760px)')" :width="480" :destroy-on-close="true" root-class-name="billing-purchase-drawer" @close="billing.purchase = ''">
     <p v-if="inApp">{{ imageOnly ? '每天北京时间零点重置，明天再来。' : '当前点数不够这次使用。' }}</p>
     <template v-else>
       <p>{{ imageOnly ? '订阅可以提高每日图片次数，账号单独设置的上限优先。' : '可充值点数，或查看当前可用的订阅。' }}</p>

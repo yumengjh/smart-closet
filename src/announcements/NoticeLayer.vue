@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { screenHeight } from '../domain/screen-height'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import './notice.css'
 import { isTopLayer, popLayer, pushLayer } from './layerState'
@@ -16,7 +17,7 @@ let returnFocus: HTMLElement | null = null
 let held = false
 
 const duration = computed(() => props.variant === 'sheet' ? { enter: 320, leave: 260 } : { enter: 420, leave: 200 })
-const cardVars = computed(() => ({ '--nl-w': props.width ?? 'min(360px, calc(100vw - 40px))', '--nl-h': props.maxHeight ?? (props.variant === 'sheet' ? '88dvh' : '82dvh') }))
+const cardVars = computed(() => ({ '--nl-w': props.width ?? 'min(360px, calc(100vw - 40px))', '--nl-h': screenHeight(props.maxHeight ?? (props.variant === 'sheet' ? '88dvh' : '82dvh')) }))
 
 const focusables = () => Array.from(card.value?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])') ?? []).filter(el => el.offsetParent !== null || el === document.activeElement)
 function onEsc(e: KeyboardEvent) { if (e.key === 'Escape' && isTopLayer(token)) { e.preventDefault(); emit('dismiss') } }

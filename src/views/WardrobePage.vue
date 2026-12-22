@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackLayer } from '../shell/useBackLayer'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { App as AntApp } from 'ant-design-vue'
 import { guideHeld, guideRunning } from '../onboarding/guideState'
@@ -147,6 +148,7 @@ const everythingSelected = computed(() => total.value > 0 && selected.value.size
 function toggle(item: Garment) { const next = new Map(selected.value); if (next.has(item.id)) next.delete(item.id); else next.set(item.id, item); selected.value = next }
 function togglePage() { const next = new Map(selected.value); if (pageAllSelected.value) for (const item of items.value) next.delete(item.id); else for (const item of items.value) next.set(item.id, item); selected.value = next }
 function exitSelecting() { selecting.value = false; selected.value = new Map() }
+useBackLayer(selecting, () => { if (!batchBusy.value) exitSelecting() })
 /** Every garment matching the current search/filters, from all pages (the ones on screen are already known). */
 async function selectEverything() {
   if (gathering.value || !total.value) return

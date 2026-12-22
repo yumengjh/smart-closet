@@ -5,6 +5,7 @@
 // 每次进入从选效果开始；带入的搭配或衣服、上次的效果保留为已选（#257 90e56dd）。
 // “谁来穿”一屏看完（server 设计 2026-11-21 第 4 节）：这套 + 谁来穿、部位清单（PartList，进入即查、改动 300ms 防抖重查）、
 // 姿势一行（PoseRow），其余收进“更多”；底栏不能生成时只写一句原因，点禁用的按钮滚到第一个要处理的地方。
+import { screenHeight } from '../../domain/screen-height'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { App } from 'ant-design-vue'
@@ -388,7 +389,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
     <ModelPicker v-if="studio.baselines.length" v-model="baselineId" :models="studio.baselines" />
     <div v-else class="tm-empty"><p>先上传一张全身照，生成你的形象，之后每次试穿都用它。</p><a-button type="primary" @click="router.push('/settings?section=personal')">设置我的形象</a-button><a-button v-if="!outfitMode && chooseEffect" type="link" :disabled="locked" @click="sheet = ''; go('effect')">换个不需要人物的效果</a-button></div>
   </a-drawer>
-  <a-drawer :open="sheet === 'pose'" :placement="wide ? 'right' : 'bottom'" :width="480" height="min(82dvh, 760px)" title="姿势" root-class-name="studio-sheet" @close="sheet = ''">
+  <a-drawer :open="sheet === 'pose'" :placement="wide ? 'right' : 'bottom'" :width="480" :height="screenHeight('min(82dvh, 760px)')" title="姿势" root-class-name="studio-sheet" @close="sheet = ''">
     <PosePicker v-model="pose" :catalog="studio.poseCatalog" @changed="studio.loadPoses()" />
     <template #footer><a-button type="primary" block @click="sheet = ''">好了 · {{ studio.poseName }}</a-button></template>
   </a-drawer>

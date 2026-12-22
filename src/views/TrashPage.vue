@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 回收站（server#274，docs/design/2026-11-18-回收站：自动彻底删除设计.md）：恢复、彻底删除单件 / 勾选的几件 / 全部；
 // 移入满保留期（默认 30 天）后服务端自动彻底删除。彻底删除不可恢复，一律先弹确认。
+import { useBackLayer } from '../shell/useBackLayer'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { App as AntApp } from 'ant-design-vue'
 import { ArrowLeftOutlined, CheckSquareOutlined, CloseOutlined, DeleteOutlined, MoreOutlined, RollbackOutlined } from '@ant-design/icons-vue'
@@ -49,6 +50,7 @@ async function load() {
 function toggle(id: string) { const next = new Set(selected.value); if (next.has(id)) next.delete(id); else next.add(id); selected.value = next }
 function toggleAll() { selected.value = allSelected.value ? new Set() : new Set(items.value.map(item => item.garment.id)) }
 function exitSelecting() { selecting.value = false; selected.value = new Set() }
+useBackLayer(selecting, () => { if (!batchBusy.value) exitSelecting() })
 
 async function restore(entry: TrashEntry) {
   busy.value = entry.garment.id; error.value = ''

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackLayer } from '../shell/useBackLayer'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { App as AntApp } from 'ant-design-vue'
 import { CheckCircleOutlined, CheckSquareOutlined, PlusOutlined, CloseOutlined } from '@ant-design/icons-vue'
@@ -36,6 +37,7 @@ const allSelected = computed(() => filtered.value.length > 0 && filtered.value.e
 function toggle(id: string) { const next = new Set(selected.value); if (next.has(id)) next.delete(id); else next.add(id); selected.value = next }
 function toggleAll() { selected.value = allSelected.value ? new Set() : new Set(filtered.value.map(item => item.id)) }
 function exitSelecting() { selecting.value = false; selected.value = new Set() }
+useBackLayer(selecting, () => { if (!batchBusy.value) exitSelecting() })
 function startBatch(mode: BatchMode) {
   const targets = items.value.filter(item => selected.value.has(item.id))
   const runnable = mode === 'trash' ? targets : targets.filter(item => !isProcessing(item.taskStatus))
