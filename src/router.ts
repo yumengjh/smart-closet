@@ -53,6 +53,8 @@ export const router = createRouter({
     { path: '/add', component: () => import('./views/AddGarmentPage.vue') },
     // 实验：扫一扫收衣服（不挂入口，见 views/GarmentScanLab.vue）。
     { path: '/lab/scan', component: () => import('./views/GarmentScanLab.vue') },
+    // 镜头玩法效果测试：只在本地开发时存在，正式构建不含这一页。
+    ...(import.meta.env.DEV ? [{ path: '/lab/plays', component: () => import('./views/MirrorPlaysLab.vue') }] : []),
     { path: '/garment/:id', component: () => import('./views/GarmentPage.vue') },
     { path: '/trash', component: () => import('./views/TrashPage.vue') },
     { path: '/inspirations', component: () => import('./views/InspirationsPage.vue') },
