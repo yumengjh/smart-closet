@@ -9,10 +9,8 @@ import MIcon from '../mirror/MIcon.vue'
 import PlayFace from '../mirror/PlayFace.vue'
 import { mirrorApi } from '../mirror/api'
 import type { Play } from '../mirror/plays'
-import { artOf } from '../mirror/art'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { PictureOutlined } from '@ant-design/icons-vue'
 import { useBillingStore } from '../billing/store'
 import { useRealtimeOffer } from '../tryon/realtimeOffer'
 import TryMaker from '../components/try/TryMaker.vue'
@@ -144,24 +142,20 @@ async function loadMore() {
     garmentPage++; garments.value.push(...rows.filter(g => g.ready && !known.has(g.id))); moreGarments.value = rows.some(g => !known.has(g.id))
   } catch { /* 保留已有的，按钮还在，可以再点 */ } finally { loadingMore.value = false }
 }
-// 百变魔镜入口的插画：双马尾那一张。
-const mirrorArt = artOf('00000000-0000-4000-8000-000000010305').svg
 </script>
 
 <template>
   <div class="try-hub">
-    <PageTitle v-if="mode === 'image'" title="试穿" />
-    <RouterLink v-if="mode === 'image' && tryOnAccess?.enabled && !isGuest" class="try-mirror" to="/mirror">
-      <span class="try-mirror-glass"><svg aria-hidden="true" viewBox="0 0 300 400" preserveAspectRatio="xMidYMax slice" v-html="mirrorArt" /></span>
-      <span class="try-mirror-copy"><strong>百变魔镜</strong><span>换发型、换场景，照一下就变</span></span>
-      <MIcon name="next" />
-    </RouterLink>
-    <div class="try-hub-top">
-      <a-segmented v-if="liveAvailable" v-model:value="mode" block class="try-hub-switch" :options="[{ value: 'image', label: '做张图' }, { value: 'live', label: '对镜试衣' }]" aria-label="试穿方式" />
-      <a-badge :dot="albumBusy" :offset="[-4, 4]" class="try-hub-album"><a-button @click="router.push(ALBUM_PATH)"><PictureOutlined /> 我的图</a-button></a-badge>
-    </div>
+    <PageTitle title="试穿" />
+    <header class="try-hub-top">
+      <nav v-if="liveAvailable" class="try-hub-switch" aria-label="试穿方式">
+        <button type="button" :aria-pressed="mode === 'image'" @click="mode = 'image'">做张图</button>
+        <button type="button" :aria-pressed="mode === 'live'" @click="mode = 'live'">对镜试衣</button>
+      </nav>
+      <h2 v-else class="try-hub-only">做张图</h2>
+      <RouterLink :to="ALBUM_PATH" class="try-hub-album"><MIcon name="photo" :size="20" />我的图<i v-if="albumBusy" aria-label="有图正在做"></i></RouterLink>
+    </header>
     <div v-if="mode === 'live'" class="fit">
-      <PageTitle title="对镜试衣" />
       <aside class="fit-now" aria-live="polite">
         <div class="fit-photo" :class="{ busy: uploading }">
           <Transition name="fit-swap" mode="out-in">
@@ -221,15 +215,17 @@ const mirrorArt = artOf('00000000-0000-4000-8000-000000010305').svg
 </template>
 
 <style scoped>
-.try-mirror { display: flex; align-items: center; gap: 14px; max-width: 1080px; margin: 0 auto 16px; padding: 10px 16px 10px 10px; color: var(--ink); background: var(--surface); border-radius: 20px; box-shadow: 0 0 0 1px var(--line); }
-.try-mirror:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.try-mirror-glass { flex: none; width: 56px; height: 64px; overflow: hidden; border-radius: 12px; }
-.try-mirror-glass svg { display: block; width: 100%; height: 100%; }
-.try-mirror-copy { display: grid; flex: 1; min-width: 0; font-size: 13px; color: var(--muted-strong); }
-.try-mirror-copy strong { font-size: 16px; line-height: 1.5; font-weight: 650; color: var(--ink); }
-.try-hub-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; max-width: 1080px; margin: 0 auto 16px; }
-.try-hub-switch { flex: 1; max-width: 360px; margin-right: auto; }
-.try-hub-album { flex: none; }
+.try-hub { color: var(--ink); }
+.try-hub-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1240px; margin: 8px auto 28px; }
+.try-hub-switch { display: flex; align-items: baseline; gap: 28px; }
+.try-hub-switch button, .try-hub-only { padding: 0; font: inherit; font-size: 30px; line-height: 1.35; font-weight: 700; color: var(--ink); background: none; border: 0; }
+.try-hub-switch button { color: var(--muted); transition: color .15s; }
+.try-hub-switch button:hover { color: var(--muted-strong); }
+.try-hub-switch button[aria-pressed='true'] { color: var(--ink); }
+.try-hub-album { position: relative; display: flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 16px; font-size: 15px; color: var(--ink); background: var(--surface-alt); border-radius: 14px; }
+.try-hub-album:hover { color: var(--ink); }
+.try-hub-album i { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; background: #e5484d; border-radius: 50%; }
+@media (max-width: 899px) { .try-hub-top { margin: 0 auto 20px; } .try-hub-switch { gap: 18px; } .try-hub-switch button, .try-hub-only { min-height: 44px; font-size: 23px; } .try-hub-album { padding: 0 12px; font-size: 14px; } }
 /* 对镜试衣：左边是要试的这件和唯一的大按钮，右边是玩法和衣服。手机上左边那块变成贴在底部的一条。 */
 .fit { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; gap: 48px; max-width: 1240px; margin: 0 auto; color: var(--ink); }
 .fit button { padding: 0; font: inherit; color: inherit; background: none; border: 0; }

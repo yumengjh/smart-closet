@@ -36,6 +36,7 @@ import { probeNetwork, describeProbe, describeStream, saveData, sdkQualityLabel,
 import { apiUrl, thumbUrl } from '../services/urls'
 import { LOOK_TAB, SWIPE_TIP_KEY, addSelection, droppedHint, hasLook, initialPickerTab, liveSource, neighborLook, takeTemporary, toggleSelection, type SelectedChip, type SelectionChange } from '../tryon/selection'
 import { PoseHold, followable, matchScore, overlayBox } from '../tryon/pose/follow'
+import MIcon from '../mirror/MIcon.vue'
 import TryOnFollow from '../tryon/TryOnFollow.vue'
 import PoseFigure from '../ootd/PoseFigure.vue'
 import { platformRequest, type Pose, type PoseCatalog } from '../services/platform'
@@ -1085,11 +1086,11 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
             <div class="tryon-tools">
               <a-button v-if="cameraReady && followPoses.length && !clean" type="text" class="camera-tool tryon-follow-tool" :class="{ on: followOpen }" :aria-pressed="followOpen" aria-label="跟着摆" @click="toggleFollow"><UserOutlined /><small>跟着摆</small></a-button>
               <a-button v-if="showsResult" type="text" class="camera-tool" :aria-label="pipOpen ? '隐藏原画小窗' : '显示原画小窗'" :aria-pressed="pipOpen" @click="togglePip"><EyeOutlined v-if="pipOpen" /><EyeInvisibleOutlined v-else /><small>{{ pipOpen ? '关小窗' : '开小窗' }}</small></a-button>
-              <a-popover v-else-if="!narrow && !clean && (phase === 'preview' || phase === 'cover')" trigger="click" placement="bottomRight" title="画面比例" :get-popup-container="popupHost"><template #content><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /><p class="tryon-info-copy">拍全身用 9:16 或 3:4。切换免费，开始后固定。</p></template><a-button type="text" class="camera-tool tryon-aspect" :aria-label="`画面比例 ${aspect}`"><b>{{ aspect }}</b><small>比例</small></a-button></a-popover>
-              <a-tooltip v-if="cameraReady && !narrow && !clean" :title="live ? '结束试穿并关闭相机' : '关闭相机'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-label="live ? '结束试穿并关闭相机' : '关闭相机'" :disabled="busy || recordingBusy" @click="closeCamera"><PoweroffOutlined /><small>关相机</small></a-button></a-tooltip>
-              <a-tooltip v-if="cameraReady && !narrow && !clean" :title="fit === 'cover' ? '完整显示画面' : '铺满取景框'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-label="fit === 'cover' ? '完整显示画面' : '铺满取景框'" @click="toggleFit"><BorderOutlined v-if="fit === 'cover'" /><ColumnWidthOutlined v-else /><small>{{ fit === 'cover' ? '看完整' : '铺满' }}</small></a-button></a-tooltip>
+              <a-popover v-else-if="!narrow && !clean && (phase === 'preview' || phase === 'cover')" trigger="click" placement="bottomRight" title="画面比例" :get-popup-container="popupHost"><template #content><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /><p class="tryon-info-copy">拍全身用 9:16 或 3:4。切换免费，开始后固定。</p></template><a-button type="text" class="camera-tool tryon-aspect" :aria-label="`画面比例 ${aspect}`"><MIcon name="ratio" :size="20" /><small>画面比例 {{ aspect }}</small></a-button></a-popover>
+              <a-button v-if="cameraReady && !narrow && !clean" type="text" class="camera-tool" :aria-label="live ? '结束试穿并关闭相机' : '关闭相机'" :disabled="busy || recordingBusy" @click="closeCamera"><PoweroffOutlined /><small>关相机</small></a-button>
+              <a-button v-if="cameraReady && !narrow && !clean" type="text" class="camera-tool" :aria-label="fit === 'cover' ? '完整显示画面' : '铺满取景框'" @click="toggleFit"><BorderOutlined v-if="fit === 'cover'" /><ColumnWidthOutlined v-else /><small>{{ fit === 'cover' ? '看完整' : '铺满' }}</small></a-button>
               <a-button v-if="!narrow && cameraReady && !clean" type="text" class="camera-tool" :aria-label="fullscreen ? '退出全屏' : '全屏试穿'" @click="toggleFullscreen"><CompressOutlined v-if="fullscreen" /><ExpandOutlined v-else /><small>{{ fullscreen ? '退出全屏' : '全屏' }}</small></a-button>
-              <a-tooltip v-if="voiceSupported && !narrow && cameraReady" :title="voiceChosen ? '关闭语音提示' : '打开语音提示：站远了也能听到取景提示'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-pressed="voiceChosen" :aria-label="voiceChosen ? '关闭语音提示' : '打开语音提示'" @click="toggleVoice"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else /><small>语音</small></a-button></a-tooltip>
+              <a-button v-if="voiceSupported && !narrow && cameraReady" type="text" class="camera-tool" :aria-pressed="voiceChosen" :aria-label="voiceChosen ? '关闭语音提示' : '打开语音提示'" @click="toggleVoice"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else /><small>语音</small></a-button>
               <a-popover title="连接状态" trigger="click" placement="bottomRight" :get-popup-container="popupHost">
                 <template #content>
                   <div class="tryon-health">
@@ -1112,7 +1113,7 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
                 </template>
                 <a-button type="text" class="camera-tool tryon-health-tool" :class="`is-${healthLevel}`" :aria-label="`连接状态：${networkText}`"><WifiOutlined /><i v-if="poseStatus?.state === 'loading'" class="tryon-health-dot" aria-hidden="true"></i><small>网络</small></a-button>
               </a-popover>
-              <a-tooltip :title="clean ? '显示全部界面' : '隐藏多余界面'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-pressed="clean" :aria-label="clean ? '显示全部界面' : '隐藏多余界面'" @click="toggleClean"><LayoutOutlined v-if="clean" /><ClearOutlined v-else /><small>{{ clean ? '显示界面' : '隐藏界面' }}</small></a-button></a-tooltip>
+              <a-button type="text" class="camera-tool" :aria-pressed="clean" :aria-label="clean ? '显示全部界面' : '隐藏多余界面'" @click="toggleClean"><LayoutOutlined v-if="clean" /><ClearOutlined v-else /><small>{{ clean ? '显示界面' : '隐藏界面' }}</small></a-button>
               <a-popover v-if="narrow && !clean" v-model:open="moreOpen" trigger="click" placement="bottomRight" title="更多" :get-popup-container="popupHost"><template #content><div class="tryon-more">
                 <div v-if="phase === 'preview' || phase === 'cover'" class="tryon-more-aspect"><span>画面比例</span><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /></div>
                 <a-button v-if="voiceSupported" block :aria-pressed="voiceChosen" @click="fromMore(toggleVoice)"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else />{{ voiceChosen ? '关闭语音提示' : '打开语音提示' }}</a-button>

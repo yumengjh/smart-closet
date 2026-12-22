@@ -235,7 +235,7 @@ onBeforeUnmount(() => { clearInterval(linkTimer); window.removeEventListener('ke
             <button v-if="!cover && followPoses.length && !clean" type="button" class="tool" :class="{ on: followOpen }" :aria-pressed="followOpen" @click="pose.toggle"><MIcon name="pose" :size="20" /><small>跟着摆</small></button>
             <button v-if="live" type="button" class="tool" :aria-pressed="pipOpen" @click="togglePip"><MIcon name="eye" :size="20" /><small>{{ pipOpen ? '关小窗' : '开小窗' }}</small></button>
             <template v-if="!narrow && !clean">
-              <button v-if="beforeStart" type="button" class="tool" :aria-expanded="panel === 'aspect'" @click="toggle('aspect')"><MIcon name="ratio" :size="20" /><small>{{ aspect }}</small></button>
+              <button v-if="beforeStart" type="button" class="tool" :aria-expanded="panel === 'aspect'" @click="toggle('aspect')"><MIcon name="ratio" :size="20" /><small>画面比例 {{ aspect }}</small></button>
               <button v-if="!cover" type="button" class="tool" @click="toggleFit"><MIcon name="fit" :size="20" /><small>{{ fit === 'cover' ? '看完整' : '铺满' }}</small></button>
               <button v-if="canFull && !cover" type="button" class="tool" @click="toggleFull"><MIcon name="full" :size="20" /><small>{{ full ? '退出全屏' : '全屏' }}</small></button>
               <button v-if="!cover" type="button" class="tool" :disabled="!canShut" @click="emit('shut')"><MIcon name="power" :size="20" /><small>关相机</small></button>
@@ -307,8 +307,7 @@ button:disabled { opacity: .5; }
 .tryon-history-thumb video { width: 100%; height: 100%; object-fit: cover; }
 .camera-tool { display: grid; place-items: center; border-radius: 10px; }
 .tryon-tools { gap: 2px; }
-.tool { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 52px; height: 48px; padding: 0 4px; color: var(--cam-fg); border-radius: 10px; }
-.tool small { font-size: 12px; line-height: 1.3; white-space: nowrap; }
+.tool { color: var(--cam-fg); }
 .tool:hover, .tool[aria-expanded='true'] { background: var(--cam-glass); }
 .panel { position: absolute; top: 100%; right: 10px; display: grid; gap: 8px; width: min(320px, calc(100vw - 20px)); max-height: 60dvh; padding: 16px; overflow-y: auto; color: var(--ink); background: var(--surface); border-radius: 16px; box-shadow: 0 10px 30px #0003; }
 .panel h3 em { margin-left: 6px; font-size: 13px; font-style: normal; font-weight: 400; color: var(--muted-strong); } .panel .bad { color: var(--danger); }
