@@ -119,6 +119,16 @@ test('standard try-on changes only the existing downlink and reports decoded fra
   assert.deepEqual(f.qualityRequests, [1])
 })
 
+test('a session granted with another canvas size reopens the preview once', async t => {
+  const f = fixture(t), ready = { ...prepared, referencePath: '/fixture/reference' }
+  await f.camera.open('china', 'x2.1')
+  await f.camera.start('lease', 'china', ready, { vendor: 'XMAX', model: 'x2.2' })
+  assert.equal(f.mediaRequests, 1, 'x2.1 and x2.2 share the same canvas')
+  await f.camera.stop()
+  await f.camera.start('lease-2', 'china', ready, { vendor: 'XMAX', model: 'x2.2-flash' })
+  assert.equal(f.mediaRequests, 2)
+})
+
 test('cancelling a region change never starts a premium dial after stop', async t => {
   const f = fixture(t)
   await f.camera.open('china'); f.delayCamera()

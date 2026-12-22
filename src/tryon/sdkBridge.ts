@@ -2,7 +2,7 @@ import type { Prepared } from './api'
 import type { DecartCredential } from './decart'
 import { isTransientRequestFailure } from '../domain/network.ts'
 
-export type TryOnStartOptions = { vendor: 'XMAX' | 'DECART'; credential?: DecartCredential; capacityRetryBudgetMs?: number; renewCredential?: () => Promise<DecartCredential> }
+export type TryOnStartOptions = { vendor: 'XMAX' | 'DECART'; model?: string | null; credential?: DecartCredential; capacityRetryBudgetMs?: number; renewCredential?: () => Promise<DecartCredential> }
 
 /** Both real-time providers share the same camera/session lifecycle and page callbacks. */
 export interface TryOnVendor {

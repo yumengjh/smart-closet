@@ -7,7 +7,7 @@ import type { ConnectionDiagnostic } from './diagnostic'
 import type { Tier } from '../services/modelTiers'
 import type { DecartCredential } from './decart'
 
-export type Limits = { dailySeconds: number; sessionSeconds: number; startupSeconds: number; firstFrameSeconds: number; queueSeconds: number; offerSeconds: number; recordingSeconds: number; recordingBytes: number; storageBytes: number }
+export type Limits = { dailySeconds: number; sessionSeconds: number; startupSeconds: number; firstFrameSeconds: number; queueSeconds: number; offerSeconds: number; recordingSeconds: number; recordingBytes: number; storageBytes: number; standardModel?: string }
 export type RealtimeTier = { tier: Tier; available: boolean; reason?: string | null; quota: { limit: number; used: number; reserved: number; remaining: number } }
 export type Capabilities = { enabled: boolean; ready: boolean; reason: string; quota: { limit: number; used: number; reserved: number; remaining: number }; points?: { paidSeconds: number; milliPointsPerSecond: number }; limits: Limits; hasHistory: boolean; tiers?: RealtimeTier[]; selectedTier?: Tier }
 export function realtimeTierNotice(tiers: RealtimeTier[], selected: Tier): string {
@@ -31,7 +31,7 @@ export type Selection = { type: 'GARMENT' | 'TEMPORARY' | 'LOOK'; id: string; re
 export type Item = Selection & { assetId: string; hash: string; name: string; wearingRole?: string | null }
 export type Prepared = { id: string; revision: number; items: Item[]; previewUrl: string; referencePath?: string; referenceBlob?: Blob; expiresAtMs: number }
 export type Candidate = { id: string; revision: number; name: string; ready: boolean; reason: string; imageUrl: string; assetId?: string; wearingRole?: string | null; wanted?: boolean }
-export type Session = { id: string; state: string; preparationId: string; reservedPoints: number; consumedPoints: number; userSeconds: number; firstFrame: boolean; createdAtMs: number; connectedAtMs: number | null; deadlineAtMs: number; remainingSeconds: number; reason: string | null; environment: 'china' | 'global'; rtcConnectedAtMs?: number | null; diagnostic?: ConnectionDiagnostic | null; tier?: Tier | null; vendor?: 'XMAX' | 'DECART' | null }
+export type Session = { id: string; state: string; preparationId: string; reservedPoints: number; consumedPoints: number; userSeconds: number; firstFrame: boolean; createdAtMs: number; connectedAtMs: number | null; deadlineAtMs: number; remainingSeconds: number; reason: string | null; environment: 'china' | 'global'; rtcConnectedAtMs?: number | null; diagnostic?: ConnectionDiagnostic | null; tier?: Tier | null; vendor?: 'XMAX' | 'DECART' | null; model?: string | null }
 export type Media = { id: string; type: 'PHOTO' | 'VIDEO'; state: string; mimeType: string; sessionId: string; hasAudio: boolean; durationMs: number; bytes: number; createdAtMs: number; url: string; downloadUrl: string }
 /** 精选整套（server 设计 2026-11-22 3.3）：管理员维护的整套平铺图；preview 只出现在管理员账号上，表示未上架。 */
 export type LookCoverage = 'FULL' | 'UPPER' | 'LOWER'

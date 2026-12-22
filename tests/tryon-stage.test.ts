@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { aspectOf, autoFit, connectStep, cornerPosition, fitBox, nearestCorner, pipSize, shutterIntent, swipeDirection, tryOnPhase, type PhaseInput } from '../src/tryon/stage.ts'
+import { ASPECTS, aspectOf, autoFit, connectStep, cornerPosition, fitBox, isFlashModel, nearestCorner, pipSize, sdkPreset, shutterIntent, swipeDirection, tryOnPhase, type PhaseInput } from '../src/tryon/stage.ts'
 
 const base: PhaseInput = { enabled: true, cameraReady: true, busy: false, live: false, queued: false, offered: false, reclaiming: false, frameReady: false, recording: false }
 const phase = (patch: Partial<PhaseInput>) => tryOnPhase({ ...base, ...patch })
@@ -64,4 +64,13 @@ test('a vertical scroll or small drag never changes the capture mode', () => {
   assert.equal(swipeDirection(90, -20), 'right')
   assert.equal(swipeDirection(30, 0), null)
   assert.equal(swipeDirection(70, 70), null)
+})
+
+test('flash models use their smaller canvas of the same shape', () => {
+  assert.equal(isFlashModel('x2.2-flash'), true); assert.equal(isFlashModel('x2.2'), false); assert.equal(isFlashModel(undefined), false)
+  for (const { preset, ratio } of ASPECTS) {
+    assert.equal(sdkPreset(preset, false), preset)
+    const [width, height] = sdkPreset(preset, true).replace('resolution', '').split('x').map(Number)
+    assert.ok(Math.abs(width / height - ratio) < 0.05); assert.ok(width * height <= 960 * 960)
+  }
 })
