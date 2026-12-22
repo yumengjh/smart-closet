@@ -55,6 +55,11 @@ function nativeEntry(native: boolean): Plugin {
     name: 'closet-native-entry',
     enforce: 'pre',
     transform(code, id) { return native && id.split('?')[0].endsWith('/src/main.ts') ? { code: `import './domain/legacy-polyfills'\n${code}`, map: null } : null },
+    // 安卓由外壳统一让出状态栏与导航条（Android 15 起内容强制铺满全屏）：去掉 viewport-fit=cover，Capacitor 就给窗口留白。
+    // 要在页面第一次显示之前生效，所以写成 head 里的内联脚本；iOS 保持原样。
+    transformIndexHtml() {
+      return native ? [{ tag: 'script', injectTo: 'head', children: "if(window.Capacitor&&Capacitor.getPlatform()==='android'){var m=document.querySelector('meta[name=viewport]');m.content=m.content.replace(/,?\\s*viewport-fit=cover/,'')}" }] : undefined
+    },
   }
 }
 

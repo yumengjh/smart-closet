@@ -146,11 +146,15 @@ async function handleBack(router: Router) {
 /** 状态栏跟随深浅主题（主题写在 <html data-theme>，见 stores/theme）。 */
 async function statusBarFollowsTheme() {
   if (NATIVE_BUILD) {
-    const { StatusBar, Style } = await import('@capacitor/status-bar')
+    const [{ StatusBar, Style }, { registerPlugin }] = await Promise.all([import('@capacitor/status-bar'), import('@capacitor/core')])
+    // 本仓库 android/ 里的小插件（ShellPlugin.java）：Android 15 起 setBackgroundColor 不再生效，改窗口背景。
+    const shell = nativePlatform() === 'android' ? registerPlugin<{ setBackground(options: { color: string }): Promise<void> }>('YudaShell') : undefined
     const apply = () => {
       const dark = document.documentElement.dataset.theme === 'dark'
       void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {})
-      void StatusBar.setBackgroundColor({ color: dark ? '#0d0d0d' : '#fafaf9' }).catch(() => {})
+      const color = dark ? '#0d0d0d' : '#fafaf9'
+      void StatusBar.setBackgroundColor({ color }).catch(() => {})
+      void shell?.setBackground({ color }).catch(() => {})
     }
     apply()
     // 系统启动图退出时，安卓会按应用主题重设状态栏图标颜色，盖掉上面的设置；收起启动图后再设一次。

@@ -85,7 +85,27 @@ App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppB
 
 图片读取走系统选择器（隐藏的 file input），不申请存储权限。摄像头与麦克风的运行时权限由 Capacitor 的 WebView 处理 `getUserMedia` 时申请。
 
-返回键：先关闭打开的弹层或抽屉，再路由后退；在“今天、衣柜、试穿、我的”和登录页退到后台（`src/domain/native-routes.ts`），没有历史记录时回到账号设置的首页。
+### 构建与版本
+
+- `CLOSET_APP_VERSION=v1.4.0` 同时决定网页里显示的版本和安装包的 `versionName`；`versionCode` 由 x.y.z 换算（1004000）。
+- 构建工具固定在 `android/variables.gradle` 的 `buildToolsVersion`（36.0.0）。`cap sync android` 后在 `android/` 里执行 `gradle :app:assembleDebug`（Gradle 8.14.3，JDK 21）。
+
+### 旧版系统 WebView
+
+安卓的 WebView 不一定跟着更新，MuMu 模拟器是 Chrome 95。以下处理只在 `VITE_NATIVE=true` 时生效：
+
+- `scripts/legacy-webview-css.ts`：样式表里的 `dvh`、`color-mix` 先写兜底值，原值放进 `@supports`；模板里的 `dvh` 高度用 `src/domain/screen-height.ts`；
+- `src/domain/legacy-polyfills.ts`：补 `structuredClone`、`AbortSignal.timeout`、`findLast`。
+
+### 状态栏与导航条
+
+Android 15 起内容强制铺满全屏。原生构建在安卓上去掉 `viewport-fit=cover`，由 Capacitor 给窗口留白，留白的底色由 `ShellPlugin.java` 跟随深浅主题。启动图退出时系统会重设状态栏图标颜色，`native.ts` 在收起启动图后再设一次。
+
+### 返回键
+
+自制弹层要登记到 `native.ts` 的 `OVERLAYS`；批量选择、镜头面板这类不是弹层的状态用 `src/shell/useBackLayer.ts`。
+
+顺序：先关闭打开的弹层或抽屉，再收起登记的状态，然后路由后退；在“今天、衣柜、试穿、我的”和登录页退到后台（`src/domain/native-routes.ts`），没有历史记录时回到账号设置的首页。
 
 ## 六、真机验证清单（用户点测）
 
