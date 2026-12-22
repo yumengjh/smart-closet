@@ -15,7 +15,7 @@ import { useBillingStore } from '../billing/store'
 import { useRealtimeOffer } from '../tryon/realtimeOffer'
 import TryMaker from '../components/try/TryMaker.vue'
 import PageTitle from '../shell/PageTitle.vue'
-import OutfitCollage from '../today/OutfitCollage.vue'
+import OutfitTiles from '../tryon/OutfitTiles.vue'
 import { scenePieces } from '../today/deck'
 import TryOnQuota from '../tryon/TryOnQuota.vue'
 import { refreshTryOnAccess, tryOnAccess } from '../tryon/access'
@@ -160,7 +160,7 @@ async function loadMore() {
         <div class="fit-photo" :class="{ busy: uploading }">
           <Transition name="fit-swap" mode="out-in">
             <img v-if="pickedGarment" :key="pickedGarment.id" :src="mediaUrl(pickedGarment.imageUrl)" :alt="pickedGarment.name" />
-            <OutfitCollage v-else-if="pickedOutfit" :key="pickedOutfit.id" :pieces="scenePieces(pickedOutfit.scene)" :title="pickedOutfit.name" :size="480" />
+            <OutfitTiles v-else-if="pickedOutfit" :key="pickedOutfit.id" class="fit-tiles" :pieces="scenePieces(pickedOutfit.scene)" :width="480" />
             <img v-else-if="pickedLook" :key="pickedLook.id" class="cover" :src="mediaUrl(pickedLook.imageUrl)" :alt="pickedLook.name" />
             <img v-else-if="stageUpload" :key="stageUpload" :src="stageUpload" alt="刚传的这件" />
             <p v-else>在{{ ' ' }}<b>右边</b>{{ ' ' }}挑一件<br />不挑也能先打开镜头</p>
@@ -191,7 +191,7 @@ async function loadMore() {
           </nav>
           <div v-if="tab === 'looks' && lookOptions.length > 2" class="fit-cats" role="group" aria-label="精选分类"><button v-for="c in lookOptions" :key="c.value" type="button" :aria-pressed="lookCategory === c.value" @click="changeCategory(c.value)">{{ c.label }}</button></div>
           <p v-if="uploadError" class="fit-error" role="alert">{{ uploadError }}</p>
-          <div class="fit-grid" :aria-busy="tab === 'looks' && looksLoading">
+          <div class="fit-grid" :class="tab" :aria-busy="tab === 'looks' && looksLoading">
             <template v-if="tab === 'garments'">
               <div v-if="canUpload" class="fit-upload" :class="{ off: uploading }">
                 <label><input type="file" :accept="UPLOAD_ACCEPT" :disabled="uploading" @change="pickFile" /><MIcon name="plus" /><b>{{ uploading ? '正在传' : '传一张衣服图' }}</b></label>
@@ -201,7 +201,7 @@ async function loadMore() {
               <button v-if="uploaded" type="button" class="fit-item" :aria-pressed="isPicked('temporary', uploaded.id)" @click="choose('temporary', uploaded.id)"><i><img :src="uploaded.preview" alt="" /></i><b>刚传的</b></button>
               <button v-for="g in garments" :key="g.id" type="button" class="fit-item" :aria-pressed="isPicked('garment', g.id)" @click="choose('garment', g.id)"><i><img v-image-loading :src="thumbUrl(g.imageUrl, 320)" alt="" loading="lazy" /></i><b>{{ g.name }}</b><em v-if="g.wanted">种草</em></button>
             </template>
-            <template v-else-if="tab === 'outfits'"><button v-for="o in outfits" :key="o.id" type="button" class="fit-item" :aria-pressed="isPicked('outfit', o.id)" @click="choose('outfit', o.id)"><i><OutfitCollage :pieces="scenePieces(o.scene)" :title="o.name" :size="320" /></i><b>{{ o.name }}</b></button></template>
+            <template v-else-if="tab === 'outfits'"><button v-for="o in outfits" :key="o.id" type="button" class="fit-outfit" :aria-pressed="isPicked('outfit', o.id)" @click="choose('outfit', o.id)"><i><OutfitTiles :pieces="scenePieces(o.scene)" /></i><b>{{ o.name }}</b><small>{{ new Set(scenePieces(o.scene).map(p => p.id)).size }} 件</small></button></template>
             <template v-else><button v-for="l in looks" :key="l.id" type="button" class="fit-item look" :aria-pressed="isPicked('look', l.id)" @click="choose('look', l.id)"><i><img v-image-loading :src="mediaUrl(l.thumbUrl)" alt="" loading="lazy" /></i><b>{{ l.name }}</b><em v-if="l.preview">未上架</em></button></template>
           </div>
           <p v-if="tab === 'garments' && loaded && !loadingChoices && !garments.length" class="fit-empty">{{ looks.length ? '衣柜还空着，先去“精选”挑一套试试。' : canUpload ? '衣柜还空着，先传一张衣服图试试。' : '衣柜里还没有能试的衣服，先去添加几件。' }}</p>
@@ -231,8 +231,8 @@ async function loadMore() {
 .fit button { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
 .fit-now { position: sticky; top: 24px; display: grid; gap: 16px; }
 .fit-photo { display: grid; place-items: center; height: min(52dvh, 500px); overflow: hidden; background: #f1f1ef; border-radius: 28px; }
-.fit-photo img, .fit-photo :deep(canvas) { width: 100%; height: 100%; padding: 28px; object-fit: contain; }
-.fit-photo img.cover { padding: 0; object-fit: cover; }
+.fit-photo > img { width: 100%; height: 100%; padding: 28px; object-fit: contain; }
+.fit-photo > img.cover { padding: 0; object-fit: cover; }
 .fit-photo.busy img { opacity: .5; }
 .fit-photo p { font-size: 15px; line-height: 1.8; text-align: center; color: #5c5c58; } .fit-photo b { color: #111; }
 .fit-swap-enter-active { transition: opacity .25s, transform .35s cubic-bezier(.22, 1, .36, 1); } .fit-swap-leave-active { transition: opacity .1s; } .fit-swap-enter-from { opacity: 0; transform: scale(.94); } .fit-swap-leave-to { opacity: 0; }
@@ -255,9 +255,15 @@ async function loadMore() {
 .fit-cats button { flex: none; height: 38px; padding: 0 16px; font-size: 14px; background: var(--surface-alt); border-radius: 12px; }
 .fit-cats button[aria-pressed='true'] { color: var(--action-fg); background: var(--ink); }
 .fit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 20px 14px; }
+.fit-grid.outfits { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
+.fit .fit-outfit { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px 8px; min-width: 0; padding: 12px 12px 14px; text-align: left; background: var(--surface); border-radius: 22px; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .15s; }
+.fit-outfit:hover { box-shadow: 0 0 0 1px var(--muted); } .fit .fit-outfit[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--ink); }
+.fit-outfit i { display: block; grid-column: 1 / -1; aspect-ratio: 1; }
+.fit-outfit b { padding-left: 4px; overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .fit-outfit small { padding-right: 4px; font-size: 13px; color: var(--muted-strong); }
+.fit-tiles { padding: 16px; --tile-gap: 10px; --tile-pad: 14px; --tile-bg: #fff; --tile-radius: 18px; }
 .fit-item { position: relative; min-width: 0; font-size: 14px; }
 .fit-item i { display: block; aspect-ratio: 4 / 5; margin-bottom: 8px; overflow: hidden; background: #f1f1ef; border-radius: 18px; }
-.fit-item img, .fit-item :deep(canvas) { width: 100%; height: 100%; padding: 12px; object-fit: contain; }
+.fit-item img { width: 100%; height: 100%; padding: 12px; object-fit: contain; }
 .fit-item.look img { padding: 0; object-fit: cover; }
 .fit-item b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .fit-item[aria-pressed='true'] i { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); } .fit-item[aria-pressed='true'] b { font-weight: 700; }
@@ -273,10 +279,11 @@ async function loadMore() {
   .fit { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 96px; }
   .fit-main { gap: 28px; }
   .fit-now { position: fixed; top: auto; right: 12px; bottom: calc(var(--dock-space) + 6px); left: 12px; z-index: 20; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px; background: var(--overlay); border-radius: 22px; box-shadow: 0 0 0 1px var(--line), 0 10px 30px -12px #0005; backdrop-filter: blur(16px); }
-  .fit-photo { width: 56px; height: 64px; border-radius: 14px; } .fit-photo img, .fit-photo :deep(canvas) { padding: 4px; } .fit-photo p { display: none; }
+  .fit-photo { width: 56px; height: 64px; border-radius: 14px; } .fit-photo > img { padding: 4px; } .fit-tiles { padding: 4px; --tile-gap: 2px; --tile-pad: 1px; --tile-radius: 6px; } .fit-photo p { display: none; }
   .fit-name strong { font-size: 16px; } .fit-name > span { display: block; font-size: 12px; line-height: 1.4; }
   .fit .fit-go { height: 52px; padding: 0 18px; font-size: 16px; border-radius: 16px; } .fit-tips, .fit .fit-link { display: none; }
-  .fit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; } .fit-item, .fit-upload { font-size: 13px; } .fit-item img { padding: 8px; } .fit-item i { border-radius: 14px; }
+  .fit-grid.outfits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .fit .fit-outfit { gap: 8px 6px; padding: 8px 8px 10px; border-radius: 18px; --tile-gap: 4px; --tile-pad: 5px; --tile-radius: 10px; } .fit-outfit b { font-size: 14px; }
+  .fit-grid:not(.outfits) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; } .fit-item, .fit-upload { font-size: 13px; } .fit-item img { padding: 8px; } .fit-item i { border-radius: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .fit-swap-enter-active, .fit-go { transition: none; } }
 </style>
