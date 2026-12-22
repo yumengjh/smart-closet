@@ -1,5 +1,5 @@
 // 本地界面假数据：镜头试穿的“精选”与“跟着摆”。所有 /api 请求都在这里回答，不连真实账号、不连实时试穿服务。
-// 用法：npm run dev:tryon-fixture，然后打开 http://127.0.0.1:5187/try?mode=live
+// 用法：npm run dev:tryon-fixture，然后打开 http://127.0.0.1:5187/fitting
 // 切换场景：/_fixture/state?admin=1（管理员，多一套“未上架”）、garments=1（衣柜里有两件）、looks=0（没有精选）。
 // 打开相机后本地预览与“跟着摆”可用（姿态识别文件需先 npm run setup:pose）；点“开始”会得到一条本地提示，不会计时。
 import { createServer } from 'vite'
@@ -61,4 +61,4 @@ const fixture = { name: 'tryon-looks-local-only', configureServer(server) { serv
 }) } }
 const server = await createServer({ root: process.cwd(), plugins: [fixture], server: { host: '127.0.0.1', port: 5187, strictPort: true } })
 await server.listen()
-console.log('Local try-on looks fixture: http://127.0.0.1:5187/try?mode=live — no real account or provider')
+console.log('Local try-on looks fixture: http://127.0.0.1:5187/fitting — no real account or provider')

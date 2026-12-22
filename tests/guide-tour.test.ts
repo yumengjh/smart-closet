@@ -52,14 +52,14 @@ test('guide: bubble goes above the bottom dock and below the top bar', () => {
   assert.equal(placementFor({ top: 8, bottom: 48 }, 844), 'bottom')
 })
 
-test('guide: live try-on steps open /try?mode=live, the image steps leave it', () => {
+test('guide: live try-on steps open /fitting, the image steps open /try', () => {
   const step = (id: string) => TOUR_STEPS.find(s => s.id === id)!
-  assert.equal(needsNavigation(step('camera'), '/try', {}), true)
-  assert.equal(needsNavigation(step('camera'), '/try', { mode: 'live' }), false)
-  assert.equal(needsNavigation(step('make'), '/try', { mode: 'live' }), true)
-  assert.equal(needsNavigation(step('make'), '/try', {}), false)
-  assert.equal(needsNavigation(step('search'), '/today', {}), true)
-  assert.equal(needsNavigation(step('add'), '/anything', {}), false, 'dock steps stay on the current page')
+  assert.equal(needsNavigation(step('camera'), '/try'), true)
+  assert.equal(needsNavigation(step('camera'), '/fitting'), false)
+  assert.equal(needsNavigation(step('make'), '/fitting'), true)
+  assert.equal(needsNavigation(step('make'), '/try'), false)
+  assert.equal(needsNavigation(step('search'), '/today'), true)
+  assert.equal(needsNavigation(step('add'), '/anything'), false, 'dock steps stay on the current page')
 })
 
 test('guide: the wanted name follows the account setting', () => {

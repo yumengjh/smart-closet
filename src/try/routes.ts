@@ -3,6 +3,8 @@ import { OUTFIT_EFFECT_ID } from '../creation/steps.ts'
 
 export const TRY_PATH = '/try'
 export const ALBUM_PATH = '/try/album'
+/** 对镜试衣：挑衣服、打开镜头的入口。 */
+export const FITTING_PATH = '/fitting'
 // 与 vue-router 的 LocationQuery 同形，免得纯逻辑依赖路由库。
 type Query = Record<string, string | null | (string | null)[] | undefined>
 type Target = { path: string; query: Query }

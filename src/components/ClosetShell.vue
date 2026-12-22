@@ -89,7 +89,8 @@ const closetTheme = computed(() => ({
   token: antTokens(appearance.isDark ? 'dark' : 'light'),
   components: antComponentTokens(appearance.isDark ? 'dark' : 'light'),
 }))
-const tryonRoute = computed(() => route.path === '/try-on')
+// 对镜试衣与百变魔镜是同一套镜头界面。
+const tryonRoute = computed(() => ['/try-on', '/mirror'].includes(route.path))
 // 清新改版（docs/design/2026-11-04-清新改版：胶囊导航与衣架衣柜设计.md）：没有侧栏了，导航是底部悬浮胶囊，
 // 页面内容不再让出左侧宽度；--sidebar-w 置 0 让沿用它的浮层（翻页条等）回到正中。
 const frameStyle = { '--sidebar-w': '0px' }
@@ -118,7 +119,7 @@ const navItems: NavItem[] = [
   { path: '/settings', label: '我的', glyph: 'me', mobile: 40 },
 ]
 // 搭配、穿搭收藏和合集在衣柜页的标签里（ClosetTabs），胶囊上算“衣柜”。
-const ACTIVE_PREFIXES: Record<string, string[]> = { '/today': ['/today'], '/wardrobe': ['/wardrobe', '/garment', '/pending', '/review', '/batches', '/outfits', '/inspirations', '/collections'], '/try': ['/try', '/ootd', '/creation'], '/settings': ['/settings', '/help', '/admin', '/vip', '/trash', '/calendar'] }
+const ACTIVE_PREFIXES: Record<string, string[]> = { '/today': ['/today'], '/wardrobe': ['/wardrobe', '/garment', '/pending', '/review', '/batches', '/outfits', '/inspirations', '/collections'], '/try': ['/try', '/fitting', '/mirror', '/ootd', '/creation'], '/settings': ['/settings', '/help', '/admin', '/vip', '/trash', '/calendar'] }
 // Highlight the clicked destination immediately; on slow networks the route itself resolves later.
 const navPath = computed(() => pendingPath.value ?? route.path)
 function isNavActive(path: string) {
@@ -155,19 +156,6 @@ const navResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObser
 watch(mobileNav, (el, old) => { if (old) navResize?.unobserve(old); if (el) navResize?.observe(el) })
 onMounted(() => window.addEventListener('resize', placeIndicator))
 onUnmounted(() => { window.removeEventListener('resize', placeIndicator); navResize?.disconnect() })
-// The dock steps aside while reading down a long page and comes back on the way up (or near the top / bottom).
-const dockAway = ref(false)
-let lastScroll = window.scrollY
-function dockScroll() {
-  const y = window.scrollY, delta = y - lastScroll
-  lastScroll = y
-  const nearEnd = window.innerHeight + y > document.documentElement.scrollHeight - 80
-  if (y < 120 || nearEnd || delta < -8) dockAway.value = false
-  else if (delta > 12) dockAway.value = true
-}
-watch(() => route.path, () => { dockAway.value = false })
-onMounted(() => window.addEventListener('scroll', dockScroll, { passive: true }))
-onUnmounted(() => window.removeEventListener('scroll', dockScroll))
 // Route fade, in script rather than CSS classes: a reveal navigation (revealNavigate) swaps pages instantly inside a
 // View Transition, where no frame is rendered, so the fade must be skippable without touching the <Transition> itself.
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -307,7 +295,7 @@ async function signOut() {
           <GuestAuthSheet v-if="guestShown" /><GuestQuiet v-if="guestShown" />
         </main>
         <!-- 底部悬浮胶囊：所有宽度共用。桌面按 order 排，手机按 --mobile-order 排（＋ 在正中）。 -->
-        <nav ref="mobileNav" class="mobile-nav shell-dock" :class="{ away: dockAway }" aria-label="主导航">
+        <nav ref="mobileNav" class="mobile-nav shell-dock" aria-label="主导航">
           <RouterLink v-for="(item, index) in visibleNavItems" :key="item.path" :to="item.path" :class="{ active: isNavActive(item.path), pending: pendingPath === item.path }" :style="{ order: index * 10, '--mobile-order': closet.user?.mustChangePassword ? 0 : item.mobile }" :aria-current="isNavActive(item.path) ? 'page' : undefined" @pointerenter="prefetch(item.path)" @focus="prefetch(item.path)" @touchstart.passive="prefetch(item.path)">
             <NavGlyph :name="item.glyph" :active="isNavActive(item.path)" /><span>{{ item.label }}</span>
             <i v-if="item.path === '/wardrobe' && closet.pendingCount" :aria-label="`${closet.pendingCount} 件在整理`"></i>

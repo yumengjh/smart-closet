@@ -7,7 +7,7 @@ export const REASON_TEXT: Record<GuestReason, { title: string; text: string }> =
   ASSISTANT: { title: '问鱼搭', text: '注册后可以让鱼搭帮你找衣服、配一套、答疑。' },
   SEARCH: { title: '在你的衣柜里找', text: '注册后，一句话或一张图就能翻遍你的衣柜。' },
   RENDER: { title: '穿上看看', text: '注册后，存好的搭配可以生成你的上身图。' },
-  LIVE: { title: '镜头试穿', text: '注册后，打开摄像头就能实时换装。' },
+  LIVE: { title: '对镜试衣', text: '注册后，打开摄像头就能实时换装。' },
   SAVE: { title: '保存下来', text: '注册后，你的搭配和设置都会跟着账号走。' },
   SWAP: { title: '换一件', text: '注册后，一件不合适，可以一键换成你衣柜里更搭的。' },
   EXPLAIN: { title: '为什么这样搭', text: '注册后，每一套都能看到为什么这样搭。' },

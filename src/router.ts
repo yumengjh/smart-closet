@@ -17,6 +17,7 @@ export const router = createRouter({
     { path: '/today', component: () => import('./views/TodayPage.vue') },
     { path: '/vip', component: () => import('./views/VipPage.vue') },
     { path: '/try', component: () => import('./views/TryHubPage.vue') },
+    { path: '/fitting', component: () => import('./views/TryHubPage.vue') },
     { path: '/try/album', component: () => import('./views/TryAlbumPage.vue') },
     // 试穿与创作合并（server#271）：旧地址保留跳转。
     { path: '/creation', redirect: to => legacyCreation(to.query) },
@@ -36,6 +37,8 @@ export const router = createRouter({
     { path: '/outfits/workspace', component: () => import('./views/OutfitWorkspacePage.vue') },
     { path: '/outfits/:id', component: () => import('./views/OutfitWorkspacePage.vue') },
     { path: '/try-on', component: () => import('./views/TryOnPage.vue') },
+    // 百变魔镜（server 设计 2026-12-22）：全屏页面，自制控件。
+    { path: '/mirror', component: () => import('./views/MirrorPage.vue') },
     { path: '/help', component: () => import('./views/HelpPage.vue') },
     { path: '/feedback', component: () => import('./views/FeedbackPage.vue') },
     // 公告（server#321）：/notices 登记在埋点页面表里，详情 /notices/:id 是它的子页，不单独统计。
@@ -53,6 +56,8 @@ export const router = createRouter({
     { path: '/add', component: () => import('./views/AddGarmentPage.vue') },
     // 实验：扫一扫收衣服（不挂入口，见 views/GarmentScanLab.vue）。
     { path: '/lab/scan', component: () => import('./views/GarmentScanLab.vue') },
+    // 镜头玩法效果测试：只在本地开发时存在，正式构建不含这一页。
+    ...(import.meta.env.DEV ? [{ path: '/lab/plays', component: () => import('./views/MirrorPlaysLab.vue') }] : []),
     { path: '/garment/:id', component: () => import('./views/GarmentPage.vue') },
     { path: '/trash', component: () => import('./views/TrashPage.vue') },
     { path: '/inspirations', component: () => import('./views/InspirationsPage.vue') },

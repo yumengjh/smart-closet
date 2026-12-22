@@ -30,8 +30,8 @@ function openGarment() { if (props.selectable) { emit('toggle'); return }
   <article class="garment-card" :class="{ selected }" tabindex="0" :role="selectable ? 'checkbox' : 'link'" :aria-checked="selectable ? selected : undefined" :aria-label="selectable ? `选择${title}` : `打开${title}`" @keydown.enter="openGarment()" @click="openGarment()">
     <div class="card-image-wrap">
       <GarmentArt :garment="garment" />
-      <a-tooltip v-if="tryOnAccess?.enabled && !pending && !trashed && !selectable && (garment.status === 'ACTIVE' || garment.status === 'WANTED')" title="镜头试穿" :trigger="['hover', 'focus']">
-        <a-button class="card-tryon" shape="circle" :aria-label="`镜头试穿${title}`" @click.stop="router.push({ path: '/try-on', query: { garment: garment.id } })" @keydown.enter.stop><VideoCameraOutlined /></a-button>
+      <a-tooltip v-if="tryOnAccess?.enabled && !pending && !trashed && !selectable && (garment.status === 'ACTIVE' || garment.status === 'WANTED')" title="对镜试衣" :trigger="['hover', 'focus']">
+        <a-button class="card-tryon" shape="circle" :aria-label="`对镜试穿${title}`" @click.stop="router.push({ path: '/try-on', query: { garment: garment.id } })" @keydown.enter.stop><VideoCameraOutlined /></a-button>
       </a-tooltip>
       <a-tag v-if="queueLabel && !trashed" class="card-queue" :color="garment.taskStatus === 'QUEUED' ? 'default' : 'processing'" :aria-label="`图片${queueLabel}，展示图可能还不是最终结果`" :title="`图片${queueLabel}，展示图可能还不是最终结果`">{{ queueLabel }}</a-tag>
       <a-checkbox v-if="selectable" class="card-check" :checked="selected" tabindex="-1" @click.stop @change="emit('toggle')" />

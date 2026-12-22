@@ -25,7 +25,7 @@ export function useRealtimeOffer(cap: Ref<Capabilities | null>, tier: Readonly<R
   const notice = computed(() => {
     if (cap.value?.tiers?.length) return realtimeTierNotice(cap.value.tiers, tier.value)
     if (ready.value || !cap.value?.enabled) return ''
-    return remaining.value <= 0 && !cap.value.points?.paidSeconds ? '今日试穿时长已用完。' : '实时试穿暂时不可用。'
+    return remaining.value <= 0 && !cap.value.points?.paidSeconds ? '今日试穿时长已用完。' : '现在暂时不能试。'
   })
   const quote = computed(() => tier.value === 'PREMIUM' ? premiumQuote.value : billing.realtime)
   const price = computed(() => realtimePrice(quote.value))

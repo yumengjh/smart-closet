@@ -1,7 +1,7 @@
 // 原生应用里的路由决策（smart-closet-server 设计“原生应用：Capacitor 双端设计”五.2、五.3）。纯逻辑，不 import Capacitor。
 
 /** 底部导航的几个根页面与登录、首次体验：在这里按返回键退到后台，而不是在页面之间来回跳。 */
-export const ROOT_PATHS: readonly string[] = ['/today', '/wardrobe', '/try', '/settings', '/login', '/welcome']
+export const ROOT_PATHS: readonly string[] = ['/today', '/wardrobe', '/try', '/fitting', '/settings', '/login', '/welcome']
 
 export type BackAction = 'close-overlay' | 'back' | 'home' | 'minimize'
 

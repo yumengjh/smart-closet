@@ -36,7 +36,10 @@ import { probeNetwork, describeProbe, describeStream, saveData, sdkQualityLabel,
 import { apiUrl, thumbUrl } from '../services/urls'
 import { LOOK_TAB, SWIPE_TIP_KEY, addSelection, droppedHint, hasLook, initialPickerTab, liveSource, neighborLook, takeTemporary, toggleSelection, type SelectedChip, type SelectionChange } from '../tryon/selection'
 import { PoseHold, followable, matchScore, overlayBox } from '../tryon/pose/follow'
+import MIcon from '../mirror/MIcon.vue'
 import TryOnFollow from '../tryon/TryOnFollow.vue'
+import TryOnSwitch from '../tryon/TryOnSwitch.vue'
+import { useSwitching } from '../tryon/switching'
 import PoseFigure from '../ootd/PoseFigure.vue'
 import { platformRequest, type Pose, type PoseCatalog } from '../services/platform'
 import { track } from '../services/analytics'
@@ -98,6 +101,7 @@ const live = computed(() => !finished(lease.value))
 const queued = computed(() => lease.value?.state === 'QUEUED')
 const offered = computed(() => lease.value?.state === 'OFFERED')
 const generating = computed(() => frameReady.value && ['WAITING_FRAME', 'GENERATING'].includes(lease.value?.state || ''))
+const switching = useSwitching(() => camera?.video, generating), switchState = switching.state, switchStalled = switching.stalled, switchNow = switching.now
 const reclaiming = computed(() => live.value && (lease.value?.id === endingSessionId.value || ['STOPPING', 'UNKNOWN'].includes(lease.value?.state || '')))
 const visibleMedia = computed(() => media.value.filter(m => historyFilter.value === '全部' || m.type === (historyFilter.value === '照片' ? 'PHOTO' : 'VIDEO')))
 const remaining = computed(() => {
@@ -116,7 +120,7 @@ const status = computed(() => {
     case 'connecting': return lease.value ? `连接中 · ${waitSeconds.value} 秒` : '准备中'
     case 'live': case 'recording': return `试穿中 · ${duration(remaining.value)}`
     case 'stopping': return '正在结束'
-    default: return cap.value ? `今日剩余 ${duration(remaining.value)}` : '实时试穿'
+    default: return cap.value ? `今日剩余 ${duration(remaining.value)}` : '对镜试衣'
   }
 })
 /**
@@ -348,7 +352,7 @@ const moreOpen = ref(false)
 function fromMore(action: () => unknown) { moreOpen.value = false; void action() }
 function stillHere() { away.snooze(performance.now()); absence.value = { state: 'ok' } }
 const startHint = computed(() => {
-  if (!cap.value?.enabled) return '由管理员开通实时试穿，已有结果仍可在历史中查看。'
+  if (!cap.value?.enabled) return '由管理员开通对镜试衣，已有结果仍可在历史中查看。'
   if (preparing.value) return '正在核对这套搭配的成品图片，选好后不会自动开始计费。'
   if (busyPhase.value) return busyPhase.value
   if (generating.value && !selected.value.length) return '已取消全部衣物：画面仍是上一套，仍在计时。选新衣物会自动换上，不用了请结束试穿。'
@@ -494,10 +498,10 @@ function swipeLook(direction: 'next' | 'prev') {
   selected.value = [{ type: 'LOOK', id: next.id }]
   clearTimeout(rebuildTimer)
   if (generating.value) {
-    rebuildTimer = window.setTimeout(() => { void rebuild() }, 300)
+    rebuildSoon()
     if (!swipeTipShown && !readSwipeTip()) { swipeTipShown = true; saveSwipeTip(); message.info({ content: '换衣不会暂停计时', duration: 3 }) }
   } else prepared.value = null
-  message.info({ content: next.name, duration: 1.2, key: 'look-swipe' })
+  if (!generating.value) message.info({ content: next.name, duration: 1.2, key: 'look-swipe' })
 }
 function readSwipeTip() { try { return localStorage.getItem(SWIPE_TIP_KEY) === '1' } catch { return false } }
 function saveSwipeTip() { try { localStorage.setItem(SWIPE_TIP_KEY, '1') } catch { /* 只是提示，存不了就每次进页面最多说一次 */ } }
@@ -698,7 +702,7 @@ function endedMessage(state: Session) {
     case 'STARTUP_TIMEOUT': case 'FIRST_FRAME_TIMEOUT': return `${stage ? stageLabel[stage] : '实时连接'}超时，连接已结束。请先排查网络或稍后重试。`
     case 'LEASE_EXPIRED': return state.firstFrame ? '本次预留的试穿时长已用完，连接已结束。今日剩余时长可在顶部查看。' : '试穿授权已过期，连接已结束，请重新开始。'
     case 'CLIENT_HEARTBEAT_TIMEOUT': return heartbeatLost
-    case 'GLOBAL_DISABLED': case 'USER_DISABLED': case 'ACCESS_REVOKED': case 'ACCOUNT_DISABLED': return '实时试穿授权已停用，连接已结束。'
+    case 'GLOBAL_DISABLED': case 'USER_DISABLED': case 'ACCESS_REVOKED': case 'ACCOUNT_DISABLED': return '对镜试衣已停用，连接已结束。'
     case 'START_FAILED': case 'AUTHORIZATION_FAILED': return '实时服务连接失败，试穿已结束。请稍后重新开始。'
     default: return ''
   }
@@ -737,15 +741,26 @@ function background(event?: Event) {
   }
   void stop(true); stopPose(); void camera?.release(); cameraReady.value = false
 }
+/** 画面没跟着变时，把现在这一身再发一次。 */
+async function resend() {
+  const p = prepared.value, id = lease.value?.id
+  if (!generating.value || !camera || !p || preparing.value || switchState.value?.kind === 'sending') return
+  const turn = switching.begin(switchName())
+  try { await camera.change(p); switching.sent(turn) } catch (e) { switching.clear(turn); if (lease.value?.id === id && generating.value) fail(e) }
+}
+/** 点了马上有提示，不等 300 毫秒的合并。 */
+const switchName = () => selected.value.length === 1 && !chosenOutfit.value ? selectionName(selected.value[0]) : selectionTitle.value
+function rebuildSoon() { switching.begin(switchName()); rebuildTimer = window.setTimeout(() => { void rebuild() }, 300) }
 async function rebuild(allowLatest = false) {
   if (!generating.value || !camera || !lease.value) { prepared.value = null; return }
-  const before = prepared.value, id = lease.value.id
+  const before = prepared.value, id = lease.value.id, turn = switching.begin(switchName())
   try {
     const p = await uploaded(id, await build(allowLatest))
     if (lease.value?.id !== id || !generating.value) return
     if (lease.value.vendor === 'DECART') { await tryOnApi.reference(id, p); if (lease.value?.id === id && generating.value) { try { await camera.change(p) } catch (e) { await stop(true); throw e } applyPrepared(p) } }
     else { await camera.change(p); try { await tryOnApi.reference(id, p); applyPrepared(p) } catch (e) { if (before) await camera.change(before); throw e } }
-  } catch (e) { fail(e) }
+    switching.sent(turn)
+  } catch (e) { switching.clear(turn); fail(e) }
 }
 /** 精选与其他选择互斥：换下了什么就轻提示一句。 */
 function applyChange(change: SelectionChange) {
@@ -760,12 +775,12 @@ function toggle(item: Selection) {
   clearTimeout(rebuildTimer)
   if (generating.value) {
     // 全部取消时不结束试穿：画面保持上一套，提示仍在计时，等用户选新衣物或自己结束。
-    if (selected.value.length) rebuildTimer = window.setTimeout(() => { void rebuild() }, 300)
+    if (selected.value.length) rebuildSoon(); else switching.clear()
   } else prepared.value = null
 }
 function clearSelection() {
   if (busy.value || preparing.value || reclaiming.value || queued.value || offered.value || !selected.value.length) return
-  clearTimeout(rebuildTimer); error.value = ''; pendingOutfit.value = null; selectedOutfit.value = null; selected.value = []
+  clearTimeout(rebuildTimer); error.value = ''; pendingOutfit.value = null; selectedOutfit.value = null; selected.value = []; switching.clear()
   if (!generating.value) prepared.value = null
 }
 function setRole(id: string, role: string | undefined) {
@@ -773,7 +788,7 @@ function setRole(id: string, role: string | undefined) {
   selected.value = selected.value.map(s => s.id === id ? { ...s, role } : s)
   temporary.value = temporary.value.map(t => t.id === id ? { ...t, role } : t)
   clearTimeout(rebuildTimer)
-  if (generating.value) rebuildTimer = window.setTimeout(() => { void rebuild() }, 300)
+  if (generating.value) rebuildSoon()
   else prepared.value = null
 }
 async function closeCamera() {
@@ -785,7 +800,8 @@ async function closeCamera() {
 async function selectOutfit(id: string, allowLatest = false, initial = false) {
   if ((!initial && (busy.value || reclaiming.value)) || preparing.value || queued.value || offered.value) return
   preparing.value = true; selectingOutfit.value = id; pendingOutfit.value = id; error.value = ''
-  const before = prepared.value
+  const before = prepared.value, outfitName = outfits.value.find(o => o.id === id)?.name || '搭配'
+  const turn = generating.value ? switching.begin(outfitName) : 0
   try {
     let p = await tryOnApi.prepare([], id, allowLatest)
     if (disposed) return
@@ -798,8 +814,9 @@ async function selectOutfit(id: string, allowLatest = false, initial = false) {
     }
     const hadLook = hasLook(selected.value)
     applyPrepared(p); selectedOutfit.value = id; pendingOutfit.value = null
-    message.success(`${hadLook ? '已换下精选整套，' : ''}已选择「${outfits.value.find(o => o.id === id)?.name || '搭配'}」，共 ${p.items.length} 件。`)
-  } catch (e) { fail(e) } finally { preparing.value = false; selectingOutfit.value = null }
+    if (turn) switching.sent(turn)
+    else message.success(`${hadLook ? '已换下精选整套，' : ''}已选择「${outfitName}」，共 ${p.items.length} 件。`)
+  } catch (e) { fail(e) } finally { if (turn && switchState.value?.kind === 'sending') switching.clear(turn); preparing.value = false; selectingOutfit.value = null }
 }
 // 选图后就在本机开始缩小（§3.1），用户选穿戴位置时压缩已在进行；入柜流程仍交原文件。
 let shrinking: { file: File; job: Promise<Shrunk> } | undefined
@@ -1041,6 +1058,7 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
 
           <div class="tryon-viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="tryon-scan"></span></div>
           <TryOnGuide v-if="showGuide" :scope="scope" :parts="guideMarks" :ready="guideReady" :big="bigText" />
+          <TryOnSwitch :state="switchState" :stalled="switchStalled" :now="switchNow" @retry="resend" />
           <TryOnFollow v-if="followPose && cameraReady" :pose="followPose" :box="followBox" :mirrored="followMirror" :matched="followMatched" />
           <span v-if="revealing" class="tryon-sweep" :style="sweepStyle" aria-hidden="true"></span>
           <span v-if="flashKey" :key="flashKey" class="tryon-flash" aria-hidden="true"></span>
@@ -1054,7 +1072,7 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
               <a-spin v-if="loading" size="large" />
               <div v-else class="tryon-cover-body">
                 <span class="tryon-camera-symbol" aria-hidden="true"><CameraOutlined /></span>
-                <h2>{{ cap?.enabled ? '把衣柜穿在身上' : '实时试穿暂未开通' }}</h2>
+                <h2>{{ cap?.enabled ? '把衣柜穿在身上' : '对镜试衣还没有开通' }}</h2>
                 <ol v-if="cap?.enabled" class="tryon-cover-steps">
                   <li :class="{ done: selected.length > 0 }"><b>1</b>选衣物</li>
                   <li><b>2</b>相机预览 · 免费</li>
@@ -1083,13 +1101,13 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
               <Transition name="tryon-fade"><div v-if="timer" class="tryon-timer" :class="`is-${timer.tone}`" role="timer" :aria-label="timer.label"><span>{{ timer.text }}</span><b v-if="timer.fraction !== null" aria-hidden="true"><em :style="{ transform: `scaleX(${timer.fraction})` }"></em></b></div></Transition>
             </template>
             <div class="tryon-tools">
-              <a-button v-if="cameraReady && followPoses.length && !clean" type="text" class="camera-tool tryon-follow-tool" :class="{ on: followOpen }" :aria-pressed="followOpen" aria-label="跟着摆" @click="toggleFollow"><UserOutlined /><span v-if="!narrow || !timer">跟着摆</span></a-button>
-              <a-button v-if="showsResult" type="text" class="camera-tool" :aria-label="pipOpen ? '隐藏原画小窗' : '显示原画小窗'" :aria-pressed="pipOpen" @click="togglePip"><EyeOutlined v-if="pipOpen" /><EyeInvisibleOutlined v-else /></a-button>
-              <a-popover v-else-if="!narrow && !clean && (phase === 'preview' || phase === 'cover')" trigger="click" placement="bottomRight" title="画面比例" :get-popup-container="popupHost"><template #content><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /><p class="tryon-info-copy">拍全身用 9:16 或 3:4。切换免费，开始后固定。</p></template><a-button type="text" class="camera-tool tryon-aspect" :aria-label="`画面比例 ${aspect}`">{{ aspect }}</a-button></a-popover>
-              <a-tooltip v-if="cameraReady && !narrow && !clean" :title="live ? '结束试穿并关闭相机' : '关闭相机'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-label="live ? '结束试穿并关闭相机' : '关闭相机'" :disabled="busy || recordingBusy" @click="closeCamera"><PoweroffOutlined /></a-button></a-tooltip>
-              <a-tooltip v-if="cameraReady && !narrow && !clean" :title="fit === 'cover' ? '完整显示画面' : '铺满取景框'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-label="fit === 'cover' ? '完整显示画面' : '铺满取景框'" @click="toggleFit"><BorderOutlined v-if="fit === 'cover'" /><ColumnWidthOutlined v-else /></a-button></a-tooltip>
-              <a-button v-if="!narrow && cameraReady && !clean" type="text" class="camera-tool" :aria-label="fullscreen ? '退出全屏' : '全屏试穿'" @click="toggleFullscreen"><CompressOutlined v-if="fullscreen" /><ExpandOutlined v-else /></a-button>
-              <a-tooltip v-if="voiceSupported && !narrow && cameraReady" :title="voiceChosen ? '关闭语音提示' : '打开语音提示：站远了也能听到取景提示'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-pressed="voiceChosen" :aria-label="voiceChosen ? '关闭语音提示' : '打开语音提示'" @click="toggleVoice"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else /></a-button></a-tooltip>
+              <a-button v-if="cameraReady && followPoses.length && !clean" type="text" class="camera-tool tryon-follow-tool" :class="{ on: followOpen }" :aria-pressed="followOpen" aria-label="跟着摆" @click="toggleFollow"><UserOutlined /><small>跟着摆</small></a-button>
+              <a-button v-if="showsResult" type="text" class="camera-tool" :aria-label="pipOpen ? '隐藏原画小窗' : '显示原画小窗'" :aria-pressed="pipOpen" @click="togglePip"><EyeOutlined v-if="pipOpen" /><EyeInvisibleOutlined v-else /><small>{{ pipOpen ? '关小窗' : '开小窗' }}</small></a-button>
+              <a-popover v-else-if="!narrow && !clean && (phase === 'preview' || phase === 'cover')" trigger="click" placement="bottomRight" title="画面比例" :get-popup-container="popupHost"><template #content><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /><p class="tryon-info-copy">拍全身用 9:16 或 3:4。切换免费，开始后固定。</p></template><a-button type="text" class="camera-tool tryon-aspect" :aria-label="`画面比例 ${aspect}`"><MIcon name="ratio" :size="20" /><small>画面比例 {{ aspect }}</small></a-button></a-popover>
+              <a-button v-if="cameraReady && !narrow && !clean" type="text" class="camera-tool" :aria-label="live ? '结束试穿并关闭相机' : '关闭相机'" :disabled="busy || recordingBusy" @click="closeCamera"><PoweroffOutlined /><small>关相机</small></a-button>
+              <a-button v-if="cameraReady && !narrow && !clean" type="text" class="camera-tool" :aria-label="fit === 'cover' ? '完整显示画面' : '铺满取景框'" @click="toggleFit"><BorderOutlined v-if="fit === 'cover'" /><ColumnWidthOutlined v-else /><small>{{ fit === 'cover' ? '看完整' : '铺满' }}</small></a-button>
+              <a-button v-if="!narrow && cameraReady && !clean" type="text" class="camera-tool" :aria-label="fullscreen ? '退出全屏' : '全屏试穿'" @click="toggleFullscreen"><CompressOutlined v-if="fullscreen" /><ExpandOutlined v-else /><small>{{ fullscreen ? '退出全屏' : '全屏' }}</small></a-button>
+              <a-button v-if="voiceSupported && !narrow && cameraReady" type="text" class="camera-tool" :aria-pressed="voiceChosen" :aria-label="voiceChosen ? '关闭语音提示' : '打开语音提示'" @click="toggleVoice"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else /><small>语音</small></a-button>
               <a-popover title="连接状态" trigger="click" placement="bottomRight" :get-popup-container="popupHost">
                 <template #content>
                   <div class="tryon-health">
@@ -1110,17 +1128,17 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
                     <a-button size="small" :loading="probing" @click="checkNetwork(true)">重新检测网络</a-button>
                   </div>
                 </template>
-                <a-button type="text" class="camera-tool tryon-health-tool" :class="`is-${healthLevel}`" :aria-label="`连接状态：${networkText}`"><WifiOutlined /><i v-if="poseStatus?.state === 'loading'" class="tryon-health-dot" aria-hidden="true"></i></a-button>
+                <a-button type="text" class="camera-tool tryon-health-tool" :class="`is-${healthLevel}`" :aria-label="`连接状态：${networkText}`"><WifiOutlined /><i v-if="poseStatus?.state === 'loading'" class="tryon-health-dot" aria-hidden="true"></i><small>网络</small></a-button>
               </a-popover>
-              <a-tooltip :title="clean ? '显示全部界面' : '隐藏多余界面'" placement="bottom" :get-popup-container="popupHost"><a-button type="text" class="camera-tool" :aria-pressed="clean" :aria-label="clean ? '显示全部界面' : '隐藏多余界面'" @click="toggleClean"><LayoutOutlined v-if="clean" /><ClearOutlined v-else /></a-button></a-tooltip>
+              <a-button type="text" class="camera-tool" :aria-pressed="clean" :aria-label="clean ? '显示全部界面' : '隐藏多余界面'" @click="toggleClean"><LayoutOutlined v-if="clean" /><ClearOutlined v-else /><small>{{ clean ? '显示界面' : '隐藏界面' }}</small></a-button>
               <a-popover v-if="narrow && !clean" v-model:open="moreOpen" trigger="click" placement="bottomRight" title="更多" :get-popup-container="popupHost"><template #content><div class="tryon-more">
                 <div v-if="phase === 'preview' || phase === 'cover'" class="tryon-more-aspect"><span>画面比例</span><a-segmented :value="aspect" :options="aspectOptions" @change="changeAspect" /></div>
                 <a-button v-if="voiceSupported" block :aria-pressed="voiceChosen" @click="fromMore(toggleVoice)"><SoundFilled v-if="voiceChosen" /><SoundOutlined v-else />{{ voiceChosen ? '关闭语音提示' : '打开语音提示' }}</a-button>
                 <a-button v-if="cameraReady" block @click="fromMore(toggleFit)"><BorderOutlined v-if="fit === 'cover'" /><ColumnWidthOutlined v-else />{{ fit === 'cover' ? '完整显示画面' : '铺满取景框' }}</a-button>
                 <a-button v-if="cameraReady" block :disabled="busy || recordingBusy" @click="fromMore(closeCamera)"><PoweroffOutlined />{{ live ? '结束试穿并关闭相机' : '关闭相机' }}</a-button>
                 <p class="tryon-info-copy">打开相机只做本地预览。点击开始后，画面和参考图会发送给试穿服务。{{ timingNotice }}切后台会结束试穿。点小窗互换主画面，拖动可换位置；左右滑动切换拍照和录像（试精选时换一套），双击切换铺满。</p>
-              </div></template><a-button type="text" class="camera-tool" aria-label="更多设置与说明"><EllipsisOutlined /></a-button></a-popover>
-              <a-popover v-if="!narrow && !clean" title="试穿与拍摄说明" placement="bottomRight" :get-popup-container="popupHost"><template #content><p class="tryon-info-copy">打开相机只做本地预览。点击开始后，画面和参考图会发送给试穿服务。{{ timingNotice }}录像声音仅用于本地混录。切后台会结束试穿，未上传的最后片段可能丢失。</p><p class="tryon-info-copy">点小窗互换主画面，拖动可换位置；左右滑动切换拍照和录像（试精选时换一套），手机上双击切换铺满。无论看哪个画面，保存的都是试穿效果。</p></template><a-button type="text" class="camera-tool" aria-label="查看试穿说明"><InfoCircleOutlined /></a-button></a-popover>
+              </div></template><a-button type="text" class="camera-tool" aria-label="更多设置与说明"><EllipsisOutlined /><small>更多</small></a-button></a-popover>
+              <a-popover v-if="!narrow && !clean" title="试穿与拍摄说明" placement="bottomRight" :get-popup-container="popupHost"><template #content><p class="tryon-info-copy">打开相机只做本地预览。点击开始后，画面和参考图会发送给试穿服务。{{ timingNotice }}录像声音仅用于本地混录。切后台会结束试穿，未上传的最后片段可能丢失。</p><p class="tryon-info-copy">点小窗互换主画面，拖动可换位置；左右滑动切换拍照和录像（试精选时换一套），手机上双击切换铺满。无论看哪个画面，保存的都是试穿效果。</p></template><a-button type="text" class="camera-tool" aria-label="查看试穿说明"><InfoCircleOutlined /><small>说明</small></a-button></a-popover>
             </div>
           </header>
 
@@ -1170,9 +1188,9 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
                 <Transition name="tryon-fade"><a-button v-if="showsResult || phase === 'offered'" class="tryon-end" danger @click="stop()">{{ phase === 'offered' ? '放弃' : '结束试穿' }}</a-button></Transition>
               </div>
               <div class="tryon-mode"><a-segmented v-model:value="captureMode" :options="['拍照','录像']" :disabled="recording || recordingBusy" /></div>
-              <div ref="historySlot" class="tryon-slot-history"><a-button :key="bumpKey" class="tryon-history-thumb" :class="{ bump: bumpKey }" aria-label="查看拍摄历史" @click="openHistory"><img v-image-loading v-if="captureImage" :src="mediaUrl(captureImage.url)" alt="最近拍摄的试穿照片" /><PictureOutlined v-else /></a-button></div>
+              <div ref="historySlot" class="tryon-slot-history"><a-button :key="bumpKey" class="tryon-history-thumb" :class="{ bump: bumpKey }" aria-label="查看拍摄历史" @click="openHistory"><img v-image-loading v-if="captureImage" :src="mediaUrl(captureImage.url)" alt="最近拍摄的试穿照片" /><PictureOutlined v-else /></a-button><small class="tryon-slot-label">我拍的</small></div>
               <TryOnShutter class="tryon-slot-shutter" :ready="guideReady && intent === 'start'" :intent="intent" :label="shutterLabel" :text="shutterText" :progress="shutterProgress" :busy="recordingBusy || busy && intent === 'open' || intent === 'start' && busy" @press="pressShutter" />
-              <div class="tryon-slot-flip"><a-button class="tryon-flip" shape="circle" :disabled="recording || recordingBusy || busy || !cameraReady" aria-label="切换前后摄像头" @click="switchCamera"><SwapOutlined /></a-button></div>
+              <div class="tryon-slot-flip"><a-button class="tryon-flip" shape="circle" :disabled="recording || recordingBusy || busy || !cameraReady" aria-label="切换前后摄像头" @click="switchCamera"><SwapOutlined /></a-button><small class="tryon-slot-label">翻转</small></div>
             </div>
           </div>
         </div>
@@ -1206,404 +1224,5 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
   </section>
 </template>
 
-<style scoped>
-/* 舞台：顶满外壳留下的整块区域（外壳在试穿页隐藏顶栏和导航胶囊），控件和衣物栏都浮在舞台内，全屏时不丢。 */
-.tryon-page {
-  --ease-out: cubic-bezier(.22, 1, .36, 1);
-  /* 清新改版：试穿页隐藏底部导航胶囊（shell/dock.css），取景框占满；左上角“返回衣柜”离开。 */
-  --tryon-reserve: 0px;
-  height: calc(100dvh - var(--tryon-reserve));
-  min-height: 460px;
-  touch-action: manipulation;
-}
-.tryon-body { height: 100%; min-height: 0; }
-.tryon-body:fullscreen { background: #000; }
-.tryon-stage-area { position: relative; height: 100%; min-width: 0; min-height: 0; }
-/* 画面上的控件用一组变量着色：相机画面上是白字与毛玻璃，未开相机的浅色封面上换成站点墨色。 */
-.tryon-stage {
-  --cam-fg: #fff;
-  --cam-soft: #ffffffd9;
-  --cam-glass: #ffffff26;
-  --cam-glass-hover: #ffffff40;
-  --cam-edge: #ffffffb3;
-  --cam-pill: #10171499;
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: #000;
-  isolation: isolate;
-}
-.tryon-stage.is-cover {
-  --cam-fg: var(--ink);
-  --cam-soft: var(--muted-strong);
-  --cam-glass: var(--surface-alt);
-  --cam-glass-hover: var(--selection-bg);
-  --cam-edge: var(--line);
-  --cam-pill: var(--surface-alt);
-  background: var(--paper);
-}
-.tryon-video-host { position: absolute; inset: 0; z-index: 0; isolation: isolate; }
-.camera-on .tryon-video-host { animation: tryon-lens-open .9s var(--ease-out); }
-.is-flipping .tryon-video-host { animation: tryon-flip .42s ease-in-out; }
-.tryon-gesture { position: absolute; inset: 0; z-index: 4; touch-action: none; }
-.tryon-freeze { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: contain; animation: tryon-fade-out .55s ease forwards; }
-.fit-cover .tryon-freeze { object-fit: cover; }
-
-/* 两路画面：原画先占满，首帧到达后飞进小窗，露出下方的试穿画面。 */
-.tryon-video-host :deep(.tryon-local),
-.tryon-video-host :deep(.tryon-remote) {
-  position: absolute !important;
-  inset: auto !important;
-  left: 0 !important;
-  top: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  overflow: hidden;
-  transition: left .72s var(--ease-out), top .72s var(--ease-out), width .72s var(--ease-out), height .72s var(--ease-out), border-radius .72s var(--ease-out), box-shadow .72s ease, opacity .3s ease, transform .3s ease, filter .5s ease;
-}
-.tryon-video-host :deep(.tryon-local) { z-index: 3; }
-.tryon-video-host :deep(.tryon-remote) { z-index: 1; visibility: hidden; }
-.tryon-video-host.has-result :deep(.tryon-remote) { visibility: visible; }
-.tryon-video-host :deep(video) { object-fit: contain !important; }
-.fit-cover .tryon-video-host :deep(video) { object-fit: cover !important; }
-
-.is-working .tryon-video-host :deep(.tryon-local) { filter: saturate(.7) brightness(.82); }
-.is-revealing .tryon-video-host :deep(.tryon-remote) { animation: tryon-develop 1.1s var(--ease-out); }
-
-.is-pip:not(.is-swapped) .tryon-video-host :deep(.tryon-local),
-.is-pip.is-swapped .tryon-video-host :deep(.tryon-remote) {
-  left: var(--pip-x) !important;
-  top: var(--pip-y) !important;
-  width: var(--pip-w) !important;
-  height: var(--pip-h) !important;
-  z-index: 5;
-  border-radius: 14px;
-  box-shadow: 0 0 0 2px #ffffffd9, 0 10px 28px #0007;
-}
-.is-pip:not(.is-swapped) .tryon-video-host :deep(.tryon-local video),
-.is-pip.is-swapped .tryon-video-host :deep(.tryon-remote video) { object-fit: cover !important; }
-.is-pip.is-swapped .tryon-video-host :deep(.tryon-local) { z-index: 1; }
-.is-pip.pip-off .tryon-video-host :deep(.tryon-local) { opacity: 0; transform: scale(.6); }
-.is-dragging .tryon-video-host :deep(.tryon-local),
-.is-dragging .tryon-video-host :deep(.tryon-remote) { transition: none; }
-
-.tryon-pip-hit.ant-btn {
-  position: absolute;
-  left: var(--pip-x);
-  top: var(--pip-y);
-  z-index: 6;
-  width: var(--pip-w);
-  height: var(--pip-h);
-  padding: 0;
-  background: transparent;
-  border-radius: 14px;
-  cursor: grab;
-  touch-action: none;
-  animation: tryon-fade-in .4s ease .45s backwards;
-  transition: left .72s var(--ease-out), top .72s var(--ease-out), width .72s var(--ease-out), height .72s var(--ease-out);
-}
-.tryon-pip-hit.ant-btn:hover { background: transparent; }
-.tryon-pip-hit.ant-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.is-dragging .tryon-pip-hit.ant-btn { transition: none; cursor: grabbing; }
-.tryon-pip-tag { position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.4; color: #fff; background: #0009; border-radius: 6px; }
-
-/* 取景框与连接扫描：只在连接和排队时出现。 */
-.tryon-viewfinder { position: absolute; inset: 12% 9% 30%; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .4s ease; }
-.is-working .tryon-viewfinder { opacity: 1; }
-.tryon-viewfinder i { position: absolute; width: 26px; height: 26px; border: 2px solid #ffffffd9; }
-.tryon-viewfinder i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 8px 0 0; }
-.tryon-viewfinder i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
-.tryon-viewfinder i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
-.tryon-viewfinder i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 8px; }
-.tryon-scan { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, #9fe8c300, #9fe8c3, #9fe8c300); box-shadow: 0 0 18px 4px #9fe8c366; animation: tryon-scan 2.2s ease-in-out infinite alternate; }
-.tryon-sweep { position: absolute; left: 0; right: 0; top: var(--sweep-top, 0px); height: var(--sweep-height, 100%); z-index: 4; pointer-events: none; }
-.tryon-sweep::before { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 2px; background: linear-gradient(90deg, #9fe8c300, #fff 30%, #fff 70%, #9fe8c300); box-shadow: 0 0 22px 6px #9fe8c380; animation: tryon-wear 1.1s var(--ease-out) forwards; }
-.tryon-sweep::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #9fe8c300, #9fe8c32e 90%, #9fe8c300); transform-origin: top; animation: tryon-wear-tint 1.1s var(--ease-out) forwards; }
-.tryon-flash { position: absolute; inset: 0; z-index: 7; pointer-events: none; background: #fff; opacity: 0; animation: tryon-flash .32s ease-out; }
-.tryon-fly { position: absolute; left: 50%; top: 50%; z-index: 8; width: 46%; max-height: 60%; object-fit: contain; pointer-events: none; border: 3px solid #fff; border-radius: 10px; transform: translate(-50%, -50%); animation: tryon-fly .68s var(--ease-out) .1s forwards; }
-
-/* 封面：未开相机时用站点浅色底与细取景角，不再铺深绿渐变。 */
-.tryon-stage-cover { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; padding: 72px 28px 132px; color: var(--ink); text-align: center; background: var(--paper); }
-.tryon-cover-frame { position: absolute; inset: 72px max(24px, 6%) 112px; pointer-events: none; }
-.tryon-cover-frame i { position: absolute; width: 28px; height: 28px; border: 1.5px solid var(--line); }
-.tryon-cover-frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 10px 0 0; }
-.tryon-cover-frame i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
-.tryon-cover-frame i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
-.tryon-cover-frame i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px; }
-.tryon-cover-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; }
-.tryon-tier-picker { display: grid; justify-items: center; gap: 8px; max-width: 100%; text-align: center; }
-.tryon-tier-picker :deep(.ant-radio-group) { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.tryon-tier-picker :deep(.ant-radio-button-wrapper) { border-radius: 4px; border-inline-start-width: 1px; }
-.tryon-tier-picker :deep(.ant-radio-button-wrapper::before) { display: none; }
-.tryon-camera-symbol { display: grid; place-items: center; width: 64px; height: 64px; font-size: 26px; color: var(--accent); background: var(--accent-soft); border-radius: 50%; }
-.tryon-stage-cover h2 { margin: 6px 0 0; font-size: 22px; font-weight: 600; letter-spacing: .02em; }
-.tryon-stage-cover p { max-width: 32ch; margin: 0; line-height: 1.8; color: var(--muted-strong); }
-.tryon-cover-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 0; padding: 0; font-size: 13px; color: var(--muted-strong); list-style: none; }
-.tryon-cover-steps li { display: flex; align-items: center; gap: 6px; }
-.tryon-cover-steps b { display: grid; place-items: center; width: 18px; height: 18px; font-size: 11px; font-weight: 600; color: var(--muted-strong); background: var(--surface-alt); border: 1px solid var(--line); border-radius: 50%; }
-.tryon-cover-steps .done { color: var(--accent); }
-.tryon-cover-steps .done b { color: #fff; background: var(--accent); border-color: var(--accent); }
-.tryon-cover-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
-.tryon-cover-actions .ant-btn { min-height: 44px; padding-inline: 22px; }
-.is-cover .tryon-slot-history { visibility: hidden; }
-
-/* 桌面衣物栏：贴舞台左侧，避开顶栏与底部快门。 */
-.tryon-rail-slot { position: absolute; left: 16px; top: 68px; bottom: 116px; z-index: 11; display: flex; align-items: flex-start; pointer-events: none; }
-.tryon-rail-slot > * { pointer-events: auto; }
-
-/* 顶栏 */
-.tryon-topbar { position: absolute; left: 0; right: 0; top: 0; z-index: 10; display: flex; align-items: center; gap: 6px; padding: 10px 10px 24px; pointer-events: none; background: linear-gradient(180deg, #0009, #0000); }
-.tryon-topbar > *, .tryon-tools > * { pointer-events: auto; }
-.tryon-tools { display: flex; align-items: center; margin-left: auto; }
-.camera-tool.ant-btn { flex: none; width: 44px; height: 44px; padding: 0; font-size: 19px; color: var(--cam-fg); }
-.camera-tool.ant-btn:hover, .camera-tool.ant-btn:focus-visible { color: var(--cam-fg); background: var(--cam-glass); }
-.tryon-aspect.ant-btn { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tryon-status { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 12px; font-size: 12px; line-height: 1.5; color: var(--cam-fg); font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--cam-pill); border-radius: 20px; backdrop-filter: blur(10px); }
-.tryon-status span { overflow: hidden; text-overflow: ellipsis; }
-.tryon-status i { flex: none; width: 7px; height: 7px; background: var(--muted-subtle); border-radius: 50%; transition: background .3s ease; }
-.tryon-status.live i { background: #7fe3a6; animation: tryon-pulse 1.6s ease-in-out infinite; }
-.tryon-status.waiting i { background: #f2d28b; animation: tryon-pulse 1s ease-in-out infinite; }
-/* 手机状态灯：颜色即状态，文字点开看。 */
-.tryon-light.camera-tool.ant-btn { display: inline-grid; place-items: center; width: 26px; margin-left: -6px; }
-.tryon-light i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #ffffffeb; box-shadow: 0 0 0 2px #ffffff1f; transition: background .3s ease, box-shadow .3s ease; }
-.tryon-light.is-off i { background: transparent; box-shadow: inset 0 0 0 2px #ffffff99; }
-.tryon-light.is-wait i { background: #f5c451; box-shadow: 0 0 0 2px #f5c45133; animation: tryon-pulse 1s ease-in-out infinite; }
-.tryon-light.is-live i { background: #5fe08f; box-shadow: 0 0 0 2px #5fe08f33, 0 0 6px #5fe08f99; animation: tryon-breathe 2.4s ease-in-out infinite; }
-.tryon-light.is-rec i { background: #ff4d4f; box-shadow: 0 0 0 2px #ff4d4f33, 0 0 6px #ff4d4f99; animation: tryon-pulse 1.2s ease-in-out infinite; }
-.tryon-light.is-error i { background: #ff4d4f; box-shadow: 0 0 0 2px #ff4d4f33; }
-.tryon-light.is-stopping i { background: #ffffff8c; animation: tryon-pulse .8s ease-in-out infinite; }
-@keyframes tryon-breathe { 50% { box-shadow: 0 0 0 3px #5fe08f1f, 0 0 9px #5fe08fcc; } }
-/* 手机计时：紧跟状态灯排在左侧（不再绝对居中，避免压住右侧工具），下方细条是本次预留时长的剩余比例。 */
-.tryon-timer { display: flex; flex: none; flex-direction: column; align-items: center; gap: 2px; min-width: 62px; padding: 4px 10px 5px; color: #fff; background: #0000006b; border-radius: 12px; backdrop-filter: blur(10px); pointer-events: none; }
-.tryon-timer span { font-size: 16px; font-weight: 600; line-height: 1.1; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
-.tryon-timer b { display: block; width: 100%; height: 2px; overflow: hidden; background: #ffffff33; border-radius: 1px; }
-.tryon-timer em { display: block; height: 100%; background: currentColor; transform-origin: left center; transition: transform .5s linear; }
-.tryon-timer.is-ok { color: #fff; }
-.tryon-timer.is-ok em { background: #5fe08f; }
-.tryon-timer.is-low { color: #f5c451; }
-.tryon-timer.is-urgent { color: #ff6b6b; animation: tryon-pulse 1s ease-in-out infinite; }
-.tryon-timer.is-wait { color: #f5c451; }
-.tryon-timer.is-wait span { font-size: 14px; }
-@media (max-width: 380px) { .tryon-tools .camera-tool.ant-btn { width: 38px; font-size: 18px; } }
-/* 跟着摆：图标加文字的工具按钮；底部一排动作缩略图，选中的描边。 */
-.tryon-tools .tryon-follow-tool.ant-btn { display: inline-flex; gap: 4px; align-items: center; width: auto; padding: 0 10px; font-size: 13px; }
-.tryon-follow-tool.ant-btn .anticon { font-size: 16px; }
-.tryon-follow-tool.on.ant-btn { color: #9fe8c3; background: var(--cam-glass); }
-.tryon-follow-strip { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; }
-.tryon-follow-strip small { font-size: 11px; color: var(--cam-soft); text-shadow: 0 1px 4px #0009; }
-.tryon-follow-row { display: flex; gap: 8px; max-width: 100%; padding: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
-.tryon-follow-row::-webkit-scrollbar { display: none; }
-.tryon-follow-item.ant-btn { display: flex; flex: 0 0 60px; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 0; color: var(--cam-fg); scroll-snap-align: start; }
-.tryon-follow-item.ant-btn:hover { color: var(--cam-fg); background: none; }
-.tryon-follow-thumb { display: block; width: 48px; height: 64px; overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 1px #ffffff33; }
-.tryon-follow-item.on .tryon-follow-thumb { box-shadow: 0 0 0 2px #9fe8c3; }
-.tryon-follow-item b { max-width: 60px; overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 4px #0009; }
-@media (prefers-reduced-motion: reduce) { .tryon-light i, .tryon-timer { animation: none !important; } }
-.tryon-recording-status { position: absolute; left: 12px; top: 66px; z-index: 10; padding: 6px 10px; font-size: 12px; color: #ffd9d2; font-variant-numeric: tabular-nums; background: #261511cc; border-radius: 8px; }
-.tryon-recording-status i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: #ff5a4e; border-radius: 50%; animation: tryon-pulse 1s ease-in-out infinite; }
-.tryon-recording-status small { display: block; margin-top: 2px; font-size: 11px; color: #f6d9d1; }
-
-/* 底部控件 */
-.tryon-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 36px 20px 14px; background: linear-gradient(0deg, #000a, #0000); pointer-events: none; }
-.tryon-dock.is-loading { visibility: hidden; }
-/* 桌面右下角是助手表情球，切镜头按钮让开它。 */
-@media (min-width: 768px) { .tryon-dock { padding-right: 92px; } }
-.tryon-dock :is(.ant-btn, .ant-segmented, .ant-alert) { pointer-events: auto; }
-.tryon-notice-area { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 20px; }
-.tryon-notice { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: min(100%, 420px); padding: 10px 14px; color: #fff; text-align: center; background: #101714c7; border-radius: 12px; backdrop-filter: blur(12px); pointer-events: auto; }
-.tryon-notice strong { font-size: 14px; font-weight: 500; }
-.tryon-notice small { font-size: 12px; line-height: 1.6; color: #d7e3dc; }
-.tryon-notice p { margin: 0; font-size: 13px; line-height: 1.6; }
-.tryon-notice.is-error { color: #5e3a0c; background: #fff7e8; }
-.tryon-notice.is-offer strong { font-size: 16px; color: #9fe8c3; }
-.tryon-steps { display: flex; gap: 14px; margin: 2px 0; padding: 0; list-style: none; }
-.tryon-steps li { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #ffffff80; transition: color .3s ease; }
-.tryon-steps i { width: 7px; height: 7px; background: #ffffff4d; border-radius: 50%; transition: background .3s ease, transform .3s var(--ease-out); }
-.tryon-steps .done { color: #d7e3dc; }
-.tryon-steps .done i { background: #9fe8c3; }
-.tryon-steps .current { color: #fff; }
-.tryon-steps .current i { background: #fff; transform: scale(1.35); animation: tryon-pulse 1s ease-in-out infinite; }
-.tryon-start-hint { max-width: 56ch; margin: 0; font-size: 12px; line-height: 1.6; color: var(--cam-soft); text-align: center; text-shadow: 0 1px 4px #0009; }
-.is-cover .tryon-start-hint { text-shadow: none; }
-.is-cover .tryon-topbar, .is-cover .tryon-dock { background: none; }
-.tryon-start-hint.active { color: #bff0d5; }
-.tryon-pose-check { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 13px; color: #fff; background: #101714b3; border-radius: 16px; backdrop-filter: blur(10px); }
-.tryon-pose-check.is-ready :deep(.anticon) { color: #7fe3a6; }
-.tryon-pose-check.is-adjust :deep(.anticon) { color: #f2d28b; }
-.tryon-pose-check.is-tip :deep(.anticon) { color: #ffffffb3; }
-.tryon-pose-check.is-ready { box-shadow: 0 0 0 1px #9fe8c366; }
-/* 站远了画面中央已有大字，底部这行只留给读屏，避免两处同时抢眼。 */
-.tryon-pose-check.is-far { opacity: 0; }
-.tryon-notice.is-away strong { color: #f2d28b; }
-
-.tryon-controls { pointer-events: auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto minmax(0, 1fr) auto; grid-template-areas: "hist mode . shut . flip"; align-items: center; gap: 14px; }
-.tryon-selection-row { display: contents; }
-.tryon-current.ant-btn { display: none; }
-.tryon-end.ant-btn { grid-column: 5; justify-self: end; min-height: 40px; border-radius: 20px; }
-.tryon-mode { grid-area: mode; justify-self: center; }
-.tryon-slot-history { grid-area: hist; }
-.tryon-slot-shutter { grid-area: shut; justify-self: center; }
-.tryon-slot-flip { grid-area: flip; justify-self: end; }
-.tryon-mode :deep(.ant-segmented) { padding: 0; color: #ffffffb3; background: transparent; }
-.tryon-mode :deep(.ant-segmented-thumb), .tryon-mode :deep(.ant-segmented-item-selected) { color: #17211c; background: #fffffff0; }
-.tryon-mode :deep(.ant-segmented-item:hover:not(.ant-segmented-item-selected)) { color: #fff; }
-.tryon-mode :deep(.ant-segmented-item-label) { min-height: 30px; padding-inline: 14px; font-size: 13px; line-height: 30px; }
-.tryon-mode :deep(.ant-segmented-item-disabled) { color: #ffffff66; }
-.tryon-history-thumb.ant-btn { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; overflow: hidden; font-size: 20px; color: var(--cam-fg); background: var(--cam-glass); border: 2px solid var(--cam-edge); border-radius: 12px; }
-.tryon-history-thumb.ant-btn:hover { color: var(--cam-fg); background: var(--cam-glass-hover); border-color: var(--cam-fg); }
-.tryon-history-thumb.bump { animation: tryon-bump .38s var(--ease-out); }
-.tryon-history-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.tryon-flip.ant-btn { width: 52px; height: 52px; font-size: 20px; color: #fff; background: #ffffff26; border: 0; transition: transform .35s var(--ease-out), background .2s ease; }
-.tryon-flip.ant-btn:not(:disabled):hover { color: #fff; background: #ffffff40; }
-.tryon-flip.ant-btn:not(:disabled):active { transform: rotate(180deg); }
-.tryon-flip.ant-btn:disabled { color: #ffffff59; background: #ffffff14; }
-.phase-cover .tryon-mode, .phase-cover .tryon-slot-shutter, .phase-cover .tryon-slot-flip,
-.phase-off .tryon-mode, .phase-off .tryon-slot-shutter, .phase-off .tryon-slot-flip { visibility: hidden; }
-.tryon-recording-error { width: min(100%, 420px); }
-
-.tryon-info-copy { max-width: 30ch; margin: 8px 0 0; font-size: 13px; line-height: 1.8; }
-.tryon-more { display: flex; flex-direction: column; gap: 8px; width: min(280px, 72vw); }
-.tryon-more .ant-btn { display: flex; align-items: center; gap: 8px; text-align: left; }
-.tryon-more-aspect { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted-strong); }
-.tryon-more .tryon-info-copy { max-width: none; font-size: 12px; color: var(--muted-strong); }
-.tryon-clear.ant-btn { display: none; }
-/* 简洁模式：只留快门、结束、拍摄状态和必要的警告。 */
-.is-clean .tryon-rail-slot, .is-clean .tryon-start-hint, .is-clean .tryon-pose-check, .is-clean .tryon-mode,
-.is-clean .tryon-current.ant-btn, .is-clean .tryon-clear.ant-btn, .is-clean .tryon-slot-history { display: none !important; }
-.is-clean.phase-preview .tryon-status, .is-clean.phase-cover .tryon-status, .is-clean.phase-off .tryon-status { display: none; }
-.is-clean .tryon-viewfinder { opacity: 0; }
-.is-clean .tryon-follow-strip { display: none; }
-.tryon-health { display: flex; flex-direction: column; gap: 6px; max-width: min(300px, calc(100vw - 44px)); }
-.tryon-health > p { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; margin: 0; font-size: 13px; line-height: 1.7; font-variant-numeric: tabular-nums; }
-.tryon-health > p.tryon-info-copy { display: block; margin-bottom: 4px; color: var(--muted-strong); }
-.tryon-health > .ant-btn { align-self: flex-start; }
-.tryon-health-tool { position: relative; }
-.tryon-health-tool.is-good { color: #52c41a; }
-.tryon-health-tool.is-fair { color: #faad14; }
-.tryon-health-tool.is-poor, .tryon-health-tool.is-offline { color: #ff4d4f; }
-.tryon-health-dot { position: absolute; top: 7px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent, #1677ff); animation: tryon-health-pulse 1.2s ease-in-out infinite; }
-@keyframes tryon-health-pulse { 50% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .tryon-health-dot { animation: none; } }
-
-/* 抽屉与历史（内容沿用） */
-.tryon-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-bottom: env(safe-area-inset-bottom); font-size: 13px; color: var(--muted-strong); }
-.tryon-paid-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; font-size: 13px; color: var(--accent); }
-.tryon-history-item { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 16px; padding: 20px 0; border-bottom: 1px solid var(--line); }
-.tryon-history-item > img { width: 140px; max-height: 200px; object-fit: contain; background: var(--surface-alt); border-radius: 8px; }
-.tryon-history-item p { margin: 8px 0; font-size: 12px; line-height: 1.7; color: var(--muted-strong); }
-.tryon-history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.tryon-pending-media { padding: 16px; font-size: 12px; color: var(--muted-strong); background: var(--surface-alt); }
-.tryon-import { display: flex; flex-direction: column; gap: 14px; }
-.tryon-import-thumb { align-self: center; width: 112px; height: 112px; object-fit: contain; border-radius: 12px; background: var(--surface-alt); }
-.tryon-import-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.tryon-import-card.ant-btn { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; height: auto; min-height: 104px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: none; text-align: left; white-space: normal; }
-.tryon-import-card.ant-btn b { font-size: 15px; font-weight: 600; line-height: 1.4; }
-.tryon-import-card.ant-btn small { font-size: 12px; line-height: 1.6; color: var(--muted-strong); }
-html .tryon-import-card.ant-btn:not(:disabled):hover, .tryon-import-card.ant-btn:focus-visible { border-color: var(--ink); color: var(--ink); background: var(--surface); }
-.tryon-import-card.is-busy.ant-btn { border-color: var(--ink); background: var(--surface); color: var(--ink); cursor: progress; }
-.tryon-import-card.is-busy.ant-btn small { color: var(--ink); }
-.tryon-import-error { margin: 0; font-size: 13px; color: var(--danger); }
-.tryon-import-where { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted-strong); }
-.tryon-import-role { width: 100%; }
-.tryon-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 24px; }
-@media (max-width: 420px) { .tryon-import-cards { grid-template-columns: 1fr; } .tryon-import-card.ant-btn { min-height: 0; } }
-.tryon-session-history { padding: 8px 0; font-size: 12px; color: var(--muted-strong); }
-
-/* 平板：侧栏隐藏、底部导航仍在，舞台让出导航高度。 */
-
-
-/* 手机相机模式：选衣收进底部抽屉，控件分行。 */
-@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
-  .tryon-controls { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "sel sel sel" "mode mode mode" "hist shut flip"; gap: 8px 12px; }
-  .tryon-selection-row { display: flex; grid-area: sel; align-items: center; gap: 8px; min-width: 0; }
-  .tryon-end.ant-btn { flex: none; min-height: 44px; background: #ffffffeb; }
-  .tryon-current.ant-btn { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 52px; padding: 5px 12px 5px 6px; color: var(--cam-fg); text-align: left; white-space: normal; background: var(--cam-glass); border: 0; border-radius: 26px; backdrop-filter: blur(10px); }
-  .tryon-current.ant-btn:hover { color: var(--cam-fg); background: var(--cam-glass-hover); }
-  .tryon-current-image, .tryon-current-placeholder { flex: none; width: 42px; height: 42px; overflow: hidden; object-fit: contain; background: #ffffffe6; border-radius: 50%; }
-  .tryon-current-placeholder { display: grid; place-items: center; font-size: 18px; color: #1f5c45; }
-  .tryon-current-image :deep(canvas) { width: 100%; height: 100%; object-fit: contain; }
-  .tryon-current-copy { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-  .tryon-current-copy strong, .tryon-current-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tryon-current-copy strong { font-size: 13px; font-weight: 500; }
-  .tryon-current-copy small { font-size: 11px; color: var(--cam-soft); }
-  .tryon-current-arrow { flex: none; font-size: 11px; color: var(--cam-soft); }
-  .tryon-clear.ant-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; color: var(--cam-fg); background: var(--cam-glass); border-color: transparent; backdrop-filter: blur(10px); }
-  .tryon-clear.ant-btn:not(:disabled):hover { color: var(--cam-fg); background: var(--cam-glass-hover); border-color: transparent; }
-}
-
-/* 手机：系统相机式全屏。 */
-@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
-  .tryon-page { position: fixed; inset: 0; z-index: 40; width: 100vw; height: 100dvh; min-height: 0; max-width: none; background: #000; overscroll-behavior: none; }
-  .tryon-body, .tryon-stage-area { display: block; height: 100%; }
-  .tryon-topbar { padding: calc(env(safe-area-inset-top) + 4px) 6px 22px; }
-  .tryon-recording-status { top: calc(env(safe-area-inset-top) + 56px); }
-  .tryon-dock { padding: 44px 16px calc(env(safe-area-inset-bottom) + 12px); }
-  .tryon-viewfinder { inset: 14% 8% 38%; }
-  .tryon-stage-cover { padding: calc(env(safe-area-inset-top) + 64px) 24px 200px; }
-  .tryon-cover-frame { inset: calc(env(safe-area-inset-top) + 64px) 20px 196px; }
-  .tryon-stage-cover h2 { font-size: 20px; }
-  .tryon-stage-cover p { font-size: 13px; }
-  .tryon-start-hint { font-size: 11px; }
-  .tryon-steps { gap: 10px; }
-  .tryon-history-item { grid-template-columns: 100px minmax(0, 1fr); gap: 12px; }
-  .tryon-history-item > img { width: 100px; max-height: 150px; }
-  .tryon-history-actions .ant-btn { padding-inline: 8px; font-size: 12px; }
-}
-@media (max-width: 767px) and (max-height: 650px) {
-  .tryon-history-thumb.ant-btn, .tryon-flip.ant-btn { width: 46px; height: 46px; }
-  .tryon-dock { gap: 4px; padding-top: 24px; }
-  .tryon-controls { row-gap: 4px; }
-  .tryon-current.ant-btn { height: 46px; }
-  .tryon-current-image, .tryon-current-placeholder { width: 36px; height: 36px; }
-}
-/* 封面按实际高度排列顶栏、档位和选衣区；开镜后的控件仍浮在画面上。 */
-@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
-  .tryon-stage.is-cover { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .is-cover .tryon-topbar { position: relative; grid-row: 1; padding: calc(env(safe-area-inset-top) + 4px) 6px 4px; }
-  .is-cover .tryon-stage-cover { position: relative; grid-row: 2; min-height: 0; overflow-y: auto; align-items: safe center; padding: 8px 16px; }
-  .is-cover .tryon-cover-frame { inset: 4px 12px; }
-  .is-cover .tryon-dock { position: static; grid-row: 3; width: auto; padding: 4px 16px calc(env(safe-area-inset-bottom) + 12px); }
-  .is-cover .tryon-notice-area { position: static; width: auto; align-items: center; }
-  .is-cover .tryon-controls { grid-template: 'sel' auto / minmax(0, 1fr); }
-  .is-cover :is(.tryon-mode, .tryon-slot-history, .tryon-slot-shutter, .tryon-slot-flip) { display: none; }
-}
-@media (max-height: 500px) {
-  .is-cover .tryon-camera-symbol { display: none; }
-  .is-cover .tryon-cover-body { gap: 6px; }
-}
-/* 手机横屏：控件立到右侧，和系统相机一致。 */
-@media (max-height: 500px) and (pointer: coarse) {
-  .tryon-dock { left: auto; top: 0; width: 210px; padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) 8px 28px; justify-content: center; background: linear-gradient(270deg, #000a, #0000); }
-  .tryon-notice-area { position: fixed; left: 12px; bottom: 10px; width: calc(100vw - 240px); align-items: flex-start; }
-  .tryon-topbar { padding-right: 216px; }
-  .tryon-controls { grid-template-columns: 1fr auto 1fr; grid-template-areas: "sel sel sel" "mode mode mode" "hist shut flip"; }
-}
-
-/* 开机：像光圈打开，从中心圆形展开，同时由虚变实。 */
-@keyframes tryon-lens-open { from { clip-path: circle(0 at 50% 46%); filter: blur(14px) brightness(1.3); transform: scale(1.06); } 60% { filter: blur(0) brightness(1); } to { clip-path: circle(110% at 50% 46%); } }
-@keyframes tryon-flip { 50% { opacity: .35; filter: blur(12px); transform: perspective(900px) rotateY(80deg); } }
-@keyframes tryon-develop { from { filter: blur(16px) brightness(1.3) saturate(.6); } }
-@keyframes tryon-scan { to { top: calc(100% - 2px); } }
-@keyframes tryon-wear { from { top: 0; } 80% { opacity: 1; } to { top: 100%; opacity: 0; } }
-@keyframes tryon-wear-tint { from { transform: scaleY(0); } 70% { opacity: 1; } to { transform: scaleY(1); opacity: 0; } }
-@keyframes tryon-flash { 0% { opacity: .85; } 100% { opacity: 0; } }
-@keyframes tryon-fly { to { transform: translate(calc(-50% + var(--fly-x)), calc(-50% + var(--fly-y))) scale(.12); opacity: .7; } }
-@keyframes tryon-fade-in { from { opacity: 0; } }
-@keyframes tryon-fade-out { to { opacity: 0; } }
-@keyframes tryon-pulse { 50% { opacity: .35; } }
-@keyframes tryon-bump { 40% { transform: scale(1.14); } }
-
-.tryon-iris-leave-active { transition: opacity .55s ease, transform .55s var(--ease-out); }
-.tryon-iris-leave-to { opacity: 0; transform: scale(1.12); }
-.tryon-fade-enter-active, .tryon-fade-leave-active { transition: opacity .25s ease; }
-.tryon-fade-enter-from, .tryon-fade-leave-to { opacity: 0; }
-.tryon-rise-enter-active, .tryon-rise-leave-active { transition: opacity .2s ease, transform .2s var(--ease-out); }
-.tryon-rise-enter-from { opacity: 0; transform: translateY(8px); }
-.tryon-rise-leave-to { opacity: 0; transform: translateY(-4px); }
-
-@media (prefers-reduced-motion: reduce) {
-  .tryon-page *, .tryon-page :deep(*) { animation: none !important; scroll-behavior: auto !important; transition: none !important; }
-  .tryon-flash, .tryon-sweep, .tryon-scan { display: none; }
-}
-</style>
+<!-- 与百变魔镜共用同一份镜头界面样式。 -->
+<style scoped src="../tryon/stage.css"></style>

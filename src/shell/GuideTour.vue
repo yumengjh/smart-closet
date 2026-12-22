@@ -50,8 +50,8 @@ async function show(index: number, direction: 1 | -1 = 1) {
   const mine = ++ticket
   const step = plan.value[index]
   if (!step) { if (index >= plan.value.length) finishTour(); return }
-  const navigated = needsNavigation(step, route.path, route.query)
-  if (navigated) { tourOpen.value = false; await router.push({ path: step.route, query: step.query ?? {} }).catch(() => undefined) }
+  const navigated = needsNavigation(step, route.path)
+  if (navigated) { tourOpen.value = false; await router.push({ path: step.route! }).catch(() => undefined) }
   const wait = step.id === 'deck' ? 5000 : navigated ? 2500 : step.optional ? 700 : 1500
   const deadline = Date.now() + wait
   while (Date.now() < deadline && !step.targets.some(t => element(t.selector))) { await sleep(120); if (mine !== ticket) return }

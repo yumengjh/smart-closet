@@ -73,7 +73,7 @@ async function saveLabel(value = labelDraft.value) {
     <section class="settings-group">
       <header class="settings-group-head"><h3>打开鱼搭先看</h3><p>打开鱼搭或登录后先进哪一页。跟随账号，换手机、换电脑也一样。</p></header>
       <a-select class="start-page-select" :value="accountPreferences?.startPage ?? 'today'" :options="START_PAGE_OPTIONS" :disabled="!accountPreferences || savingAccountView" aria-label="打开鱼搭先看" @change="pickAccountView({ startPage: $event as StartPage })" />
-      <p v-if="accountPreferences?.startPage === 'last'" class="settings-hint">回到上次离开时停留的页面；镜头试穿、添加衣物这类一次性页面不算，没有记录时先进“今天”。</p>
+      <p v-if="accountPreferences?.startPage === 'last'" class="settings-hint">回到上次离开时停留的页面；对镜试衣、添加衣物这类一次性页面不算，没有记录时先进“今天”。</p>
     </section>
 
     <section class="settings-group">

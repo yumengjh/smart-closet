@@ -86,10 +86,10 @@ async function page(name: 'TryOnPage' | 'TryHubPage', act: (vm: PageActions) => 
   const { useBillingStore } = await server.ssrLoadModule('/src/billing/store.ts')
   const billing = useBillingStore(pinia); billing.realtime = quote(1)
   access.setTryOnAccess(capabilities)
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/try', component: Page }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/fitting', component: Page }] })
   router.push = async path => { routes.push(String(path)) }
   function configure(app: VueApp) {
-    app.use(pinia).provide(routerKey, router).provide(routeLocationKey, router.resolve('/try?mode=live'))
+    app.use(pinia).provide(routerKey, router).provide(routeLocationKey, router.resolve('/fitting'))
   }
   let bindings: { [K in keyof PageActions]: PageActions[K] | Ref<PageActions[K]> }
   const client = renderer.createApp({ setup(props, ctx) { bindings = Page.setup(props, ctx); return () => null } })

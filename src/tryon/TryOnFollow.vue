@@ -30,7 +30,7 @@ const style = computed(() => ({ left: `${props.box.x}px`, top: `${props.box.y}px
 .follow-bone { stroke: var(--line); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 4 4; }
 .follow-joint { fill: var(--line); }
 .follow-head { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 3; }
-.is-matched { --line: #9fe8c3; }
+.is-matched { --line: #ffd84d; }
 .is-matched svg { animation: none; }
 .is-matched .follow-bone, .is-matched .follow-head, .is-matched .follow-torso { stroke-dasharray: none; }
 .is-matched .follow-bone { stroke-width: 3.2; }

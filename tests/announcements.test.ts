@@ -59,7 +59,7 @@ test('摘要：没有摘要取正文第一段并截断', () => {
 })
 
 test('按钮目标：站内路由或 https，其他不理', () => {
-  assert.deepEqual(actionTarget('/try?mode=live'), { kind: 'route', to: '/try?mode=live' })
+  assert.deepEqual(actionTarget('/fitting'), { kind: 'route', to: '/fitting' })
   assert.deepEqual(actionTarget('https://example.com/a'), { kind: 'external', href: 'https://example.com/a' })
   for (const bad of ['http://example.com', 'javascript:alert(1)', '//evil.example', 'try', '', null, undefined, '/a b']) assert.deepEqual(actionTarget(bad as string), { kind: 'none' }, String(bad))
 })

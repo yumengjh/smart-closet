@@ -77,7 +77,6 @@ const maxGarments = computed(() => Math.min(12, template.value?.maxGarments || 1
 const steps = computed(() => stepsFor(template.value, chooseEffect.value))
 const stepIndex = computed(() => Math.max(0, steps.value.indexOf(step.value)))
 const isLast = computed(() => stepIndex.value === steps.value.length - 1)
-const progress = computed(() => Math.round(((stepIndex.value + 1) / steps.value.length) * 100))
 const state = computed(() => outfitMode.value
   ? { template: template.value, garmentCount: studio.current ? studio.selected.length : selected.value.length, hasPerson: Boolean(person.value), hasOutfit: Boolean(studio.current) }
   : { template: template.value, garmentCount: selected.value.length, hasPerson: Boolean(person.value) })
@@ -265,7 +264,7 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
   <a-skeleton v-if="loading" active :paragraph="{ rows: 6 }" class="tm-skeleton" />
   <div v-else class="tm">
     <main class="tm-main">
-      <div v-if="steps.length > 1" class="tm-progress"><a-progress :percent="progress" :show-info="false" size="small" stroke-color="var(--ink)" :aria-label="stepTitles[step]" /><span>{{ stepTitles[step] }}</span></div>
+      <nav v-if="steps.length > 1" class="tm-steps" aria-label="步骤"><button v-for="(key, n) in steps" :key="key" type="button" :class="{ done: n < stepIndex }" :aria-current="key === step ? 'step' : undefined" :disabled="locked || n > stepIndex + 1 || n === stepIndex + 1 && !!block" @click="go(key)"><i>{{ n + 1 }}</i>{{ stepTitles[key] }}</button></nav>
       <a-alert v-if="pending && !busy" type="warning" message="上次提交结果等你确认" show-icon class="tm-alert"><template #action><a-button size="small" :loading="busy" @click="settle">核对结果</a-button></template></a-alert>
       <a-alert v-if="error" type="error" :message="error" show-icon class="tm-alert" />
       <a-alert v-if="studio.error && !studio.confirmOpen" type="error" :message="studio.error" show-icon closable class="tm-alert" @close="studio.error = ''" />
@@ -350,6 +349,14 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
     </main>
 
     <aside class="tm-bar">
+      <div class="tm-photo" aria-hidden="true">
+        <OutfitCollage v-if="outfitMode && studio.current" :pieces="scenePieces(studio.current.scene)" :title="studio.current.name" :size="480" />
+        <OutfitCollage v-else-if="!outfitMode && selected.length" :pieces="creationPieces" :title="sourceOutfit?.name || ''" :size="480" />
+        <img v-else-if="template && !outfitMode && template.previewUrl" :src="thumbUrl(template.previewUrl, 480)" alt="" />
+        <img v-else-if="person?.mediaUrl" :src="privateThumbUrl(person.mediaUrl, 480)" alt="" />
+        <PictureOutlined v-else />
+      </div>
+      <div class="tm-name"><strong>{{ template?.name || '选一种效果' }}</strong><span>{{ carried || '还没选衣服' }}</span></div>
       <RenderTierPicker v-if="isLast && studio.renderTiers?.enabled" :config="studio.renderTiers" :model-value="studio.tier" :multiplier="outfitMode ? 1 : template?.baseQuotaUnits ?? null" :disabled="locked" @update:model-value="studio.selectTier" />
       <a-button v-if="isLast && studio.tierError" :loading="studio.tierLoading" @click="studio.loadTiers">重试读取图片质量</a-button>
       <p v-if="block" class="tm-block" role="status">{{ block }}</p>
@@ -393,31 +400,39 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 
 <style scoped>
 .tm-skeleton { max-width: 640px; margin: 0 auto; }
-.tm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 640px; margin: 0 auto; }
-.tm-main { min-width: 0; }
-.tm-progress { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
-.tm-progress :deep(.ant-progress) { flex: 1; margin: 0; line-height: 1; }
-.tm-progress span { flex: none; font-size: 13px; color: var(--muted-strong); }
+/* 和对镜试衣同一套版式：左边是这次要做的和唯一的大按钮，右边一步一步选。手机上按钮贴在底部。 */
+.tm { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; gap: 48px; max-width: 1240px; margin: 0 auto; }
+.tm-main { grid-column: 2; grid-row: 1; min-width: 0; }
+.tm-steps { display: flex; gap: 26px; margin: 0 0 22px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
+.tm-steps button { display: flex; flex: none; align-items: center; gap: 8px; height: 46px; padding: 0; font: inherit; font-size: 16px; color: var(--muted-strong); background: none; border: 0; border-bottom: 3px solid transparent; }
+.tm-steps i { display: grid; place-items: center; width: 22px; height: 22px; font-size: 13px; font-style: normal; background: var(--surface-alt); border-radius: 50%; }
+.tm-steps .done i { color: var(--action-fg); background: var(--ink); }
+.tm-steps [aria-current] { font-weight: 700; color: var(--ink); border-bottom-color: var(--ink); } .tm-steps [aria-current] i { color: #111; background: #ffd84d; }
+.tm-steps button:disabled:not([aria-current]) { opacity: .55; }
+.tm-photo { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; height: min(46dvh, 460px); overflow: hidden; font-size: 34px; color: #8a8a86; background: #f1f1ef; border-radius: 28px; }
+.tm-photo { padding: 12px; } .tm-photo > * { min-width: 0; min-height: 0; }
+.tm-photo img { width: 100%; height: 100%; object-fit: contain; } .tm-photo :deep(canvas) { width: 100%; height: 100%; padding: 24px; object-fit: contain; }
+.tm-name strong { display: block; overflow: hidden; font-size: 24px; line-height: 1.35; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; } .tm-name span { font-size: 13px; color: var(--muted-strong); }
 .tm-alert { margin-bottom: 12px; }
 .tm-label { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .tm-note { margin: 12px 0 0; font-size: 13px; color: var(--muted-strong); }
 .tm-step > .tm-note:first-child, .tm-alert + .tm-note { margin: 0 0 8px; }
-.tm-effects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tm-effects { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 22px 16px; }
 .tm-card.ant-btn { display: block; height: auto; padding: 0; white-space: normal; text-align: left; color: var(--ink); }
-.tm-card-art { position: relative; display: grid; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 3 / 4; border-radius: 10px; background: var(--surface-alt); border: 1px solid var(--line); color: var(--muted); font-size: 28px; }
-.tm-card-art img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.tm-card.on .tm-card-art { outline: 2px solid var(--ink); outline-offset: 2px; }
-.tm-card strong { display: block; margin-top: 8px; font-size: 14px; }
-.tm-card small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--muted-strong); }
+.tm-card-art { position: relative; display: grid; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 3 / 4; border-radius: 20px; background: #f1f1ef; color: #8a8a86; font-size: 28px; }
+.tm-card-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tm-card.on .tm-card-art { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); }
+.tm-card strong { display: block; margin-top: 12px; font-size: 16px; }
+.tm-card small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--muted-strong); }
 .tm-check { position: absolute; right: 8px; top: 8px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--action-bg); color: var(--action-fg); font-size: 12px; }
-.tm-outfits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tm-outfits { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 20px 14px; }
 .tm-outfit { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
 .tm-outfit:disabled { cursor: not-allowed; opacity: .6; }
-.tm-outfit-media { display: block; aspect-ratio: 1; overflow: hidden; border-radius: 12px; background: var(--surface-alt); }
-.tm-outfit.on .tm-outfit-media { box-shadow: 0 0 0 2px var(--ink); }
+.tm-outfit-media { display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 18px; background: #f1f1ef; }
+.tm-outfit.on .tm-outfit-media { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); }
 .tm-outfit:focus-visible { outline: none; }
 .tm-outfit:focus-visible .tm-outfit-media { box-shadow: 0 0 0 2px var(--focus-ring); }
-.tm-outfit b { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.tm-outfit b { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .tm-empty { display: grid; justify-items: center; gap: 12px; padding: 24px 8px; text-align: center; color: var(--muted); }
 .tm-empty p { margin: 0; }
 .tm-count { margin-bottom: 10px; font-size: 13px; color: var(--muted-strong); font-variant-numeric: tabular-nums; }
@@ -436,10 +451,10 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .tm-pair { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
 .tm-tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
 .tm-tile:disabled { cursor: not-allowed; }
-.tm-tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 14px; background: var(--surface-alt); transition: box-shadow .2s ease; }
+.tm-tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 20px; background: #f1f1ef; transition: box-shadow .2s ease; }
 .tm-tile:hover .tm-tile-media, .tm-tile:focus-visible .tm-tile-media { box-shadow: 0 0 0 2px var(--ink); }
 .tm-tile:focus-visible { outline: none; }
-.tm-tile-media > img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.tm-tile-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tm-tile.empty .tm-tile-media { box-shadow: inset 0 0 0 1.5px var(--line); background: transparent; }
 .tm-tile-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; color: var(--muted); text-align: center; font-size: 26px; }
 .tm-tile-empty b { font-size: 13px; font-weight: 500; }
@@ -448,22 +463,24 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .tm-tile-label b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .tm-tile-label em { font-style: normal; font-size: 13px; color: var(--accent-strong); }
 .tm-plus { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 44px; border-radius: 50%; color: var(--muted); background: var(--surface-alt); font-size: 12px; }
-.tm-bar { position: sticky; bottom: calc(var(--dock-space) + 4px); z-index: 5; display: grid; gap: 6px; padding: 12px; border-radius: 18px; background: var(--glass); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -16px #00000040; }
+.tm-bar { position: sticky; top: 24px; grid-column: 1; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .tm-bar-row { display: flex; gap: 10px; }
 .tm-bar-row .ant-btn-primary { flex: 1; min-width: 0; }
 .tm-go { display: flex; flex: 1; min-width: 0; }
 .tm-go .ant-btn[disabled] { pointer-events: none; }
-.tm-bar .ant-btn-lg { height: 50px; font-size: 16px; }
+.tm-bar .ant-btn-lg { height: 58px; font-size: 17px; border-radius: 18px; }
+.tm-bar .ant-btn-primary:not(:disabled), .tm-bar .ant-btn-primary:not(:disabled):hover { font-weight: 700; color: #111; background: #ffd84d; border-color: #ffd84d; box-shadow: none; }
 .tm-block { margin: 0; text-align: center; font-size: 13px; color: var(--muted-strong); }
 .tm-cost { margin: 0; text-align: center; font-size: 12px; color: var(--muted-strong); }
 .tm-rules { max-width: 260px; font-size: 13px; line-height: 1.7; }
-@media (min-width: 768px) { .tm-effects { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tm-outfits { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tm-pair { gap: 16px; } }
-@media (min-width: 1024px) {
-  .tm { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 24px; max-width: 1080px; }
-  .tm-pair { max-width: 480px; margin: 0 auto; }
-  .tm-bar { position: sticky; top: 24px; bottom: auto; padding: 18px; background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 0 0 1px var(--line); }
-  .tm-bar-row { flex-direction: column-reverse; }
-  .tm-go { flex: none; }
+.tm-pair { max-width: 560px; }
+@media (max-width: 899px) {
+  .tm { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .tm-main { grid-column: 1; } .tm-steps { gap: 20px; } .tm-steps button { font-size: 15px; }
+  .tm-photo, .tm-name { display: none; }
+  .tm-bar { top: auto; bottom: calc(var(--dock-space) + 6px); grid-row: 2; z-index: 5; gap: 8px; padding: 10px; background: var(--overlay); border-radius: 22px; box-shadow: 0 0 0 1px var(--line), 0 10px 30px -12px #0005; backdrop-filter: blur(16px); }
+  .tm-bar .ant-btn-lg { height: 52px; font-size: 16px; border-radius: 16px; }
+  .tm-effects { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } .tm-outfits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .tm-tile-media { transition: none; } }
 </style>
