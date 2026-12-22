@@ -8,7 +8,6 @@
 .route-content { padding-bottom: calc(var(--dock-space) + 24px); }
 
 .shell-dock { position: fixed; z-index: 30; left: 50%; right: auto; bottom: 20px; display: flex; align-items: center; gap: 2px; height: auto; padding: 7px; border: 0; border-radius: 999px; background: var(--glass); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: var(--dock-shadow), 0 0 0 1px var(--line); transform: translateX(-50%); transition: opacity .25s ease, transform .35s var(--ease-out); }
-.shell-dock.away { opacity: 0; transform: translate(-50%, 16px); pointer-events: none; }
 .shell-dock > a { position: relative; z-index: 1; display: flex; flex: none; flex-direction: row; align-items: center; justify-content: center; gap: 7px; height: 46px; min-height: 46px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-size: 14px; white-space: nowrap; transition: color .2s ease; -webkit-tap-highlight-color: transparent; }
 .shell-dock > a:hover { color: var(--ink); }
 .shell-dock > a.active { color: var(--ink); font-weight: 600; }
@@ -37,7 +36,6 @@ html .shell-dock .mobile-add.ant-btn { display: none; }
 @media (max-width: 1023px) {
   :root { --dock-space: calc(86px + env(safe-area-inset-bottom)); }
   .shell-dock { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); justify-content: space-between; height: 64px; padding: 6px; border-radius: 24px; transform: none; }
-  .shell-dock.away { transform: translateY(16px); }
   .shell-dock > a { order: var(--mobile-order, 99); flex: 1 1 0; flex-direction: column; gap: 3px; min-width: 0; height: 52px; min-height: 52px; padding: 0 2px; border-radius: 18px; color: var(--muted-subtle); font-size: 11px; }
   .shell-dock > a.active { color: var(--ink); }
   .shell-dock > a > i { display: block; position: absolute; top: 6px; right: 26%; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
