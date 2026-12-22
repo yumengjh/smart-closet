@@ -20,5 +20,10 @@ const insufficient = computed(() => props.tierPrice !== undefined ? props.needsP
 </script>
 
 <template>
-  <span>今日剩余 {{ duration(remaining) }}<template v-if="pointsHint"><br /><a-typography-text :type="insufficient ? 'warning' : 'secondary'">{{ pointsHint }}</a-typography-text></template><a-button v-if="insufficient && !inApp" type="link" size="small" @click="billing.purchase = 'tryon'">充值点数</a-button></span>
+  <span>今日剩余 {{ duration(remaining) }}<template v-if="pointsHint"><br /><span class="points">{{ pointsHint }}</span></template><button v-if="insufficient && !inApp" type="button" class="buy" @click="billing.purchase = 'tryon'">充值点数</button></span>
 </template>
+
+<style scoped>
+.points { opacity: .85; }
+.buy { min-height: 32px; margin-left: 6px; padding: 0 4px; font: inherit; font-weight: 700; color: inherit; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+</style>

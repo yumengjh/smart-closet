@@ -116,7 +116,7 @@ const status = computed(() => {
     case 'connecting': return lease.value ? `连接中 · ${waitSeconds.value} 秒` : '准备中'
     case 'live': case 'recording': return `试穿中 · ${duration(remaining.value)}`
     case 'stopping': return '正在结束'
-    default: return cap.value ? `今日剩余 ${duration(remaining.value)}` : '实时试穿'
+    default: return cap.value ? `今日剩余 ${duration(remaining.value)}` : '对镜试衣'
   }
 })
 /**
@@ -348,7 +348,7 @@ const moreOpen = ref(false)
 function fromMore(action: () => unknown) { moreOpen.value = false; void action() }
 function stillHere() { away.snooze(performance.now()); absence.value = { state: 'ok' } }
 const startHint = computed(() => {
-  if (!cap.value?.enabled) return '由管理员开通实时试穿，已有结果仍可在历史中查看。'
+  if (!cap.value?.enabled) return '由管理员开通对镜试衣，已有结果仍可在历史中查看。'
   if (preparing.value) return '正在核对这套搭配的成品图片，选好后不会自动开始计费。'
   if (busyPhase.value) return busyPhase.value
   if (generating.value && !selected.value.length) return '已取消全部衣物：画面仍是上一套，仍在计时。选新衣物会自动换上，不用了请结束试穿。'
@@ -698,7 +698,7 @@ function endedMessage(state: Session) {
     case 'STARTUP_TIMEOUT': case 'FIRST_FRAME_TIMEOUT': return `${stage ? stageLabel[stage] : '实时连接'}超时，连接已结束。请先排查网络或稍后重试。`
     case 'LEASE_EXPIRED': return state.firstFrame ? '本次预留的试穿时长已用完，连接已结束。今日剩余时长可在顶部查看。' : '试穿授权已过期，连接已结束，请重新开始。'
     case 'CLIENT_HEARTBEAT_TIMEOUT': return heartbeatLost
-    case 'GLOBAL_DISABLED': case 'USER_DISABLED': case 'ACCESS_REVOKED': case 'ACCOUNT_DISABLED': return '实时试穿授权已停用，连接已结束。'
+    case 'GLOBAL_DISABLED': case 'USER_DISABLED': case 'ACCESS_REVOKED': case 'ACCOUNT_DISABLED': return '对镜试衣已停用，连接已结束。'
     case 'START_FAILED': case 'AUTHORIZATION_FAILED': return '实时服务连接失败，试穿已结束。请稍后重新开始。'
     default: return ''
   }
@@ -1054,7 +1054,7 @@ onBeforeUnmount(() => { startTiming.finish('CANCELLED'); disposed = true; action
               <a-spin v-if="loading" size="large" />
               <div v-else class="tryon-cover-body">
                 <span class="tryon-camera-symbol" aria-hidden="true"><CameraOutlined /></span>
-                <h2>{{ cap?.enabled ? '把衣柜穿在身上' : '实时试穿暂未开通' }}</h2>
+                <h2>{{ cap?.enabled ? '把衣柜穿在身上' : '对镜试衣还没有开通' }}</h2>
                 <ol v-if="cap?.enabled" class="tryon-cover-steps">
                   <li :class="{ done: selected.length > 0 }"><b>1</b>选衣物</li>
                   <li><b>2</b>相机预览 · 免费</li>

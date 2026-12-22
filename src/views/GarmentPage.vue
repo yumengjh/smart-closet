@@ -453,7 +453,7 @@ async function replacePresetPhoto(file: File) {
               <div class="info-actions">
                 <a-button v-if="garment.status === 'ACTIVE'" type="primary" @click="router.push({ path: '/outfits', query: { with: garment.id } })"><SkinOutlined /> 用它搭一套</a-button>
                 <a-button v-if="garment.status === 'WANTED'" type="primary" :loading="busy === 'ownership'" :disabled="Boolean(busy)" @click="setOwned(true)"><CheckOutlined /> 买到了，标为已拥有</a-button>
-                <a-button v-if="tryOnAccess?.enabled && kept" @click="router.push({ path: '/try-on', query: { garment: garment.id } })"><SkinOutlined /> 实时试穿</a-button>
+                <a-button v-if="tryOnAccess?.enabled && kept" @click="router.push({ path: '/try-on', query: { garment: garment.id } })"><SkinOutlined /> 对镜试穿</a-button>
                 <a-button :disabled="garment.status === 'TRASHED'" @click="openPanel('metadata')"><EditOutlined /> 编辑资料</a-button>
                 <a-dropdown :trigger="['click']" placement="bottomRight">
                   <a-button aria-label="更多操作"><MoreOutlined /></a-button>

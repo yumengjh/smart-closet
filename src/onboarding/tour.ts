@@ -35,7 +35,7 @@ export const INTRO = {
     { key: 'collect', verb: '收', text: '拍一张就收进衣柜，自动抠图、认品类' },
     { key: 'find', verb: '找', text: '一句话或一张图，找到想穿的那件' },
     { key: 'match', verb: '搭', text: '按场合和天气搭好几套，每件都有理由' },
-    { key: 'look', verb: '看', text: '做张上身图，或打开镜头试穿' },
+    { key: 'look', verb: '看', text: '做张上身图，或对着镜子试衣' },
   ],
   promises: ['搭配由代码计算，换多少次都不花次数', '搜图用的照片不出鱼搭的服务器', '要花次数的事，都先问你再开始'],
 } as const
@@ -91,29 +91,29 @@ export const TOUR_STEPS: TourStep[] = [
     targets: [{ selector: '.try-hub-album' }],
   },
   {
-    id: 'switch', route: '/try', needs: 'live', kicker: '看', title: '切到镜头试穿',
+    id: 'switch', route: '/try', needs: 'live', kicker: '看', title: '切到对镜试衣',
     description: '打开摄像头，衣服实时穿到你身上，还能拍照、录视频。',
     targets: [{ selector: '.try-hub-switch' }],
   },
   {
     id: 'looks', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '精选整套，衣柜空着也能试',
     description: '挑好的整套搭配，点一下就能直接上身试。',
-    targets: [{ selector: '.try-live-looks' }],
+    targets: [{ selector: '.fit-looks-tab' }],
   },
   {
     id: 'upload', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '传一张试试',
     description: '网上看到的、手机里的衣服图都能直接试。只用来试穿，7 天后自动删除。',
-    targets: [{ selector: '.try-live-upload' }],
+    targets: [{ selector: '.fit-upload' }],
   },
   {
     id: 'pick', route: '/try', query: { mode: 'live' }, needs: 'live', optional: true, kicker: '看', title: '从自己的衣服开始',
     description: '选一件或一整套搭配；不选也行，进了镜头还能换。',
-    targets: [{ selector: '.try-live-pick:not(.try-live-looks):not(.try-live-upload)' }],
+    targets: [{ selector: '.fit-rail' }],
   },
   {
-    id: 'camera', route: '/try', query: { mode: 'live' }, needs: 'live', kicker: '看', title: '点“打开镜头”才开始',
-    description: '点了才会打开摄像头、开始计时，画面只在试穿时传给试穿服务。今天还剩多少时长、怎么算，都写在上面。',
-    targets: [{ selector: '.try-live-cta' }],
+    id: 'camera', route: '/try', query: { mode: 'live' }, needs: 'live', kicker: '看', title: '点下面的按钮才开镜头',
+    description: '点了才会打开摄像头、开始计时，画面只在试穿时传给试穿服务。今天还剩多少时长、怎么算，都写在按钮下面。',
+    targets: [{ selector: '.fit-go' }],
   },
   {
     id: 'assistant', kicker: '问', title: '不会就问鱼搭',
