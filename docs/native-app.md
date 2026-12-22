@@ -101,6 +101,18 @@ App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppB
 
 Android 15 起内容强制铺满全屏。原生构建在安卓上去掉 `viewport-fit=cover`，由 Capacitor 给窗口留白，留白的底色由 `ShellPlugin.java` 跟随深浅主题。启动图退出时系统会重设状态栏图标颜色，`native.ts` 在收起启动图后再设一次。
 
+### 网络与键盘
+
+- `src/shell/ConnectionGate.vue`：打开应用时服务器没有回答，显示“连不上鱼搭”，不当成没登录；使用中断网，顶部提示“没有网络”。依赖 `ACCESS_NETWORK_STATE` 权限，没有它 WebView 不会报告断网。
+- 页面要在恢复后自动重试，用 `src/shell/useReconnect.ts`。
+- 键盘弹出时 `<html>` 带 `keyboard-open`，`src/styles/native.css` 收起贴底导航。
+- 录像要声音时，Capacitor 会同时申请 `RECORD_AUDIO` 与 `MODIFY_AUDIO_SETTINGS`，两项都要声明。
+- 应用隔天回到前台，“今天”页会重新加载。
+
+### 从别的应用分享图片
+
+`SharedImages.java` 只收 `content://` 图片，最多 9 张、每张不超过 30 MB，复制到缓存后由 `src/shell/useIncomingShare.ts` 放进与网页版相同的收件箱，再打开穿搭收藏上传。没登录时留到登录后。用 adb 直接发分享会因为没有相册授权而收不到图，测试要从照片应用里分享。
+
 ### 返回键
 
 自制弹层要登记到 `native.ts` 的 `OVERLAYS`；批量选择、镜头面板这类不是弹层的状态用 `src/shell/useBackLayer.ts`。

@@ -158,6 +158,8 @@ async function receiveShared() {
   } catch { message.error('分享过来的图没有读到，可以在这里点“存穿搭图”选图'); void router.replace({ query: {} }) }
 }
 
+// 应用里已经停在这一页时又分享进来：页面不会重新打开，靠地址变化接收。
+watch(() => route.query.shared, value => { if (value !== undefined) void receiveShared() })
 onMounted(() => { void load(); void loadCollections(); void receiveShared(); window.addEventListener('paste', pasted) })
 onUnmounted(() => { window.removeEventListener('paste', pasted); window.clearTimeout(searchTimer) })
 </script>

@@ -34,6 +34,43 @@ export function clientHeader(): string | undefined {
   return isNative() ? clientHeaderValue(nativePlatform(), __APP_VERSION__) : undefined
 }
 
+type SharedFile = { path: string; type: string; name: string }
+type Shell = {
+  setBackground(options: { color: string }): Promise<void>
+  clearShared(): Promise<void>
+  addListener(event: 'sharedImages', handler: (data: { files: SharedFile[] }) => void): Promise<{ remove: () => Promise<void> }>
+}
+
+/** 本仓库 android/ 里的小插件（ShellPlugin.java），只有安卓有。 */
+async function shellPlugin(): Promise<Shell | undefined> {
+  if (NATIVE_BUILD && nativePlatform() === 'android') {
+    const { registerPlugin } = await import('@capacitor/core')
+    const shell = registerPlugin<Shell>('YudaShell')
+    // 插件代理对任何属性都返回函数，直接从 async 函数返回会被当成 Promise，所以只取用到的方法。
+    return { setBackground: o => shell.setBackground(o), clearShared: () => shell.clearShared(), addListener: (e, h) => shell.addListener(e, h) }
+  }
+  return undefined
+}
+
+/** 从别的应用分享来的图片（安卓）；返回取消监听的函数。 */
+export async function onSharedImages(handler: (files: File[]) => void): Promise<() => void> {
+  if (NATIVE_BUILD && isNative()) {
+    const [{ Capacitor }, shell] = await Promise.all([import('@capacitor/core'), shellPlugin()])
+    const listener = await shell?.addListener('sharedImages', data => {
+      void (async () => {
+        const files: File[] = []
+        for (const item of data.files) {
+          try { const response = await clientFetch(Capacitor.convertFileSrc(item.path)); if (response.ok) files.push(new File([await response.blob()], item.name, { type: item.type })) } catch { /* 读不出的跳过 */ }
+        }
+        await shell.clearShared().catch(() => {})
+        handler(files)
+      })()
+    })
+    return () => { void listener?.remove() }
+  }
+  return () => {}
+}
+
 const nativeOnly = (name: string) => new Error(`${name} 只用于原生应用。`)
 
 function base64Of(blob: Blob): Promise<string> {
@@ -147,9 +184,8 @@ async function handleBack(router: Router) {
 /** 状态栏跟随深浅主题（主题写在 <html data-theme>，见 stores/theme）。 */
 async function statusBarFollowsTheme() {
   if (NATIVE_BUILD) {
-    const [{ StatusBar, Style }, { registerPlugin }] = await Promise.all([import('@capacitor/status-bar'), import('@capacitor/core')])
-    // 本仓库 android/ 里的小插件（ShellPlugin.java）：Android 15 起 setBackgroundColor 不再生效，改窗口背景。
-    const shell = nativePlatform() === 'android' ? registerPlugin<{ setBackground(options: { color: string }): Promise<void> }>('YudaShell') : undefined
+    const [{ StatusBar, Style }, shell] = await Promise.all([import('@capacitor/status-bar'), shellPlugin()])
+    // Android 15 起 setBackgroundColor 不再生效，改窗口背景。
     const apply = () => {
       const dark = document.documentElement.dataset.theme === 'dark'
       void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {})

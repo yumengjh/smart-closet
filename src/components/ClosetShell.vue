@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useIncomingShare } from '../shell/useIncomingShare'
 import ConnectionGate from '../shell/ConnectionGate.vue'
 import { isNative } from '../services/native'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -215,6 +216,7 @@ const stopWatchingAccount = onAccountChange(accountChanged)
 function accountMismatch() { markAccountStale() }
 // 应用常驻后台，隔天再打开时“今天”还是昨天的：日期变了就让今天页重新加载。网页不变。
 const nativeApp = isNative()
+useIncomingShare(() => Boolean(closet.user && !closet.user.mustChangePassword))
 const day = ref(new Date().toDateString())
 function wakeUp() { if (document.visibilityState !== 'visible') return; if (nativeApp) day.value = new Date().toDateString(); void closet.verifyAccount() }
 function reloadPage() { window.location.reload() }
