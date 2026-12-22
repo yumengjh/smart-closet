@@ -90,6 +90,8 @@ const closetTheme = computed(() => ({
   components: antComponentTokens(appearance.isDark ? 'dark' : 'light'),
 }))
 const tryonRoute = computed(() => route.path === '/try-on')
+// 百变魔镜自己铺满屏幕：外壳的顶栏、导航、公告条和助手都让开。
+const immersive = computed(() => route.path === '/mirror')
 // 清新改版（docs/design/2026-11-04-清新改版：胶囊导航与衣架衣柜设计.md）：没有侧栏了，导航是底部悬浮胶囊，
 // 页面内容不再让出左侧宽度；--sidebar-w 置 0 让沿用它的浮层（翻页条等）回到正中。
 const frameStyle = { '--sidebar-w': '0px' }
@@ -118,7 +120,7 @@ const navItems: NavItem[] = [
   { path: '/settings', label: '我的', glyph: 'me', mobile: 40 },
 ]
 // 搭配、穿搭收藏和合集在衣柜页的标签里（ClosetTabs），胶囊上算“衣柜”。
-const ACTIVE_PREFIXES: Record<string, string[]> = { '/today': ['/today'], '/wardrobe': ['/wardrobe', '/garment', '/pending', '/review', '/batches', '/outfits', '/inspirations', '/collections'], '/try': ['/try', '/ootd', '/creation'], '/settings': ['/settings', '/help', '/admin', '/vip', '/trash', '/calendar'] }
+const ACTIVE_PREFIXES: Record<string, string[]> = { '/today': ['/today'], '/wardrobe': ['/wardrobe', '/garment', '/pending', '/review', '/batches', '/outfits', '/inspirations', '/collections'], '/try': ['/try', '/mirror', '/ootd', '/creation'], '/settings': ['/settings', '/help', '/admin', '/vip', '/trash', '/calendar'] }
 // Highlight the clicked destination immediately; on slow networks the route itself resolves later.
 const navPath = computed(() => pendingPath.value ?? route.path)
 function isNavActive(path: string) {
@@ -262,7 +264,7 @@ async function signOut() {
       <div class="route-progress" :class="{ active: showProgress }" role="progressbar" aria-label="页面加载中" :aria-hidden="!showProgress"><span></span></div>
       <TransferModal />
       <div v-if="isLogin" class="login-frame"><RouterView /></div>
-      <div v-else-if="showsApp" class="app-frame" :class="{ 'outfit-editing': isOutfitEditor, 'tryon-camera-mode': tryonRoute }" :style="frameStyle">
+      <div v-else-if="showsApp" class="app-frame" :class="{ 'outfit-editing': isOutfitEditor, 'tryon-camera-mode': tryonRoute, immersive }" :style="frameStyle">
         <main class="main-area">
           <div v-if="usingMocks" class="mock-banner"><span class="mock-pulse"></span><span>界面演示 · 示例数据不是 AI 结果，演示模式禁止提交模型任务</span><span class="mock-banner-end">{{ closet.user?.displayName || closet.user?.username }} 的衣橱</span></div>
           <header class="topbar">
@@ -296,12 +298,12 @@ async function signOut() {
               </template>
             </div>
           </header>
-          <NoticeTicker v-if="accountUi && !tryonRoute && !isOutfitEditor" />
+          <NoticeTicker v-if="accountUi && !tryonRoute && !immersive && !isOutfitEditor" />
           <section class="route-content" :aria-busy="!!pendingPath"><TaskToast /><GuestFrame v-if="guestShown && !isOutfitEditor" /><RouterView v-slot="{ Component }"><Transition mode="out-in" :css="false" @enter="routeEnter" @leave="routeLeave"><div :key="viewKey(Component)" class="route-view"><component :is="Component" /></div></Transition></RouterView><p v-if="guestShown" class="guest-privacy">{{ PRIVACY_NOTE }}<RouterLink to="/help?article=05-account">隐私政策</RouterLink></p></section>
           <PurchaseDrawer v-if="accountUi" />
           <WaitingGame v-if="accountUi" />
           <WaitingStarted v-if="accountUi" /><RenderSendOff v-if="accountUi" />
-          <AssistantPanel v-if="accountUi" :key="closet.user?.username" :suspended="tryonRoute && tryonNarrow" />
+          <AssistantPanel v-if="accountUi" :key="closet.user?.username" :suspended="immersive || tryonRoute && tryonNarrow" />
           <GuideTour v-if="accountUi" />
           <NoticeDetail v-if="accountUi" />
           <GuestAuthSheet v-if="guestShown" /><GuestQuiet v-if="guestShown" />
@@ -329,6 +331,7 @@ async function signOut() {
 </template>
 
 <style scoped>
+.app-frame.immersive > .shell-dock, .app-frame.immersive > .main-area > .topbar { display: none; }
 /* Brand: the wide graffiti mark sits on a soft tile so it reads as a logo, not a stray sticker. */
 .topbar-lead { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; margin-right: auto; }
 .topbar-prefs { display: contents; }

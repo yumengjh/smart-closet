@@ -165,7 +165,7 @@ export function finishActions(closetEmpty: boolean): { key: 'presets' | 'add' | 
 
 /** 全屏页（首次体验、镜头试穿）和管理页不弹；首次体验走完回到主界面再弹。 */
 export function canAutoStart(path: string): boolean {
-  return !['/welcome', '/login', '/register', '/forgot', '/feedback'].includes(path) && !path.startsWith('/try-on') && !path.startsWith('/admin')
+  return !['/welcome', '/login', '/register', '/forgot', '/feedback'].includes(path) && !path.startsWith('/try-on') && path !== '/mirror' && !path.startsWith('/admin')
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'> | undefined

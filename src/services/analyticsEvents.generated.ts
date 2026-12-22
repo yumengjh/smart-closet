@@ -1,7 +1,7 @@
 // 自动生成，勿手改：npm run sync:analytics（来源 smart-closet-server 的 analytics/events.json）。
-// version: 13
+// version: 15
 
-export const analyticsVersion = 13
+export const analyticsVersion = 15
 
 /** 事件名 → 属性。属性只能是枚举或布尔。 */
 export type AnalyticsEventProps = {
@@ -29,6 +29,8 @@ export type AnalyticsEventProps = {
   try_live_start: { source: "wardrobe" | "outfit" | "look" | "upload" }
   try_live_follow: { result: "matched" }
   try_live_result: { result: "ready" | "fail"; stage: "none" | "camera" | "network" | "pose" | "quota" }
+  mirror_start: { source: "hub" | "tryon" | "link"; photo: boolean }
+  mirror_result: { result: "ready" | "fail" }
   album_share: { kind: "download" | "share" }
   inspiration_saved: { source: "picker" | "paste" | "drop" | "share"; duplicate: boolean }
   inspiration_deleted: Record<string, never>
@@ -131,6 +133,10 @@ export const analyticsPages: readonly { readonly path: string; readonly name: st
     "name": "镜头试穿"
   },
   {
+    "path": "/mirror",
+    "name": "百变魔镜"
+  },
+  {
     "path": "/vip",
     "name": "会员"
   },
@@ -141,6 +147,14 @@ export const analyticsPages: readonly { readonly path: string; readonly name: st
   {
     "path": "/feedback",
     "name": "意见反馈"
+  },
+  {
+    "path": "/notices",
+    "name": "公告"
+  },
+  {
+    "path": "/notices/:id",
+    "name": "公告详情"
   },
   {
     "path": "/login",
@@ -517,6 +531,34 @@ export const analyticsEventSpecs: Readonly<Record<AnalyticsEventName, AnalyticsE
           "network",
           "pose",
           "quota"
+        ]
+      }
+    }
+  },
+  "mirror_start": {
+    "phase": 2,
+    "billing": false,
+    "props": {
+      "source": {
+        "enum": [
+          "hub",
+          "tryon",
+          "link"
+        ]
+      },
+      "photo": {
+        "type": "boolean"
+      }
+    }
+  },
+  "mirror_result": {
+    "phase": 2,
+    "billing": false,
+    "props": {
+      "result": {
+        "enum": [
+          "ready",
+          "fail"
         ]
       }
     }

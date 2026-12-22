@@ -8,12 +8,12 @@ export function frameCanvas(video: HTMLVideoElement) {
   canvas.height = Math.max(2, Math.floor(video.videoHeight * scale / 2) * 2)
   return canvas
 }
-export function drawFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
+export function drawFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement, label = 'AI 试穿效果') {
   const ctx = canvas.getContext('2d')!
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
   const font = Math.max(14, Math.floor(Math.min(canvas.width, canvas.height) / 40)), margin = font
   ctx.font = `${font}px system-ui, sans-serif`
-  const label = 'AI 试穿效果', width = ctx.measureText(label).width + font
+  const width = ctx.measureText(label).width + font
   ctx.fillStyle = '#0009'; ctx.fillRect(canvas.width - width - margin, canvas.height - font * 2 - margin, width, font * 2)
   ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(label, canvas.width - width - margin + font / 2, canvas.height - font - margin)
 }
@@ -21,7 +21,7 @@ export async function photo(video: HTMLVideoElement) { const canvas = frameCanva
 
 /** Hardware encode, fragmented output, bounded byte-offset uploads. Mic is local, never an SDK input. */
 export async function startRecording(video: HTMLVideoElement, session: string, limits: Limits, microphone: MediaStream | undefined,
-  onProgress: (seconds: number, bytes: number) => void, onLimit: () => void, onError: (e: Error) => void) {
+  onProgress: (seconds: number, bytes: number) => void, onLimit: () => void, onError: (e: Error) => void, label?: string) {
   const b = await import('mediabunny')
   const canvas = frameCanvas(video)
   const audioTrack = microphone?.getAudioTracks()[0]
@@ -75,7 +75,7 @@ export async function startRecording(video: HTMLVideoElement, session: string, l
     const timestamp = elapsed()
     if (timestamp - lastVideoTime < 1 / 24) { frame = requestAnimationFrame(() => { frameWork = pump() }); return }
     lastVideoTime = timestamp
-    try { drawFrame(video, canvas); await source.add(timestamp, 1 / 24) }
+    try { drawFrame(video, canvas, label); await source.add(timestamp, 1 / 24) }
     catch (e) { fail(e); return }
     if (elapsed() >= limits.recordingSeconds || highWater >= limits.recordingBytes - 1024 * 1024) { onLimit(); return }
     frame = requestAnimationFrame(() => { frameWork = pump() })

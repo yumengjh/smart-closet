@@ -36,6 +36,8 @@ export const router = createRouter({
     { path: '/outfits/workspace', component: () => import('./views/OutfitWorkspacePage.vue') },
     { path: '/outfits/:id', component: () => import('./views/OutfitWorkspacePage.vue') },
     { path: '/try-on', component: () => import('./views/TryOnPage.vue') },
+    // 百变魔镜（server 设计 2026-12-22）：全屏页面，自制控件。
+    { path: '/mirror', component: () => import('./views/MirrorPage.vue') },
     { path: '/help', component: () => import('./views/HelpPage.vue') },
     { path: '/feedback', component: () => import('./views/FeedbackPage.vue') },
     // 公告（server#321）：/notices 登记在埋点页面表里，详情 /notices/:id 是它的子页，不单独统计。

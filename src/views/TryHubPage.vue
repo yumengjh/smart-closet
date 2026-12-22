@@ -5,6 +5,8 @@
 // 启动动效与取景引导（server#277）：舞台上是呼吸的人形轮廓，选的衣服落到对应部位；“打开镜头”从按钮圆形展开进 /try-on 并直接开预览。
 // 精选整套（server 设计 2026-11-22 6.1）：最上面一排管理员挑好的整套，衣柜空着也能先试；选精选和选衣服、搭配互斥。
 // 传一张试试（同设计 6.5）：在这里直接把一张衣服图传成临时衣物（只用来试穿，穿戴位置自动），进镜头就是这件。
+import MIcon from '../mirror/MIcon.vue'
+import { artOf } from '../mirror/art'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { App } from 'ant-design-vue'
@@ -133,11 +135,18 @@ const tips = computed(() => [
   ...(voiceSupported && device !== 'desktop' ? [{ icon: SoundOutlined, text: '站远了看不清字，可以在镜头里打开语音提示' }] : []),
   { icon: LockOutlined, text: '取景提示只在你的浏览器里识别，结束后参考图会删除' },
 ])
+// 百变魔镜入口的插画：双马尾那一张。
+const mirrorArt = artOf('00000000-0000-4000-8000-000000010305').svg
 </script>
 
 <template>
   <div class="try-hub">
     <PageTitle v-if="mode === 'image'" title="试穿" />
+    <RouterLink v-if="cap?.enabled" class="try-mirror" to="/mirror">
+      <span class="try-mirror-glass"><svg aria-hidden="true" viewBox="0 0 300 400" preserveAspectRatio="xMidYMax slice" v-html="mirrorArt" /></span>
+      <span class="try-mirror-copy"><strong>百变魔镜</strong><span>换发型、换场景，照一下就变</span></span>
+      <MIcon name="next" />
+    </RouterLink>
     <div class="try-hub-top">
       <a-segmented v-if="liveAvailable" v-model:value="mode" block class="try-hub-switch" :options="[{ value: 'image', label: '做张图' }, { value: 'live', label: '镜头试穿' }]" aria-label="试穿方式" />
       <a-badge :dot="albumBusy" :offset="[-4, 4]" class="try-hub-album"><a-button @click="router.push(ALBUM_PATH)"><PictureOutlined /> 我的图</a-button></a-badge>
@@ -227,6 +236,12 @@ const tips = computed(() => [
 </template>
 
 <style scoped>
+.try-mirror { display: flex; align-items: center; gap: 16px; max-width: 1080px; height: 92px; margin: 0 auto 16px; padding: 0 18px; overflow: hidden; color: #2a0a18; background: #ff9ec2; border-radius: 20px; }
+.try-mirror:hover { color: #2a0a18; }
+.try-mirror-glass { align-self: flex-end; flex: none; width: 66px; height: 80px; padding: 4px 4px 0; overflow: hidden; background: #fff; border-radius: 33px 33px 0 0; }
+.try-mirror-glass svg { display: block; width: 100%; height: 100%; border-radius: 29px 29px 0 0; }
+.try-mirror-copy { display: grid; flex: 1; min-width: 0; font-size: 14px; }
+.try-mirror-copy strong { font-size: 20px; line-height: 1.4; font-weight: 800; }
 .try-hub-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; max-width: 1080px; margin: 0 auto 16px; }
 .try-hub-switch { flex: 1; max-width: 360px; margin-right: auto; }
 .try-hub-album { flex: none; }

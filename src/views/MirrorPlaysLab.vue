@@ -5,14 +5,14 @@ import { Button as AButton, Switch as ASwitch, Textarea as ATextarea, message } 
 import { TryOnCamera } from '../tryon/camera'
 import { emergencyStop, finished, tryOnApi, type Capabilities, type Prepared, type Session } from '../tryon/api'
 import { createUuid } from '../domain/id'
-import { GROUPS, ISSUES, PLAYS, keepsFace, report, scoreKey, type Play, type Scores, type Verdict } from '../lab/mirrorPlays'
+import { GROUPS, ISSUES, PLAYS, SELF_PHOTO_PROMPT, keepsFace, usesSelfPhoto, report, scoreKey, type Play, type Scores, type Verdict } from '../lab/mirrorPlays'
 
 const STORE = 'mirror-plays-lab'
 /** 单条试到这个时长自动结束，免得忘了关一直扣积分。 */
 const PER_PLAY = 30
 const host = ref<HTMLElement>(), cap = ref<Capabilities>(), session = ref<Session>()
 const opened = ref(false), busy = ref(''), live = ref(false), error = ref('')
-const current = ref<Play>(PLAYS[0]), prompt = ref(PLAYS[0].prompt), keepFace = ref(keepsFace(PLAYS[0])), elapsed = ref(0), total = ref(0)
+const current = ref<Play>(PLAYS[0]), prompt = ref(PLAYS[0].prompt), keepFace = ref(keepsFace(PLAYS[0])), selfPhoto = ref(usesSelfPhoto(PLAYS[0])), elapsed = ref(0), total = ref(0)
 const scores = ref<Scores>(load())
 let camera: TryOnCamera | undefined, base: Prepared | undefined, timer = 0, pulseTimer = 0, last = 0, gone = false
 
@@ -34,6 +34,29 @@ async function placeholder(): Promise<Prepared> {
   const uploaded = await tryOnApi.upload(new File([blob], 'play.png', { type: 'image/png' }))
   return base = await tryOnApi.prepare([{ type: 'TEMPORARY', id: uploaded.id }])
 }
+/** 开始前截下的整张本人原画，只在打开“参考我的照片”时上传。只裁出脸试过：模型会把它当成要贴的东西，额头长出眼睛。 */
+let face: Blob | undefined, facePath = ''
+const facePreview = ref('')
+async function captureFace() {
+  const v = camera?.localVideo
+  if (!v?.videoWidth) return
+  const canvas = document.createElement('canvas'), k = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight))
+  canvas.width = Math.round(v.videoWidth * k); canvas.height = Math.round(v.videoHeight * k)
+  canvas.getContext('2d')!.drawImage(v, 0, 0, canvas.width, canvas.height)
+  face = await new Promise<Blob | undefined>(ok => canvas.toBlob(b => ok(b ?? undefined), 'image/jpeg', 0.92))
+  facePreview.value = canvas.toDataURL('image/jpeg', 0.7)
+}
+async function conditions(p: Prepared, sessionId: string): Promise<Prepared> {
+  const words = prompt.value.trim()
+  if (!selfPhoto.value) return { ...p, prompt: words, faceRestoration: keepFace.value }
+  if (!facePath) {
+    if (!face) throw new Error('这次没有截到你的照片，请结束后重新开始。')
+    const uploaded = await tryOnApi.upload(new File([face], 'face.jpg', { type: 'image/jpeg' }))
+    const own = await tryOnApi.prepare([{ type: 'TEMPORARY', id: uploaded.id }])
+    facePath = (await tryOnApi.upstreamReference(sessionId, own)).referencePath
+  }
+  return { ...p, prompt: words + SELF_PHOTO_PROMPT, referencePath: facePath, faceRestoration: keepFace.value }
+}
 async function open() {
   error.value = ''; busy.value = '正在打开镜头…'
   try {
@@ -46,23 +69,25 @@ async function open() {
 const active = () => Boolean(session.value && !finished(session.value))
 async function choose(play: Play) {
   if (busy.value) return
-  current.value = play; prompt.value = play.prompt; keepFace.value = keepsFace(play)
+  current.value = play; prompt.value = play.prompt; keepFace.value = keepsFace(play); selfPhoto.value = usesSelfPhoto(play)
   if (active()) await apply()
 }
 async function apply() {
-  if (!camera || !base || !prompt.value.trim()) return
-  try { await camera.change({ ...base, prompt: prompt.value.trim(), faceRestoration: keepFace.value }); elapsed.value = 0; last = performance.now() }
+  const s = session.value
+  if (!camera || !base || !s || !prompt.value.trim()) return
+  try { await camera.change(await conditions(base, s.id)); elapsed.value = 0; last = performance.now() }
   catch (e) { error.value = text(e); await stop() }
 }
 async function start() {
   if (!camera || busy.value || active() || !prompt.value.trim()) return
-  error.value = ''; busy.value = '正在连接…'
+  error.value = ''; busy.value = '正在连接…'; face = undefined; facePath = ''
   try {
+    await captureFace()
     const p = await placeholder(), s = await tryOnApi.start(p, createUuid(), 'STANDARD')
     if (gone || document.hidden) { emergencyStop(s.id); busy.value = ''; return }
     session.value = s
     if (s.state !== 'RESERVED') throw new Error('账户名额被占用，请先结束别的试穿页面，再重试。')
-    await camera.start(s.id, s.environment, { ...p, prompt: prompt.value.trim(), faceRestoration: keepFace.value }, { vendor: 'XMAX', model: s.model })
+    await camera.start(s.id, s.environment, await conditions(p, s.id), { vendor: 'XMAX', model: s.model })
     if (!live.value) busy.value = '已连接，等第一帧…'
   } catch (e) { error.value = text(e); await stop() }
 }
@@ -107,7 +132,7 @@ function shot(): string | undefined {
 }
 function rateIt(verdict: Verdict) {
   const key = scoreKey(model.value, current.value.id), old = scores.value[key]
-  scores.value[key] = { seconds: old?.seconds ?? 0, issues: old?.issues ?? [], verdict, prompt: prompt.value.trim(), keepFace: keepFace.value, shot: shot() ?? old?.shot }
+  scores.value[key] = { seconds: old?.seconds ?? 0, issues: old?.issues ?? [], verdict, prompt: prompt.value.trim(), keepFace: keepFace.value, selfPhoto: selfPhoto.value, shot: shot() ?? old?.shot }
   save()
 }
 function toggleIssue(issue: string) {
@@ -147,7 +172,7 @@ onBeforeUnmount(() => {
       </div>
       <p class="muted">{{ current.hint }}</p>
       <ATextarea v-model:value="prompt" :auto-size="{ minRows: 2, maxRows: 5 }" :maxlength="500" />
-      <div class="row"><AButton size="small" :disabled="!live" @click="apply">用改过的提示词</AButton><AButton size="small" @click="prompt = current.prompt">恢复原文</AButton><label class="row"><ASwitch v-model:checked="keepFace" size="small" :disabled="Boolean(busy)" @change="live && apply()" />保留原脸</label></div>
+      <div class="row"><AButton size="small" :disabled="!live" @click="apply">用改过的提示词</AButton><AButton size="small" @click="prompt = current.prompt">恢复原文</AButton><label class="row"><ASwitch v-model:checked="keepFace" size="small" :disabled="Boolean(busy)" @change="live && apply()" />贴回原脸</label><label class="row"><ASwitch v-model:checked="selfPhoto" size="small" :disabled="Boolean(busy)" @change="live && apply()" />参考我的照片</label><img v-if="facePreview" class="face" :src="facePreview" alt="发给模型的本人照片"></div>
       <div class="row">
         <b>效果</b>
         <AButton v-for="v in (['好', '一般', '不行'] as const)" :key="v" :type="score?.verdict === v ? 'primary' : 'default'" @click="rateIt(v)">{{ v }}</AButton>
@@ -185,6 +210,7 @@ onBeforeUnmount(() => {
 .empty { inset: 0; display: grid; place-items: center; }
 .tip { left: 12px; top: 12px; z-index: 4; padding: 4px 10px; border-radius: 8px; background: #000a; font-variant-numeric: tabular-nums; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.face { height: 56px; border-radius: 8px; }
 .muted { color: #777; font-size: 13px; }
 .error { margin: 12px 0 0; color: #c0392b; }
 h3 { margin: 14px 0 8px; font-size: 14px; }
