@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /** 本地测试页：逐条试镜头玩法的提示词并打分（/lab/plays，只在开发模式存在）。成绩和截图只存在本机浏览器。 */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Button as AButton, Textarea as ATextarea, message } from 'ant-design-vue'
+import { Button as AButton, Switch as ASwitch, Textarea as ATextarea, message } from 'ant-design-vue'
 import { TryOnCamera } from '../tryon/camera'
 import { emergencyStop, finished, tryOnApi, type Capabilities, type Prepared, type Session } from '../tryon/api'
 import { createUuid } from '../domain/id'
-import { GROUPS, ISSUES, PLAYS, report, scoreKey, type Play, type Scores, type Verdict } from '../lab/mirrorPlays'
+import { GROUPS, ISSUES, PLAYS, keepsFace, report, scoreKey, type Play, type Scores, type Verdict } from '../lab/mirrorPlays'
 
 const STORE = 'mirror-plays-lab'
 /** 单条试到这个时长自动结束，免得忘了关一直扣积分。 */
 const PER_PLAY = 30
 const host = ref<HTMLElement>(), cap = ref<Capabilities>(), session = ref<Session>()
 const opened = ref(false), busy = ref(''), live = ref(false), error = ref('')
-const current = ref<Play>(PLAYS[0]), prompt = ref(PLAYS[0].prompt), elapsed = ref(0), total = ref(0)
+const current = ref<Play>(PLAYS[0]), prompt = ref(PLAYS[0].prompt), keepFace = ref(keepsFace(PLAYS[0])), elapsed = ref(0), total = ref(0)
 const scores = ref<Scores>(load())
 let camera: TryOnCamera | undefined, base: Prepared | undefined, timer = 0, pulseTimer = 0, last = 0, gone = false
 
@@ -46,12 +46,12 @@ async function open() {
 const active = () => Boolean(session.value && !finished(session.value))
 async function choose(play: Play) {
   if (busy.value) return
-  current.value = play; prompt.value = scores.value[scoreKey(model.value, play.id)]?.prompt || play.prompt
+  current.value = play; prompt.value = play.prompt; keepFace.value = keepsFace(play)
   if (active()) await apply()
 }
 async function apply() {
   if (!camera || !base || !prompt.value.trim()) return
-  try { await camera.change({ ...base, prompt: prompt.value.trim() }); elapsed.value = 0; last = performance.now() }
+  try { await camera.change({ ...base, prompt: prompt.value.trim(), faceRestoration: keepFace.value }); elapsed.value = 0; last = performance.now() }
   catch (e) { error.value = text(e); await stop() }
 }
 async function start() {
@@ -62,7 +62,7 @@ async function start() {
     if (gone || document.hidden) { emergencyStop(s.id); busy.value = ''; return }
     session.value = s
     if (s.state !== 'RESERVED') throw new Error('账户名额被占用，请先结束别的试穿页面，再重试。')
-    await camera.start(s.id, s.environment, { ...p, prompt: prompt.value.trim() }, { vendor: 'XMAX', model: s.model })
+    await camera.start(s.id, s.environment, { ...p, prompt: prompt.value.trim(), faceRestoration: keepFace.value }, { vendor: 'XMAX', model: s.model })
     if (!live.value) busy.value = '已连接，等第一帧…'
   } catch (e) { error.value = text(e); await stop() }
 }
@@ -107,7 +107,7 @@ function shot(): string | undefined {
 }
 function rateIt(verdict: Verdict) {
   const key = scoreKey(model.value, current.value.id), old = scores.value[key]
-  scores.value[key] = { seconds: old?.seconds ?? 0, issues: old?.issues ?? [], verdict, prompt: prompt.value.trim(), shot: shot() ?? old?.shot }
+  scores.value[key] = { seconds: old?.seconds ?? 0, issues: old?.issues ?? [], verdict, prompt: prompt.value.trim(), keepFace: keepFace.value, shot: shot() ?? old?.shot }
   save()
 }
 function toggleIssue(issue: string) {
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
       </div>
       <p class="muted">{{ current.hint }}</p>
       <ATextarea v-model:value="prompt" :auto-size="{ minRows: 2, maxRows: 5 }" :maxlength="500" />
-      <div class="row"><AButton size="small" :disabled="!live" @click="apply">用改过的提示词</AButton><AButton size="small" @click="prompt = current.prompt">恢复原文</AButton></div>
+      <div class="row"><AButton size="small" :disabled="!live" @click="apply">用改过的提示词</AButton><AButton size="small" @click="prompt = current.prompt">恢复原文</AButton><label class="row"><ASwitch v-model:checked="keepFace" size="small" :disabled="Boolean(busy)" @change="live && apply()" />保留原脸</label></div>
       <div class="row">
         <b>效果</b>
         <AButton v-for="v in (['好', '一般', '不行'] as const)" :key="v" :type="score?.verdict === v ? 'primary' : 'default'" @click="rateIt(v)">{{ v }}</AButton>

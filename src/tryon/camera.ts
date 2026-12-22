@@ -155,7 +155,7 @@ export class TryOnCamera implements TryOnVendor {
     if (this.premium) { if (!prepared.referenceBlob) throw new Error('衣服参考图尚未就绪。'); await this.premium.change(tryOnPrompt(prepared.items), prepared.referenceBlob); return }
     if (!prepared.referencePath && !prepared.prompt) throw new Error('衣服参考图尚未就绪。')
     const sdk = await import('@xmaxai/web-sdk')
-    const remote = await this.manager.startGeneration({ localStream: this.local, context: new sdk.RealtimeContext({ prompt: prepared.prompt || tryOnPrompt(prepared.items), referencePath: prepared.referencePath }), faceRestoration: true })
+    const remote = await this.manager.startGeneration({ localStream: this.local, context: new sdk.RealtimeContext({ prompt: prepared.prompt || tryOnPrompt(prepared.items), referencePath: prepared.referencePath }), faceRestoration: prepared.faceRestoration ?? true })
     if (this.remoteView) {
       this.cancelFrameObservation?.()
       const view = this.remoteView, lease = this.lease, track = remote.videoTrack

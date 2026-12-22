@@ -2,11 +2,11 @@
 export type Play = { id: string; group: string; name: string; prompt: string; hint: string }
 const FACE = '保持人物的脸、体型和动作不变'
 export const PLAYS: readonly Play[] = [
-  { id: 'hair-wavy', group: '发型', name: '法式大波浪', hint: '正对镜头，露出头和肩膀', prompt: `把视频中人物的头发换成深棕色的长款大波浪卷发，发丝自然垂到胸前。${FACE}，衣服和背景保持原样。` },
-  { id: 'hair-bob', group: '发型', name: '齐肩短发', hint: '正对镜头，左右转一下头', prompt: `把视频中人物的头发换成黑色齐下巴的波波头短发，带薄刘海。${FACE}，衣服和背景保持原样。` },
+  { id: 'hair-wavy', group: '发型', name: '法式大波浪', hint: '正对镜头，露出头和肩膀', prompt: `把视频中人物的头发换成深棕色的长款大波浪卷发，蓬松有光泽，额前是浓密的八字刘海，从眉心向两侧弯曲，盖住额头两侧和发际线，发丝自然垂到胸前。额头皮肤干净明亮，肤色与脸一致。${FACE}，衣服和背景保持原样。` },
+  { id: 'hair-bob', group: '发型', name: '齐肩短发', hint: '正对镜头，左右转一下头', prompt: `把视频中人物的头发换成黑色齐下巴的波波头短发，发尾内扣，额前是整齐浓密的齐刘海，完整盖住额头，长度到眉毛。${FACE}，衣服和背景保持原样。` },
   { id: 'hair-pink', group: '发型', name: '只换发色：雾粉色', hint: '看发型有没有跟着变', prompt: `只把视频中人物的头发染成柔和的雾粉色，发型和长度保持原样。${FACE}，衣服和背景保持原样。` },
   { id: 'hair-short', group: '发型', name: '清爽短碎发', hint: '长发的人试，看两侧长发能否去掉', prompt: `把视频中人物的头发换成黑色清爽的短碎发，两侧和后颈剪短，露出耳朵。${FACE}，衣服和背景保持原样。` },
-  { id: 'hair-twintails', group: '发型', name: '双马尾', hint: '正对镜头，左右转头，看两边是否对称、会不会跟着甩', prompt: `把视频中人物的头发换成黑色的高双马尾，头发从中间分开，在头部左右两侧较高的位置各扎一束，用黑色发圈固定，发尾微卷，自然垂到肩膀前方，额前留轻薄的刘海，转头时马尾跟着自然摆动。${FACE}，衣服和背景保持原样。` },
+  { id: 'hair-twintails', group: '发型', name: '双马尾', hint: '正对镜头，左右转头，看刘海是否盖住额头、马尾会不会跟着甩', prompt: `把视频中人物的头发换成黑色的高双马尾，头部左右两侧较高的位置各扎一束，用黑色蝴蝶结固定，马尾蓬松微卷，垂到胸前。额前是整齐浓密的齐刘海，完整盖住额头，长度到眉毛，脸颊两侧各留一缕修饰脸型的鬓发。转头时马尾自然摆动。${FACE}，衣服和背景保持原样。` },
   { id: 'wear-glasses', group: '试戴', name: '细金框眼镜', hint: '靠近镜头，慢慢转头', prompt: '给视频中人物戴上一副细金边圆框眼镜，镜片透明，镜框贴合鼻梁和耳朵。保持人物的五官、发型、衣服、动作和背景不变。' },
   { id: 'wear-hat', group: '试戴', name: '米色贝雷帽', hint: '头顶上方留一点空', prompt: '给视频中人物戴上一顶米色羊毛贝雷帽，微微斜戴在头顶。保持人物的脸、发色、衣服、动作和背景不变。' },
   { id: 'wear-watch', group: '试戴', name: '银色手表', hint: '把手腕抬到胸前', prompt: '给视频中人物的手腕戴上一块银色金属表带、白色表盘的手表。保持人物的脸、发型、衣服、动作和背景不变。' },
@@ -22,10 +22,12 @@ export const PLAYS: readonly Play[] = [
   { id: 'hold-cat', group: '手里变出', name: '抱一只橘猫', hint: '双手在胸前做抱的姿势', prompt: '让视频中人物怀里抱着一只毛茸茸的橘色小猫，小猫会眨眼和轻轻转头。保持人物的脸、发型、衣服和背景不变。' },
   { id: 'hold-fire-2', group: '手里变出', name: '掌心火焰', hint: '先把手心朝上放进画面，再开始试', prompt: '在视频中人物自己抬起的手掌上方加一团悬浮的蓝色魔法火焰，火焰紧跟这只手掌移动，轻轻照亮手指。画面中的手只来自原视频，手的数量、位置和姿势与原视频一致；手掌离开画面时，火焰一起消失。保持人物的脸、发型、衣服和背景不变。' },
 ]
+/** 换发型默认不贴回原脸：贴回的额头会和新刘海冲突，疑似额头黑影的来源。 */
+export const keepsFace = (play: Play) => play.group !== '发型'
 export const GROUPS = [...new Set(PLAYS.map(p => p.group))]
 export type Verdict = '好' | '一般' | '不行'
 export const ISSUES = ['没变化', '脸变了', '衣服被改', '闪烁抖动', '边缘脏', '不跟手', '不好看'] as const
-export type Score = { verdict?: Verdict; issues: string[]; seconds: number; shot?: string; prompt?: string }
+export type Score = { verdict?: Verdict; issues: string[]; seconds: number; shot?: string; prompt?: string; keepFace?: boolean }
 export type Scores = Record<string, Score>
 export const scoreKey = (model: string, play: string) => `${model}|${play}`
 /** 复制给开发的文字结果：不含截图。 */
@@ -36,7 +38,7 @@ export function report(scores: Scores): string {
     for (const play of PLAYS) {
       const s = scores[scoreKey(model, play.id)]
       if (!s?.verdict) continue
-      lines.push(`${play.group}·${play.name}：${s.verdict}${s.issues.length ? `（${s.issues.join('、')}）` : ''}，试了 ${Math.round(s.seconds)} 秒${s.prompt && s.prompt !== play.prompt ? `，改过提示词：${s.prompt}` : ''}`)
+      lines.push(`${play.group}·${play.name}：${s.verdict}${s.issues.length ? `（${s.issues.join('、')}）` : ''}，试了 ${Math.round(s.seconds)} 秒，保留原脸${s.keepFace === false ? '关' : '开'}${s.prompt && s.prompt !== play.prompt ? `，改过提示词：${s.prompt}` : ''}`)
     }
   }
   return lines.join('\n')
