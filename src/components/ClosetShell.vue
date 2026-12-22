@@ -13,6 +13,7 @@ import ThemeToggle from './ThemeToggle.vue'
 import { usePreferencesStore } from '../stores/preferences'
 import AssistantPanel from '../agent/AssistantPanel.vue'
 import TaskInbox from './TaskInbox.vue'
+import AvatarFace from '../figure/AvatarFace.vue'
 import NavGlyph from '../shell/NavGlyph.vue'
 import AddLauncher from '../shell/AddLauncher.vue'
 import { revealing } from '../shell/revealNavigate'
@@ -267,7 +268,7 @@ async function signOut() {
               <template v-else>
               <BillingSummary v-if="!closet.user?.mustChangePassword" compact /><span class="topbar-prefs"><ThemeToggle /><SoundToggle /></span><span v-if="!closet.user?.mustChangePassword" id="assistant-top-slot" class="topbar-assistant-slot"></span><TaskInbox v-if="!closet.user?.mustChangePassword" />
               <a-dropdown :trigger="['click']" placement="bottomRight">
-                <a-button type="text" shape="circle" class="topbar-profile" :aria-label="`账号：${closet.user?.displayName || closet.user?.username}`"><span class="avatar">{{ (closet.user?.displayName || closet.user?.username)?.slice(0, 1).toUpperCase() }}</span></a-button>
+                <a-button type="text" shape="circle" class="topbar-profile" :aria-label="`账号：${closet.user?.displayName || closet.user?.username}`"><AvatarFace class="avatar" :avatar="closet.user?.avatar" :name="closet.user?.displayName || closet.user?.username" /></a-button>
                 <template #overlay>
                   <a-menu>
                     <a-menu-item key="who" disabled class="topbar-profile-name">{{ closet.user?.displayName || closet.user?.username }}</a-menu-item>

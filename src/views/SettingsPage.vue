@@ -3,6 +3,7 @@
 // 电脑左侧是同一份列表，右侧是内容，默认打开“我的风格”。各分区组件不变，只换外壳与叫法（词表见设计（一）第五节）。
 // 管理员功能不在“我的”里：/admin（管理后台）复用同一个外壳，只列管理员分区（P4，#240）。
 import BillingSummary from '../billing/BillingSummary.vue'
+import AvatarFace from '../figure/AvatarFace.vue'
 import PageTitle from '../shell/PageTitle.vue'
 import CalendarCard from '../calendar/CalendarCard.vue'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
@@ -54,7 +55,7 @@ const sections: Section[] = [
   { key: 'assistant', group: 'style', label: '鱼搭助手', description: '助手用的模型、动效和长期记忆。', icon: RobotOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsAssistantSection.vue')) },
   { key: 'tidy', group: 'closet', label: '重复的衣服', description: '找出可能录了两次的衣服，确认后移入回收站。', icon: CopyOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsTidySection.vue')) },
   { key: 'quota', group: 'account', label: '次数与点数', description: '今天还能用几次，点数、权益和订单。', icon: ThunderboltOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsQuotaSection.vue')) },
-  { key: 'account', group: 'account', label: '账号与安全', description: '资料、密码、登录设备和注销。', icon: LockOutlined, hidden: () => isPortableLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsAccountSection.vue')) },
+  { key: 'account', group: 'account', label: '账号与安全', description: '头像、昵称、密码和登录设备。', icon: LockOutlined, hidden: () => isPortableLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsAccountSection.vue')) },
   { key: 'appearance', group: 'account', label: '外观', description: '浅色或深色、导航样式、“种草”的叫法。', icon: BgColorsOutlined, hidden: () => firstLogin.value, value: () => appearance.isDark ? '深色' : '浅色', component: defineAsyncComponent(() => import('./settings/SettingsAppearanceSection.vue')) },
   { key: 'install', group: 'more', label: '安装到桌面', description: '像应用一样从桌面或主屏幕打开鱼搭。', icon: DownloadOutlined, hidden: () => firstLogin.value || inApp, component: defineAsyncComponent(() => import('./settings/SettingsInstallSection.vue')) },
   { key: 'localdata', group: 'more', label: '本机数据', description: '清空这台设备上的图片缓存和本机数据。', icon: HddOutlined, hidden: () => firstLogin.value, component: defineAsyncComponent(() => import('./settings/SettingsLocalDataSection.vue')) },
@@ -100,6 +101,7 @@ function open(row: Row) {
 // 旧链接 /settings?section=users 等管理员分区：转到管理后台的同一分区。
 const ADMIN_KEYS = new Set(sections.filter(s => s.group === 'admin').map(s => s.key))
 if (!adminMode.value && isAdmin.value && typeof route.query.section === 'string' && ADMIN_KEYS.has(route.query.section)) void router.replace({ path: '/admin', query: { section: route.query.section } })
+function openAccount() { if (!isPortableLogin.value) void router.replace({ query: { ...route.query, section: 'account' } }) }
 function back() { void router.replace({ query: { ...route.query, section: undefined } }) }
 async function signOut() { await closet.signOut(); await router.replace('/login') }
 
@@ -127,11 +129,11 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
     <aside v-if="showList" class="me-side">
       <header v-if="adminMode" class="me-admin-head"><a-button type="text" class="me-back" aria-label="返回我的" @click="router.push('/settings')"><ArrowLeftOutlined /></a-button><div><strong>管理后台</strong><small>只有管理员能看到。正式管理请用独立管理平台。</small></div></header>
       <GuestMeCard v-else-if="isGuest" />
-      <header v-else class="me-profile">
-        <span class="me-avatar">{{ name.slice(0, 1).toUpperCase() }}</span>
-        <div class="me-profile-text"><strong>{{ name }}</strong><small>@{{ closet.user?.username }}<a-tag v-if="isAdmin" :bordered="false" class="me-admin">管理员</a-tag></small></div>
-        <a-button v-if="!isPortableLogin" size="small" @click="open({ key: 'account', label: '', icon: null, section: sections.find(s => s.key === 'account') })">编辑资料</a-button>
-      </header>
+      <component :is="isPortableLogin ? 'div' : 'button'" v-else class="me-profile" :type="isPortableLogin ? undefined : 'button'" @click="openAccount">
+        <AvatarFace class="me-avatar" :avatar="closet.user?.avatar" :name="name" />
+        <span class="me-profile-text"><strong>{{ name }}</strong><small>用户名 {{ closet.user?.username }}<a-tag v-if="isAdmin" :bordered="false" class="me-admin">管理员</a-tag></small></span>
+        <RightOutlined v-if="!isPortableLogin" class="me-row-arrow" />
+      </component>
       <div v-if="!adminMode" class="me-stats" :class="{ 'me-stats-two': isGuest }">
         <RouterLink to="/wardrobe"><b>{{ counts.garments ?? '–' }}</b><small>件衣服</small></RouterLink>
         <RouterLink to="/outfits"><b>{{ counts.outfits ?? '–' }}</b><small>套搭配</small></RouterLink>
@@ -175,11 +177,12 @@ onUnmounted(() => wideQuery.removeEventListener('change', onWide))
 .me-wide { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 32px; max-width: 1180px; align-items: start; }
 .me-side { min-width: 0; }
 .me-wide .me-side { position: sticky; top: 16px; max-height: calc(100dvh - 140px); overflow-y: auto; scrollbar-width: thin; padding-bottom: 8px; }
+button.me-profile { cursor: pointer; } button.me-profile:focus-visible { outline: 3px solid var(--focus-ring); border-radius: 16px; }
 .me-admin-head { display: flex; align-items: center; gap: 6px; padding: 0 0 16px; }
 .me-admin-head strong { display: block; font-size: 18px; font-weight: 650; }
 .me-admin-head small { color: var(--muted); font-size: 12px; }
-.me-profile { display: flex; align-items: center; gap: 12px; padding: 4px 2px 16px; }
-.me-avatar { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: var(--action-fg); background: var(--action-bg); font-size: 22px; font-weight: 600; }
+.me-profile { width: 100%; border: 0; color: inherit; background: none; font: inherit; text-align: left; display: flex; align-items: center; gap: 12px; padding: 4px 2px 16px; }
+.me-avatar { width: 56px; height: 56px; font-size: 22px; }
 .me-profile-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .me-profile-text strong { overflow: hidden; font-size: 18px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .me-profile-text small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }

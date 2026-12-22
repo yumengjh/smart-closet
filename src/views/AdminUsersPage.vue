@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AvatarFace from '../figure/AvatarFace.vue'
 import AdminBillingSection from '../billing/AdminBillingSection.vue'
 import { billingApi } from '../billing/api'
 import { computed, h, onMounted, reactive, ref } from 'vue'
@@ -180,9 +181,9 @@ function revokeInvite(invite: RegistrationInvite) {
             </form>
             <div class="users-table"><a-table :columns="columns" :data-source="users.items" row-key="username" :loading="usersBusy" :pagination="pagination" :scroll="{ x: 1340 }" size="small" @change="changePage">
               <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'user'"><strong>{{ record.username }}</strong><p class="muted">{{ record.displayName || '未设置昵称' }}</p><p v-if="record.emailMasked" class="muted">{{ record.emailMasked }}</p></template>
+                <template v-if="column.key === 'user'"><span class="user-line"><AvatarFace class="user-face" :avatar="record.avatar" :name="record.displayName || record.username" /><strong>{{ record.username }}</strong></span><p class="muted">{{ record.displayName || '未设置昵称' }}</p><p v-if="record.emailMasked" class="muted">{{ record.emailMasked }}</p></template>
                 <a-tag v-else-if="column.key === 'role'" :color="record.role === 'ADMIN' ? 'blue' : undefined">{{ record.role === 'ADMIN' ? '管理员' : '普通用户' }}</a-tag>
-                <a-tag v-else-if="column.key === 'status'" :color="record.enabled ? 'green' : 'default'">{{ record.enabled ? '已启用' : record.deactivatedAtMs ? '已注销' : '已停用' }}</a-tag>
+                <a-tag v-else-if="column.key === 'status'" :color="record.enabled ? 'green' : 'default'">{{ record.enabled ? '已启用' : record.purgeAtMs ? '注销中' : record.deactivatedAtMs ? '已注销，数据保留' : '已停用' }}</a-tag>
                 <template v-else-if="column.key === 'registeredVia'">{{ registeredViaLabels[record.registeredVia] || record.registeredVia }}</template>
                 <template v-else-if="column.key === 'createdAtMs'">{{ accountTime(record.createdAtMs) }}</template>
                 <template v-else-if="column.key === 'lastLoginAtMs'">{{ accountTime(record.lastLoginAtMs) }}</template>
@@ -264,6 +265,7 @@ function revokeInvite(invite: RegistrationInvite) {
   </div>
 </template>
 <style scoped>
+.user-line { display: inline-flex; align-items: center; gap: 8px; } .user-face { width: 28px; height: 28px; font-size: 12px; }
 .users-admin, .users-admin :deep(.ant-tabs), .users-admin :deep(.ant-tabs-content-holder), .users-admin :deep(.ant-tabs-tabpane) { min-width: 0; max-width: 100%; }
 .users-filters { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-4); }
 .users-filters > .ant-input-affix-wrapper { flex: 1 1 180px; min-width: 0; }

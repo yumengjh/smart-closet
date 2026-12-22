@@ -57,6 +57,7 @@ async function restore(entry: TrashEntry) {
   finally { busy.value = '' }
 }
 
+// 服务端删完记录就返回，图片在后台删（server 设计 2026-12-22 第 5.6 节），所以这里不用等图片。
 function purgeSummary(purged: number, busyCount: number) {
   if (busyCount) message.warning(`已彻底删除 ${purged} 件；${busyCount} 件还有图片在处理，稍后会自动删除。`)
   else if (purged) message.success(`已彻底删除 ${purged} 件`)
@@ -84,7 +85,7 @@ function confirmClear() {
         // 服务端一次至多删 200 件；还有剩的就再来一轮，直到删不动（剩下的都在处理中）。
         for (;;) {
           const outcome = await closetApi.purge({ all: true })
-          purged += outcome.purged; busyCount = outcome.busy
+          purged += outcome.purged; busyCount = outcome.busy; total.value = Math.max(0, total.value - outcome.purged)
           if (!outcome.purged) break
         }
         exitSelecting(); purgeSummary(purged, busyCount); await load()
