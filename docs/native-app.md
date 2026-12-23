@@ -81,6 +81,9 @@ App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppB
 <uses-permission android:name="android.permission.CAMERA" />
 <!-- 镜头试穿录像会申请麦克风（TryOnPage.vue） -->
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+<!-- 断网提示：没有它 WebView 不会报告断网 -->
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 ```
 
 图片读取走系统选择器（隐藏的 file input），不申请存储权限。摄像头与麦克风的运行时权限由 Capacitor 的 WebView 处理 `getUserMedia` 时申请。
@@ -130,4 +133,9 @@ Android 15 起内容强制铺满全屏。原生构建在安卓上去掉 `viewpor
 7. Android 返回键；
 8. 服务端设置 `CLOSET_APP_MIN_VERSION` 高于应用版本后，出现“鱼搭有新版本”提示，且只弹一次；
 9. “我的”里没有安装到桌面、在其他设备登录、管理后台；“次数与点数”与会员页能看到余额，但没有购买与兑换码入口；
-10. 深色主题下状态栏文字是浅色。
+10. 深色主题下状态栏文字是浅色；
+11. 断网打开应用显示“连不上鱼搭”，恢复后自动继续且仍是登录状态；
+12. 键盘弹出时，正在输入的框完整露出，底部导航收起；
+13. 从相册分享图片到鱼搭，图片存进穿搭收藏；没登录时，登录后继续；
+14. 对镜试衣录像有声音；
+15. 应用放到后台过夜，再打开时“今天”是当天的搭配。
