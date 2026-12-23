@@ -74,6 +74,12 @@ App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppB
 
 真机上第 1、2 项验证（登录保持、图片显示）不通过时，先试服务端设计 4.2 第 3 点的 `SameSite=None` 开关，仍不通过就转方案 B（令牌加签名图片地址）。
 
+### 网页区域与键盘
+
+`SceneDelegate.swift` 里的 `ShellViewController` 决定网页占哪一块：状态栏下方到屏幕底，键盘弹出时收到键盘上方；状态栏底色跟随 `theme-color`。不要再调用 `StatusBar.setOverlaysWebView`：它会在运行中改 WebView 的尺寸，网页以为的高度与实际对不上，底部导航会跟着滚动，助手窗口下面露出空白。应用里的助手窗口直接贴底，不按 `visualViewport` 算高度。
+
+2026-12-23 在 iOS 26.5 模拟器验证：键盘附件条弹出与收起、切后台再回来、滚动、开关助手，高度前后一致。模拟器没有弹出完整键盘，也没有复现出 iOS 26.0.1 真机上的现象，以真机验收为准。
+
 ### 图标与启动图
 
 图标和启动图由 `scripts/ios-art.swift` 用 `public/yuda-logo.png` 生成，换 logo 后在 Mac 上执行 `swift scripts/ios-art.swift "$PWD"`。图标不能带透明通道。

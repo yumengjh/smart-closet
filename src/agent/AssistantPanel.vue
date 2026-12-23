@@ -29,6 +29,7 @@ import TaskNotice from '../components/TaskNotice.vue'
 import { playSound } from '../services/sound'
 import { useClosetStore } from '../stores/closet'
 import { useFloatingPosition } from './useFloatingPosition'
+import { isNative } from '../services/native'
 import { centerBounds, centerSize, CENTER_HEIGHT, CENTER_WIDTH, clampHeight, clampSize, clampWidth, DEFAULT_FLOATING_HEIGHT, DEFAULT_WIDTH, heightBounds, keyboardSize, LAYOUT_VERSION, restoreLayout, widthBounds, type AssistantMode } from './assistantLayout'
 const props = defineProps<{ suspended?: boolean }>()
 const route = useRoute(); const router = useRouter(); const { modal, message } = App.useApp()
@@ -107,7 +108,9 @@ const dimensions = computed(() => mode.value === 'center' ? centerSize(viewport.
 const floating = useFloatingPosition(panelKey, dimensions, () => 16)
 const mobileViewport = ref({ height: window.visualViewport?.height ?? window.innerHeight, top: window.visualViewport?.offsetTop ?? 0 })
 const sheetDrag = ref(0)
-const panelStyle = computed(() => compact.value ? { '--vvt': `${mobileViewport.value.top}px`, '--vvh': `${mobileViewport.value.height}px`, transform: sheetDrag.value ? `translateY(${sheetDrag.value}px)` : undefined } : { width: `${dimensions.value.width}px`, ...(mode.value === 'floating' ? { ...floating.style.value, height: `${dimensions.value.height}px` } : mode.value === 'center' ? { height: `${dimensions.value.height}px`, left: `calc(50% - ${dimensions.value.width / 2}px)`, bottom: `${CENTER_BOTTOM}px` } : {}) })
+// 应用里键盘由外壳让位，窗口直接贴底；按 visualViewport 算高度时，系统没及时还原就会在下面露出空白。
+const nativeSheet = isNative()
+const panelStyle = computed(() => compact.value && nativeSheet ? { '--vvt': '0px', bottom: '0', height: 'auto', transform: sheetDrag.value ? `translateY(${sheetDrag.value}px)` : undefined } : compact.value ? { '--vvt': `${mobileViewport.value.top}px`, '--vvh': `${mobileViewport.value.height}px`, transform: sheetDrag.value ? `translateY(${sheetDrag.value}px)` : undefined } : { width: `${dimensions.value.width}px`, ...(mode.value === 'floating' ? { ...floating.style.value, height: `${dimensions.value.height}px` } : mode.value === 'center' ? { height: `${dimensions.value.height}px`, left: `calc(50% - ${dimensions.value.width / 2}px)`, bottom: `${CENTER_BOTTOM}px` } : {}) })
 const modes: { key: AssistantMode; label: string }[] = [{ key: 'center', label: '下方居中' }, { key: 'overlay', label: '浮在右侧' }, { key: 'docked', label: '停靠右侧（挤开页面）' }, { key: 'floating', label: '自由窗口' }]
 function persistLayout() { try { localStorage.setItem(layoutKey.value, JSON.stringify({ version: LAYOUT_VERSION, mode: mode.value, centerWidth: centerPreferred.value.width, centerHeight: centerPreferred.value.height, width: preferredWidth.value, floatingHeight: floatingHeight.value })) } catch {} }
 function restorePreferences() {

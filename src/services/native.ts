@@ -200,7 +200,7 @@ async function statusBarFollowsTheme() {
       await SplashScreen.hide().catch(() => {})
       apply(); window.setTimeout(apply, 800)
     }
-    if (nativePlatform() === 'ios') await StatusBar.setOverlaysWebView({ overlay: false })
+    // iOS 的状态栏留白由外壳负责（ios/App/App/SceneDelegate.swift），不要在这里调 setOverlaysWebView：它会改 WebView 的尺寸。
     new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   }
 }
