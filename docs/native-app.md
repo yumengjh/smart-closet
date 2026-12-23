@@ -74,6 +74,14 @@ App-Bound Domains：`capacitor.config.ts` 开启了 `ios.limitsNavigationsToAppB
 
 真机上第 1、2 项验证（登录保持、图片显示）不通过时，先试服务端设计 4.2 第 3 点的 `SameSite=None` 开关，仍不通过就转方案 B（令牌加签名图片地址）。
 
+### 图标与启动图
+
+图标和启动图由 `scripts/ios-art.swift` 用 `public/yuda-logo.png` 生成，换 logo 后在 Mac 上执行 `swift scripts/ios-art.swift "$PWD"`。图标不能带透明通道。
+
+### 装到自己的 iPhone
+
+签名要在 Mac 自己的终端或 Xcode 里做，ssh 会话里钥匙串是锁着的，会报 `errSecInternalComponent`。本机现在的签名描述文件 7 天到期，到期后重新构建安装。版本号在构建时用 `MARKETING_VERSION`、`CURRENT_PROJECT_VERSION` 传入。从别的应用分享图片到鱼搭，iOS 还没有做。
+
 ## 五、Android：AndroidManifest.xml
 
 ```xml
