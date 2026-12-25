@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { APP_UPDATE_REQUIRED, CLIENT_HEADER, cacheFileName, clientHeaderValue, clientVersion, isShareCancel, isUpdateRequired } from '../src/domain/native-client.ts'
+import { closeTopBackLayer, hasBackLayer, pushBackLayer } from '../src/domain/back-layers.ts'
+import { keyboardTracker } from '../src/domain/native-keyboard.ts'
 import { ROOT_PATHS, backAction, isAdminPath } from '../src/domain/native-routes.ts'
 
 const root = new URL('..', import.meta.url).pathname
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
+const read0 = (path: string) => readFileSync(path, 'utf8')
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
     const path = join(dir, name)
@@ -95,6 +98,34 @@ test('返回键：先关弹层，再后退，根页面退到后台，没有记�
   assert.equal(backAction({ overlayOpen: false, path: '/garment/1', canGoBack: true }), 'back')
   assert.equal(backAction({ overlayOpen: false, path: '/try/album', canGoBack: true }), 'back')
   assert.equal(backAction({ overlayOpen: false, path: '/garment/1', canGoBack: false }), 'home')
+})
+
+test('返回键：后登记的状态先收，撤销登记后不再拦返回', () => {
+  const closed: string[] = []
+  const releaseA = pushBackLayer(() => { closed.push('a'); releaseA() })
+  const releaseB = pushBackLayer(() => { closed.push('b'); releaseB() })
+  assert.equal(closeTopBackLayer(), true); assert.equal(closeTopBackLayer(), true)
+  assert.deepEqual(closed, ['b', 'a'])
+  releaseB()
+  assert.equal(hasBackLayer(), false); assert.equal(closeTopBackLayer(), false)
+})
+
+test('守护：返回键认得的自制弹层类名都还在源码里，改名要同步 native.ts', () => {
+  const list = /const OVERLAYS = '([^']+)'/.exec(read('src/services/native.ts'))![1].split(', ')
+  const sources = sourceFiles(join(root, 'src')).filter(path => path.endsWith('.vue')).map(read0).join('\n')
+  for (const selector of list.filter(s => !s.startsWith('.ant-'))) {
+    const pattern = selector === 'dialog[open]' ? /<dialog\b/ : selector[0] === '#' ? new RegExp(`id="${selector.slice(1)}"`) : new RegExp(`class="${selector.slice(1)}[ "]`)
+    assert.match(sources, pattern, selector)
+  }
+})
+
+test('软键盘：正在输入且同宽度下明显变矮才算，转屏不算', () => {
+  const opened = keyboardTracker()
+  assert.equal(opened({ width: 400, height: 860 }, true), false)
+  assert.equal(opened({ width: 400, height: 520 }, true), true)
+  assert.equal(opened({ width: 400, height: 520 }, false), false)
+  assert.equal(opened({ width: 860, height: 380 }, true), false)
+  assert.equal(opened({ width: 400, height: 800 }, true), false)
 })
 
 test('管理后台路径：/admin 与其子页面', () => {

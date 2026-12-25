@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createApiUrls } from './src/domain/api-url'
 import { versionFromTag } from './src/domain/app-version'
+import { legacyWebviewCss } from './scripts/legacy-webview-css'
 
 /** Version shown in Settings: CLOSET_APP_VERSION (CI passes the v* tag), else package.json; commit from CI or git. */
 function buildInfo(env: Record<string, string>) {
@@ -48,6 +49,20 @@ function nativeStub(native: boolean): Plugin {
   }
 }
 
+/** 原生构建把旧内核缺的接口补在 main.ts 最前面（src/domain/legacy-polyfills.ts）；网页构建不加。 */
+function nativeEntry(native: boolean): Plugin {
+  return {
+    name: 'closet-native-entry',
+    enforce: 'pre',
+    transform(code, id) { return native && id.split('?')[0].endsWith('/src/main.ts') ? { code: `import './domain/legacy-polyfills'\n${code}`, map: null } : null },
+    // 安卓由外壳统一让出状态栏与导航条（Android 15 起内容强制铺满全屏）：去掉 viewport-fit=cover，Capacitor 就给窗口留白。
+    // 要在页面第一次显示之前生效，所以写成 head 里的内联脚本；iOS 保持原样。
+    transformIndexHtml() {
+      return native ? [{ tag: 'script', injectTo: 'head', children: "if(window.Capacitor&&Capacitor.getPlatform()==='android'){var m=document.querySelector('meta[name=viewport]');m.content=m.content.replace(/,?\\s*viewport-fit=cover/,'')}" }] : undefined
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const base = env.VITE_API_BASE_URL || ''
@@ -63,7 +78,9 @@ export default defineConfig(({ mode }) => {
   }
   const build = buildInfo(env)
   return {
-  plugins: [vue(), nativeStub(native), ortWasmExternal()],
+  // 手机里的系统 WebView 可能很旧，原生构建给新 CSS 写法补兜底；网页构建不处理。
+  css: native ? { postcss: { plugins: [legacyWebviewCss()] } } : undefined,
+  plugins: [vue(), nativeStub(native), nativeEntry(native), ortWasmExternal()],
   define: {
     __APP_VERSION__: JSON.stringify(build.version),
     __APP_COMMIT__: JSON.stringify(build.commit),

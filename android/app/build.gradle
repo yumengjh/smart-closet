@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// 版本与网页同源（vite.config.ts 的 buildInfo）：CLOSET_APP_VERSION（v1.4.0），不设时取 package.json。
+// versionCode 由 x.y.z 换算（1.4.0 → 1004000），商店与覆盖安装靠它判断新旧。
+def closetVersion = {
+    def tag = (System.getenv('CLOSET_APP_VERSION') ?: '').trim()
+    def name = tag ? tag.replaceFirst(/^v(?=\d)/, '') : new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+    def parts = (name =~ /^(\d+)\.(\d{1,3})\.(\d{1,3})/)
+    if (!parts.find()) throw new GradleException("CLOSET_APP_VERSION 需要是 x.y.z：${name}")
+    [name: name, code: parts.group(1).toInteger() * 1000000 + parts.group(2).toInteger() * 1000 + parts.group(3).toInteger()]
+}()
+
 android {
     namespace = "com.smartcloset.yuda"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +17,8 @@ android {
         applicationId "com.smartcloset.yuda"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode closetVersion.code
+        versionName closetVersion.name
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // “今天”页（ToC 改版（二）第四节，方向 B · 今日封面）：一叠可以左右滑的搭配卡。
 // 左滑换一套：不发任何推荐反馈（T2）。右滑就穿它：等同“今天穿了这套”，写穿着记录（T3）。全程零模型调用（T4）。
+import { useReconnect } from '../shell/useReconnect'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { App } from 'ant-design-vue'
 import { outfitMarkApi } from '../services/inspirations'
@@ -243,6 +244,7 @@ async function tryOn(outfit: Savable) {
 }
 function open(outfit: RecommendedOutfit) { detailIndex.value = Math.max(0, queue.value.indexOf(outfit)); detailOpen.value = true }
 function replace(i: number, next: RecommendedOutfit) { if (state.value) state.value.queue = queue.value.map((o, k) => k === i ? next : o) }
+useReconnect(() => { if (error.value) void load() })
 function again() { showDeck.value = true; void load() }
 /** 运行放久了（410）：详情里换一件、解释提示“换一批”，点了等价于再来一批。 */
 function reroll() { detailOpen.value = false; void load(true) }

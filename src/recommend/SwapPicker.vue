@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { screenHeight } from '../domain/screen-height'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { App } from 'ant-design-vue'
 import { SwapOutlined } from '@ant-design/icons-vue'
@@ -54,7 +55,7 @@ async function adopt(outfit: RecommendedOutfit, replacementId: string) {
   </a-popover>
   <template v-else>
     <a-button size="small" type="link" class="recommend-swap-button" :aria-label="`换一件${garment.name}`" @click="show(true)"><SwapOutlined />换一件</a-button>
-    <a-drawer :open="open" placement="bottom" height="min(70dvh, 560px)" :title="`换掉「${garment.name}」`" @close="open = false">
+    <a-drawer :open="open" placement="bottom" :height="screenHeight('min(70dvh, 560px)')" :title="`换掉「${garment.name}」`" @close="open = false">
       <a-skeleton v-if="loading" active :title="false" :paragraph="{ rows: 3 }" />
       <a-alert v-else-if="error" type="warning" show-icon :message="error">
         <template v-if="expired && reloadable" #action><a-button size="small" type="primary" @click="open = false; emit('reload')">换一批</a-button></template>

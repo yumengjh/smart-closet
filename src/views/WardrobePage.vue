@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useReconnect } from '../shell/useReconnect'
+import { useBackLayer } from '../shell/useBackLayer'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { App as AntApp } from 'ant-design-vue'
 import { guideHeld, guideRunning } from '../onboarding/guideState'
@@ -147,6 +149,7 @@ const everythingSelected = computed(() => total.value > 0 && selected.value.size
 function toggle(item: Garment) { const next = new Map(selected.value); if (next.has(item.id)) next.delete(item.id); else next.set(item.id, item); selected.value = next }
 function togglePage() { const next = new Map(selected.value); if (pageAllSelected.value) for (const item of items.value) next.delete(item.id); else for (const item of items.value) next.set(item.id, item); selected.value = next }
 function exitSelecting() { selecting.value = false; selected.value = new Map() }
+useBackLayer(selecting, () => { if (!batchBusy.value) exitSelecting() })
 /** Every garment matching the current search/filters, from all pages (the ones on screen are already known). */
 async function selectEverything() {
   if (gathering.value || !total.value) return
@@ -454,6 +457,7 @@ void loadAccountPreferences().then(view => {
 const presetsOpen = ref(false)
 const presetPicker = ref<InstanceType<typeof PresetPicker> | null>(null)
 watch(presetsOpen, open => { if (open) track('add_source', { source: 'preset' }) })
+useReconnect(() => { if (error.value) void load() })
 function presetsImported() { presetsOpen.value = false; void load() }
 // 新用户引导：衣柜为空且本机没关过时弹出一次（预设衣物库设计 6.1）。
 const ONBOARDING_KEY = 'yuda.preset-onboarding.v1'

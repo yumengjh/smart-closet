@@ -5,7 +5,7 @@ import { installPageMemory, landingPath } from './account/preferences'
 import { closetApi } from './services/api'
 import { installRouteProgress } from './composables/useRouteProgress'
 import { page } from './services/analytics'
-import { blockedInApp } from './services/native'
+import { blockedInApp, isNative } from './services/native'
 import { legacyCreation, legacyOotd, legacyWorks } from './try/routes'
 import { useGuestStore } from './guest/store'
 
@@ -100,7 +100,7 @@ router.beforeEach(async (to, from) => {
   // 游客体验（鱼搭 #322）：没登录时先读开关，开启才放行游客页面；已登录的请求与行为不变。
   const guest = useGuestStore()
   // 快照（第二版）在进入游客页面前加载好：之后原页面的请求由游客数据源回答。登录、注册、找回密码页不需要。
-  if (!closet.user) { await guest.ensureStatus(); if (guest.enabled && !AUTH_PAGES.includes(to.path)) await guest.ensureSnapshot() }
+  if (!closet.user && !(isNative() && closet.unreachable)) { await guest.ensureStatus(); if (guest.enabled && !AUTH_PAGES.includes(to.path)) await guest.ensureSnapshot() }
   if ((to.path === '/admin' || to.path.startsWith('/admin/')) && closet.user && closet.user.role !== 'ADMIN') return '/today'
   const destination = sessionRedirect(to.path, closet.user, !closet.user && guest.usable)
   if (!destination && !closet.user && guest.usable && to.path === '/') return { path: '/today', replace: true }

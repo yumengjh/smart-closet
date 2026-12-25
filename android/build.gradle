@@ -24,6 +24,13 @@ allprojects {
     }
 }
 
+// 各模块（含 Capacitor 插件）统一用 variables.gradle 里的构建工具版本；不写时 AGP 8.13 会去找 35.0.0。
+subprojects {
+    plugins.withId('com.android.base') {
+        android.buildToolsVersion = rootProject.ext.buildToolsVersion
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

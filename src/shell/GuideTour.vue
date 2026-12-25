@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackLayer } from './useBackLayer'
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Tour as ATour } from 'ant-design-vue'
@@ -76,6 +77,7 @@ function change(index: number) { if (index !== current.value) void show(index, i
 // 中途点 × 或“我自己逛”都算看过，不再自动弹；走完最后一步进入收尾卡片。
 function reset() { ticket++; tourOpen.value = false; phase.value = 'idle'; guideRunning.value = false }
 function stop() { reset(); markGuideSeen() }
+useBackLayer(() => phase.value === 'tour', stop)
 // Tour 在最后一步点“好了”时先发 close（会走到 stop）再发 finish，这里把阶段拨回收尾卡片。
 function finishTour() { ticket++; tourOpen.value = false; phase.value = 'finish'; guideRunning.value = true; markGuideSeen() }
 function act(key: 'presets' | 'add' | 'close') {

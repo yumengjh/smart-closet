@@ -5,6 +5,8 @@
 import type { Router } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { cacheFileName, clientHeaderValue, isShareCancel, type NativePlatform } from '../domain/native-client'
+import { keyboardTracker } from '../domain/native-keyboard'
+import { closeTopBackLayer, hasBackLayer } from '../domain/back-layers'
 import { backAction, isAdminPath } from '../domain/native-routes'
 import { clientFetch, setClientHeader } from './clientFetch'
 
@@ -30,6 +32,43 @@ export function nativePlatform(): NativePlatform {
 /** X-Closet-Client 的值（"ios/1.4.0"）；网页返回 undefined。 */
 export function clientHeader(): string | undefined {
   return isNative() ? clientHeaderValue(nativePlatform(), __APP_VERSION__) : undefined
+}
+
+type SharedFile = { path: string; type: string; name: string }
+type Shell = {
+  setBackground(options: { color: string }): Promise<void>
+  clearShared(): Promise<void>
+  addListener(event: 'sharedImages', handler: (data: { files: SharedFile[] }) => void): Promise<{ remove: () => Promise<void> }>
+}
+
+/** 本仓库 android/ 里的小插件（ShellPlugin.java），只有安卓有。 */
+async function shellPlugin(): Promise<Shell | undefined> {
+  if (NATIVE_BUILD && nativePlatform() === 'android') {
+    const { registerPlugin } = await import('@capacitor/core')
+    const shell = registerPlugin<Shell>('YudaShell')
+    // 插件代理对任何属性都返回函数，直接从 async 函数返回会被当成 Promise，所以只取用到的方法。
+    return { setBackground: o => shell.setBackground(o), clearShared: () => shell.clearShared(), addListener: (e, h) => shell.addListener(e, h) }
+  }
+  return undefined
+}
+
+/** 从别的应用分享来的图片（安卓）；返回取消监听的函数。 */
+export async function onSharedImages(handler: (files: File[]) => void): Promise<() => void> {
+  if (NATIVE_BUILD && isNative()) {
+    const [{ Capacitor }, shell] = await Promise.all([import('@capacitor/core'), shellPlugin()])
+    const listener = await shell?.addListener('sharedImages', data => {
+      void (async () => {
+        const files: File[] = []
+        for (const item of data.files) {
+          try { const response = await clientFetch(Capacitor.convertFileSrc(item.path)); if (response.ok) files.push(new File([await response.blob()], item.name, { type: item.type })) } catch { /* 读不出的跳过 */ }
+        }
+        await shell.clearShared().catch(() => {})
+        handler(files)
+      })()
+    })
+    return () => { void listener?.remove() }
+  }
+  return () => {}
 }
 
 const nativeOnly = (name: string) => new Error(`${name} 只用于原生应用。`)
@@ -107,25 +146,36 @@ export async function onBackButton(handler: (event: { canGoBack: boolean }) => v
   return () => {}
 }
 
-/** 打开着的弹层：Ant Design Vue 的对话框、抽屉、图片预览，以及衣物速览、助手、添加菜单、送出动画这些自绘弹层。 */
-const OVERLAYS = '.ant-modal-wrap, .ant-drawer-open, .ant-image-preview-wrap, .garment-quick, .send-off, #closet-assistant, .mobile-add.open'
+/**
+ * 打开着的弹层：Ant Design Vue 的对话框、抽屉、图片预览，自制的原生 dialog，以及衣物速览、助手、添加菜单、公告详情、送出动画。
+ * 改名或新增弹层要同步这里（tests/native.test.ts 检查每个类名都还在源码里）；不是弹层的状态用 shell/useBackLayer 登记。
+ */
+const OVERLAYS = '.ant-modal-wrap, .ant-drawer-open, .ant-image-preview-wrap, .garment-quick, .send-off, #closet-assistant, .add-sheet, .nl, dialog[open]'
 
 function topOverlay(): HTMLElement | undefined {
-  return [...document.querySelectorAll<HTMLElement>(OVERLAYS)].filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none').at(-1)
+  const open = [...document.querySelectorAll<HTMLElement>(OVERLAYS)].filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none')
+  // 原生 dialog 由浏览器放在最顶层，与它在文档里的位置无关。
+  return open.filter(el => el instanceof HTMLDialogElement).at(-1) ?? open.at(-1)
 }
 
 /** 用 Esc 关闭：这些弹层本来就响应 Esc；不允许 Esc 关闭的（如账号已切换）照旧不关。 */
 function closeOverlay(overlay: HTMLElement) {
+  // 脚本派发的 Esc 不会触发 dialog 的 cancel，这里按浏览器的做法补上：没有被拦下就关闭。
+  if (overlay instanceof HTMLDialogElement) {
+    if (overlay.dispatchEvent(new Event('cancel', { cancelable: true })) && overlay.open) overlay.close()
+    return
+  }
   const target = overlay.querySelector<HTMLElement>('.ant-modal, .ant-drawer-content-wrapper') ?? overlay
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }))
 }
 
-async function handleBack(router: Router, canGoBack: boolean) {
+async function handleBack(router: Router) {
   const overlay = topOverlay()
   // vue-router 在 history.state.back 记着上一页；没有就说明这是应用内的第一页。
-  const hasPrevious = canGoBack && Boolean((window.history.state as { back?: unknown } | null)?.back)
-  const action = backAction({ overlayOpen: Boolean(overlay), path: router.currentRoute.value.path, canGoBack: hasPrevious })
-  if (action === 'close-overlay' && overlay) closeOverlay(overlay)
+  // 不看 WebView 的 canGoBack：它会跳过没有用户点击就产生的历史记录（跳转、异步导航），明明有上一页也答没有。
+  const hasPrevious = Boolean((window.history.state as { back?: unknown } | null)?.back)
+  const action = backAction({ overlayOpen: Boolean(overlay) || hasBackLayer(), path: router.currentRoute.value.path, canGoBack: hasPrevious })
+  if (action === 'close-overlay') { if (overlay) closeOverlay(overlay); else closeTopBackLayer() }
   else if (action === 'back') router.back()
   else if (action === 'home') void router.replace('/')
   else if (action === 'minimize' && NATIVE_BUILD) { const { App } = await import('@capacitor/app'); await App.minimizeApp() }
@@ -134,15 +184,39 @@ async function handleBack(router: Router, canGoBack: boolean) {
 /** 状态栏跟随深浅主题（主题写在 <html data-theme>，见 stores/theme）。 */
 async function statusBarFollowsTheme() {
   if (NATIVE_BUILD) {
-    const { StatusBar, Style } = await import('@capacitor/status-bar')
+    const [{ StatusBar, Style }, shell] = await Promise.all([import('@capacitor/status-bar'), shellPlugin()])
+    // Android 15 起 setBackgroundColor 不再生效，改窗口背景。
     const apply = () => {
       const dark = document.documentElement.dataset.theme === 'dark'
       void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {})
-      void StatusBar.setBackgroundColor({ color: dark ? '#0d0d0d' : '#fafaf9' }).catch(() => {})
+      const color = dark ? '#0d0d0d' : '#fafaf9'
+      void StatusBar.setBackgroundColor({ color }).catch(() => {})
+      void shell?.setBackground({ color }).catch(() => {})
     }
     apply()
-    if (nativePlatform() === 'ios') await StatusBar.setOverlaysWebView({ overlay: false })
+    // 系统启动图退出时，安卓会按应用主题重设状态栏图标颜色，盖掉上面的设置；收起启动图后再设一次。
+    if (nativePlatform() === 'android') {
+      const { SplashScreen } = await import('@capacitor/splash-screen')
+      await SplashScreen.hide().catch(() => {})
+      apply(); window.setTimeout(apply, 800)
+    }
+    // iOS 的状态栏留白由外壳负责（ios/App/App/SceneDelegate.swift），不要在这里调 setOverlaysWebView：它会改 WebView 的尺寸。
     new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  }
+}
+
+/** 键盘弹出时给 <html> 加 keyboard-open（styles/native.css 收起贴底导航），并把正在输入的框滚进可见区域。 */
+async function followKeyboard() {
+  if (NATIVE_BUILD) {
+    await import('../styles/native.css')
+    const opened = keyboardTracker()
+    const typing = () => { const el = document.activeElement; return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLElement && el.isContentEditable }
+    const update = () => {
+      const open = opened({ width: window.innerWidth, height: window.innerHeight }, typing())
+      if (open && !document.documentElement.classList.contains('keyboard-open')) requestAnimationFrame(() => document.activeElement?.scrollIntoView({ block: 'nearest' }))
+      document.documentElement.classList.toggle('keyboard-open', open)
+    }
+    update(); window.addEventListener('resize', update)
   }
 }
 
@@ -161,6 +235,7 @@ export function setupNativeShell(router: Router) {
   if (NATIVE_BUILD && isNative()) {
     setClientHeader(clientHeader())
     void statusBarFollowsTheme().catch(() => {})
-    void onBackButton(({ canGoBack }) => { void handleBack(router, canGoBack) }).catch(() => {})
+    void followKeyboard().catch(() => {})
+    void onBackButton(() => { void handleBack(router) }).catch(() => {})
   }
 }
